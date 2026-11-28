@@ -275,6 +275,10 @@ jobs:
           python3 -I scripts/check_filter_release.py compare --pr --candidate-commit "$PR_HEAD"
           --releases "$RUNNER_TEMP/filter-release-history.json"
 
+      # The transition fixtures read the immutable bootstrap and its predecessor.
+      - name: Test filter transitions against the published baseline fixtures
+        run: python3 -I scripts/test_filter_release.py
+
   project-drift-execute:
     name: project drift execution
     needs: [changes, evidence]
@@ -355,7 +359,6 @@ jobs:
           python3 -I scripts/test_release_checks.py
           python3 -I scripts/test_release_artifact.py
           python3 -I scripts/test_release_workflow.py
-          python3 -I scripts/test_filter_release.py
 
       # Ad-hoc signing: the entitlements that need a Developer ID profile are only exercised by the release build.
       - name: Test
