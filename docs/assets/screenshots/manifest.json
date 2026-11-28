@@ -1,64 +1,76 @@
 {
   "schema": 1,
   "screenshots": {
+    "advisories-agent.png": {
+      "height": 1988,
+      "sha256": "7f6e0275f0d777fc652aec7f9e291f96676e4a7f0ec9cbb9a0ccea91ade7b934",
+      "version": "0.18.13",
+      "width": 3200
+    },
+    "advisories-software.png": {
+      "height": 1988,
+      "sha256": "08b56d2b089ee00a743be5729f3adcbe01f3886270e806203eb69dbc920f93a1",
+      "version": "0.18.13",
+      "width": 3200
+    },
     "agent-detail.png": {
       "height": 1988,
-      "sha256": "3112dfc92b9c96f4260fa879219027a6abbd15e30fe6b14f06a6239c1e1b1279",
-      "version": "0.17.4",
+      "sha256": "5b86937b2830ce6dd69099d27cb7c0477db1ca148ca7a9eda79288b99c2490b6",
+      "version": "0.18.13",
       "width": 3200
     },
     "agent-tools.png": {
       "height": 1424,
-      "sha256": "fdac9e90c0b68e4fc4d21f837b13b7b825927f8b62f67571bdd4244f915016d5",
-      "version": "0.17.4",
+      "sha256": "180dabeab951d08e7679ce23daad2c18039cff5524d91bd851928d7f760ab1a6",
+      "version": "0.18.13",
       "width": 3200
     },
     "agents.png": {
       "height": 1988,
-      "sha256": "9283586bfa8bee4e9f89057613d1132e1e6c77d2ac030e7a010bd3a170b17d8e",
-      "version": "0.17.4",
+      "sha256": "8c6c9382c7ba69349179e8b0f79bbe23b605fa4f7df4ded114006c70b229bef3",
+      "version": "0.18.13",
       "width": 3200
     },
     "alerts.png": {
       "height": 1988,
-      "sha256": "c0b5409635d8d214b06a7b5ae4d76092b6e71a6bf48e6c0ed84d35dff9f2c317",
-      "version": "0.17.4",
+      "sha256": "2e8e73d6fc479fd8fbde2916a613e23bf1a2c50ac61aad9d8ac58a5824171d93",
+      "version": "0.18.13",
       "width": 3200
     },
     "always-monitor.png": {
       "height": 1988,
-      "sha256": "9d78773c1ef51978edb3f78bb4746c4255349daf70197b589f137ce4df5a5128",
-      "version": "0.17.4",
+      "sha256": "65e4cdc71cb0133f80539e160821807875c0c7aedbeebf2f98432c427d8eb2c6",
+      "version": "0.18.13",
       "width": 3200
     },
     "inspect.png": {
       "height": 1988,
-      "sha256": "6dd77b55204b317e5bdef30b7ab2b8e550bb111582417ca9fc3b5fed36536518",
-      "version": "0.17.4",
+      "sha256": "4aa45e9e2a3940098756dc52027952f4582a74b8eac075db007169dd0f2a0c91",
+      "version": "0.18.13",
       "width": 3200
     },
     "live.png": {
       "height": 1988,
-      "sha256": "c1170b0027969a69107d473f0aefe227a496e54fe6536073b89a4976aa02585e",
-      "version": "0.17.4",
+      "sha256": "ad5374824f78923b13e95f54ba061b46a93698111248dd2e81b359f2f37a465a",
+      "version": "0.18.13",
       "width": 3200
     },
     "mcp-servers.png": {
       "height": 1424,
-      "sha256": "b3c9879845e0838c0d51b60687198191cc10d3759af2ebc6b435a9b05fe33a66",
-      "version": "0.17.4",
+      "sha256": "63ef133b5bd7994e3263ce6fbe249bde54c3c46033b8164b5fda4f0149efe2fa",
+      "version": "0.18.13",
       "width": 3200
     },
     "reports.png": {
       "height": 1988,
-      "sha256": "e7c313707a596c00b7fdc92835c89aecc0d53a0d5ed632b1b4a8b639bcc67594",
-      "version": "0.17.4",
+      "sha256": "cbcfc7df5117b0a69362b390279b0a02934e477741b12e0b7b138ae18915dd17",
+      "version": "0.18.13",
       "width": 3200
     },
     "visualize.png": {
       "height": 1988,
-      "sha256": "76a0de61bc483aceb5cbfec1c4447ea8a09814e397369a5e7d19bc34fe42d183",
-      "version": "0.17.4",
+      "sha256": "fa9c7aa89c0bb10cbbf177e38446d539c1c5c1853775f2f85bd65686e8d43277",
+      "version": "0.18.13",
       "width": 3200
     }
   }

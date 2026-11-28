@@ -1032,6 +1032,16 @@ Open-source network intelligence · macOS 15+ · GPL-3.0 · No usage telemetry
 
  Explore all viewsMonitor Claude Code trafficCompare with Little Snitch
 
+ Advisories
+
+ Review risks in agent settings and installed software
+
+ Flowlight checks supported agent settings locally without running tools. It also compares observed software versions with a signed advisory catalog.
+
+ Agent. Review configuration findings and see which settings Flowlight inspected.
+
+ Software. See what was inventoried, how versions were identified, and which entries match a known advisory.
+
  Capture
 
  Application-aware network visibility
