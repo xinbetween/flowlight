@@ -205,7 +205,7 @@
 "This build isn't signed for the Network Extension — sampling with nettop instead." = "このビルドはネットワーク機能拡張用に署名されていないため、代わりに nettop でサンプリングしています。";
 "macOS hasn't started Flowlight's filter. It runs one content filter at a time, and another one — a VPN or a security agent such as Palo Alto Networks GlobalProtect or CrowdStrike Falcon — already has that slot. The extension can't capture anything on this Mac until that changes." = "macOS は Flowlight のフィルタを開始していません。macOS はコンテンツフィルタを 1 つずつしか動かさず、別のフィルタ（VPN や、Palo Alto Networks GlobalProtect、CrowdStrike Falcon などのセキュリティエージェント）がその枠をすでに使っています。それが変わるまで、この Mac では機能拡張は何もキャプチャできません。";
 "Starting %@…" = "%@ を開始中…";
-"The installed filter extension is %@ and this app is %@ — macOS is replacing it. Capture resumes once it has." = "インストール済みのフィルタ機能拡張は %@、このアプリは %@ です。macOS が置き換えています。完了するとキャプチャを再開します。";
+"The installed filter extension is %@ and the bundled filter is %@ — macOS is replacing it. Capture resumes once it has." = "インストール済みのフィルタ機能拡張は %@、同梱のフィルタは %@ です。macOS が置き換えています。完了するとキャプチャを再開します。";
 "Filter Update Needs Attention" = "フィルタのアップデートに対応が必要です";
 "The filter update needs attention" = "フィルタのアップデートに対応が必要です";
 "Open Capture Settings" = "キャプチャ設定を開く";
@@ -220,7 +220,7 @@
 "Could not reinstall the filter: %@" = "フィルタを再インストールできませんでした: %@";
 "Version %@ of the filter is installed, but macOS is still holding the previous version. Reinstall the filter or restart your Mac to finish the update." = "フィルタのバージョン %@ はインストール済みですが、macOS は以前のバージョンを保持しています。フィルタを再インストールするか、Mac を再起動してアップデートを完了してください。";
 "A filter reinstall is already in progress." = "フィルタの再インストールはすでに進行中です。";
-"The installed filter extension is %@ and this app is %@. Restart or reinstall the filter to finish the update." = "インストール済みのフィルタ機能拡張は %@、このアプリは %@ です。再起動または再インストールしてアップデートを完了してください。";
+"The installed filter extension is %@ and the bundled filter is %@. Restart or reinstall the filter to finish the update." = "インストール済みのフィルタ機能拡張は %@、同梱のフィルタは %@ です。再起動または再インストールしてアップデートを完了してください。";
 "The proxy and certificate are ready, but trusted app attribution is unavailable. Enable Flowlight under Content filter, then press Check Setup. App-scoped policies fail open until attribution is available." = "プロキシと証明書は準備できていますが、信頼できるアプリの識別情報を利用できません。「コンテンツフィルタ」で Flowlight を有効にしてから「設定を確認」を押してください。識別情報が利用可能になるまで、アプリ単位のポリシーはフェイルオープンになります。";
 "The app updated, but the selected Network Extension mode is not using the current filter." = "アプリはアップデートされましたが、選択したネットワーク機能拡張モードは現在のフィルタを使用していません。";
 "Running %@ · expected %@" = "実行中 %@ · 期待値 %@";
@@ -371,105 +371,18 @@
 "Disconnected" = "接続解除";
 "Unpaired" = "ペアリング解除";
 
-/* Export/ExportController.swift */
-"The collector answered HTTP %lld." = "コレクターが HTTP %lld を返しました。";
-"The collector answered HTTP %lld: %@" = "コレクターが HTTP %lld を返しました: %@";
-"No endpoint. Type the address of your collector first." = "エンドポイントがありません。まずコレクターのアドレスを入力してください。";
-"Couldn't read the rollups to export: %@" = "書き出す集計を読み取れませんでした: %@";
-"Couldn't build the payload: %@" = "ペイロードを作成できませんでした: %@";
-"%@ accepted an empty OTLP request." = "%@ は空の OTLP リクエストを受け付けました。";
-"%@ accepted one test line." = "%@ はテスト行 1 件を受け付けました。";
-"Nothing has been recorded in the last %lld minutes, so there is no sample to show. Leave Flowlight running for a moment and try again." = "過去 %lld 分間に記録がないため、表示できるサンプルがありません。Flowlight を少し動かしたままにして、もう一度お試しください。";
-"Type the address of your collector first — the preview shows the request that would go to it." = "まずコレクターのアドレスを入力してください。プレビューには、そこへ送られるリクエストが表示されます。";
-"Couldn't build a sample: %@" = "サンプルを作成できませんでした: %@";
-"1 rollup and 1 alert" = "集計 1 件とアラート 1 件";
-"1 rollup and %lld alerts" = "集計 1 件とアラート %lld 件";
-"%lld rollups and 1 alert" = "集計 %lld 件とアラート 1 件";
-"%lld rollups and %lld alerts" = "集計 %lld 件とアラート %lld 件";
-"# A sample of %@ from your own data. Nothing here has been sent." = "# 自分のデータから作成した %@ のサンプルです。ここにあるものは送信されていません。";
-
-/* Export/ExportModels.swift */
-"OpenTelemetry (OTLP/HTTP, JSON)" = "OpenTelemetry (OTLP/HTTP, JSON)";
-"Newline-delimited JSON" = "改行区切り JSON";
-"The name you give this Flowlight in your collector." = "コレクター上でこの Flowlight に付ける名前です。";
-"Flowlight's version." = "Flowlight のバージョンです。";
-"This Mac's local host name. Turn it off and nothing names the machine." = "この Mac のローカルホスト名です。オフにすると、この Mac を名指しするものは含まれません。";
-"The app's bundle identifier, e.g. com.apple.Safari." = "アプリのバンドル識別子です（例: com.apple.Safari）。";
-"The app's name, e.g. Safari." = "アプリの名前です（例: Safari）。";
-"The hostname the app connected to, when one is known." = "アプリが接続したホスト名です（判明している場合）。";
-"The port, when the rollup covers exactly one." = "集計が単一のポートだけを含む場合の、そのポートです。";
-"The destination IP address." = "接続先の IP アドレスです。";
-"The protocol Flowlight classified, e.g. https, ssh — when the rollup covers exactly one." = "Flowlight が分類したプロトコルです（例: https、ssh）。集計が単一のプロトコルだけを含む場合に付きます。";
-"receive or transmit, on each byte count." = "各バイト数に付く receive または transmit です。";
-"Who owns the IP (e.g. Cloudflare, Inc.), for destinations with no hostname." = "ホスト名のない接続先について、その IP の所有者です（例: Cloudflare, Inc.）。";
-"That owner's autonomous system number." = "その所有者の自律システム番号です。";
-"The AI agent this process works for, when it's one of its tools." = "このプロセスがあるエージェントのツールである場合、その AI エージェントです。";
-"That agent's name, e.g. Claude Code." = "そのエージェントの名前です（例: Claude Code）。";
-"The MCP server this process is, when Flowlight recognised it." = "Flowlight が認識した場合、このプロセスに当たる MCP サーバです。";
-"Which way the bytes left: the network, peer-to-peer Wi-Fi, this Mac, or a tunnel." = "バイトが出ていった経路です。ネットワーク、ピアツーピア Wi-Fi、この Mac 内、トンネルのいずれか。";
-"flowlight.alert, so alerts can be told apart from everything else." = "flowlight.alert です。アラートをほかと区別するために付きます。";
-"Which rule fired, e.g. Possible data exfiltration by agent." = "どのルールが発動したかです（例: エージェントによるデータ持ち出しの可能性）。";
-"The alert's row id in Flowlight's local database, so a duplicate can be spotted." = "Flowlight のローカルデータベースにおけるアラートの行 ID です。重複を見つけるために使えます。";
-"When the record covers, in ISO 8601." = "レコードが対象とする時刻です（ISO 8601 形式）。";
-"rollup, alert or test." = "rollup、alert、test のいずれかです。";
-"How many seconds of traffic a rollup adds up." = "集計が何秒分のトラフィックを合計しているかです。";
-"Bytes in over that interval." = "その区間の受信バイト数です。";
-"Bytes out over that interval." = "その区間の送信バイト数です。";
-"How many connections over that interval." = "その区間の接続数です。";
-"info, warning or critical, for an alert." = "アラートの場合の info、warning、critical です。";
-"The alert's sentence, exactly as Flowlight's Alerts screen shows it." = "Flowlight のアラート画面に表示されるものと同じ、アラートの文です。";
-
-/* Export/ExportSettingsView.swift */
-"Send to my collector" = "自分のコレクターに送信";
-"On. Flowlight is sending to the endpoint below." = "オンです。Flowlight は下のエンドポイントに送信しています。";
-"Off. Nothing about your traffic leaves this Mac." = "オフです。トラフィックに関する情報がこの Mac から出ることはありません。";
-"Export to OpenTelemetry / SIEM" = "OpenTelemetry / SIEM に書き出す";
-"Flowlight has no service of its own and never will: the endpoint below is yours. This is off until you fill it in and turn it on, and turning it on starts from that moment — what was recorded before the decision stays in the local database. Turning it off again discards whatever was waiting to be sent." = "Flowlight 自身のサービスは存在せず、今後も作りません。下のエンドポイントはあなたのものです。入力してオンにするまで、この機能はオフです。オンにした時点から送信が始まり、それ以前に記録した分はローカルのデータベースに残ります。もう一度オフにすると、送信待ちのものは破棄されます。";
+/* Shared interface strings */
 "Endpoint" = "エンドポイント";
-"Format" = "形式";
-"https://collector.example.com:4318" = "https://collector.example.com:4318";
-"No endpoint yet." = "エンドポイントが未設定です。";
-"That isn't an http:// or https:// address with a host in it." = "http:// または https:// で始まり、ホストを含むアドレスではありません。";
 "Name" = "名前";
 "Authorization" = "Authorization";
 "Value" = "値";
-"Bearer …" = "Bearer …";
-"Remove this header" = "このヘッダを削除します";
 "Add Header" = "ヘッダを追加";
 "Headers" = "ヘッダ";
-"Header values are kept in your login Keychain, not in Flowlight's preferences — a token for your collector shouldn't sit in a file every process running as you can read." = "ヘッダの値は Flowlight の環境設定ではなく、ログインキーチェーンに保存されます。コレクター用のトークンが、自分の権限で動くどのプロセスからも読めるファイルに置かれるべきではありません。";
-"Per-app and destination rollups" = "アプリ別・接続先別の集計";
-"Send every" = "送信間隔";
 "%lld s" = "%lld 秒";
-"Service name" = "サービス名";
-"flowlight" = "flowlight";
-"Include this Mac's host name" = "この Mac のホスト名を含める";
-"What Flowlight sends" = "Flowlight が送信する内容";
-"A rollup is one app, one hostname and one IP address added up over the window, at the same minute granularity History uses — never per connection and never per packet. Rollups go about two minutes behind, once the minute they belong to is complete; alerts go as they are raised. A collector that can't be reached is retried with a growing delay, and at most 10,000 records are held while it's down." = "集計は、1 つのアプリ・1 つのホスト名・1 つの IP アドレスを、履歴と同じ分単位の粒度で期間ごとに合計したものです。接続ごとでもパケットごとでもありません。集計は、対象の分が終わってから 2 分ほど遅れて送られます。アラートは発生した時点で送られます。接続できないコレクターへは間隔を広げながら再試行し、停止している間は最大 10,000 件を保持します。";
-"Every field that can leave this Mac (%lld)" = "この Mac から出る可能性のあるフィールドのすべて（%lld）";
-"That list is the whole of it — it is generated from the same declaration the payload is built from, so it can't fall behind the code. Never sent, in any format and whatever else is switched on: anything HTTPS inspection records. Request and response headers, bodies, tool calls and the contents of any decrypted exchange have no path into an export." = "このリストがすべてです。ペイロードを組み立てるのと同じ宣言から生成しているため、コードから遅れることはありません。どの形式でも、ほかに何をオンにしていても送信されないもの: HTTPS インスペクションが記録した内容です。リクエストとレスポンスのヘッダ、本文、ツール呼び出し、復号したやり取りの中身が書き出しに入る経路はありません。";
-"Show What Would Be Sent…" = "送信される内容を表示…";
-"Test connection" = "接続をテスト";
-"Test" = "テスト";
-"The preview is built from your own traffic and is never sent. Test connection sends the smallest thing the format allows — an OpenTelemetry request with no records in it, or one line marked as a test — and reports what the collector actually answered." = "プレビューは自分のトラフィックから作られ、送信されることはありません。「接続をテスト」は、その形式で許される最小のもの（レコードを含まない OpenTelemetry リクエスト、またはテストと記した 1 行）を送り、コレクターが実際に返した内容を報告します。";
-"Last successful export" = "最後に成功した書き出し";
-"%@ · %lld records" = "%@ · %lld 件";
-"Never" = "1 度もありません";
-"Last error" = "最後のエラー";
 "None" = "なし";
-"Waiting to be sent" = "送信待ち";
-"%lld records" = "%lld 件";
-"Dropped" = "破棄";
-"Retrying" = "再試行中";
 "Status" = "状況";
-"Exports leave as Flowlight's own traffic, so you'll see them in Live and History like any other app's, and the first time they go somewhere new you'll get a first-contact alert about Flowlight." = "書き出しは Flowlight 自身のトラフィックとして出ていきます。そのためライブと履歴には、ほかのアプリと同じように表示され、初めて新しい宛先へ送るときには Flowlight についての初回接続アラートが出ます。";
-"What would be sent" = "送信される内容";
 "Copy" = "コピー";
 "Done" = "完了";
-"Not tested" = "未テスト";
-"Testing…" = "テスト中…";
-"Couldn't save to the Keychain: %@" = "キーチェーンに保存できませんでした: %@";
-"error %lld" = "エラー %lld";
 
 /* Inspection/HTTPStream.swift */
 "not kept (%lld characters)" = "保持していません（%lld 文字）";
@@ -1551,28 +1464,8 @@
 /* Common words kept for menus macOS builds itself. */
 
 
-/* 0.9.5 export disclosure */
-"Not sent: what would leave this Mac has changed since you approved it. Open Settings › Export to review it." = "送信していません: 承認したときから、この Mac から出る内容が変わっています。設定 › 書き出し を開いて確認してください。";
-"Before anything leaves this Mac" = "この Mac から何かが出ていく前に";
-"Flowlight asks every app on this Mac to say what it sends and where. This is that, for Flowlight." = "Flowlight は、この Mac のすべてのアプリに、何をどこへ送るのかを明かすよう求めています。これはその Flowlight 自身の分です。";
-"Where it goes" = "どこへ送られるか";
+/* Sources › Collector */
 "Collector" = "コレクター";
-"Encrypted in transit (HTTPS)." = "転送中は暗号化されます（HTTPS）。";
-"Not encrypted. Everything below crosses the network in the clear, readable by anything on the path." = "暗号化されません。下に挙げたものはすべて平文でネットワークを流れ、経路上のあらゆるものから読み取れます。";
-"What is attached to the request" = "リクエストに付けられるもの";
-"No headers." = "ヘッダはありません。";
-"value kept in the Keychain, not shown" = "値はキーチェーンに保存され、表示しません";
-"once per request" = "リクエストごとに 1 回";
-"Exactly these %lld fields" = "これら %lld 個のフィールドだけ";
-"Send This" = "これを送信";
-"What would leave this Mac has changed since you approved it. Nothing is being sent." = "承認したときから、この Mac から出る内容が変わっています。何も送信していません。";
-"Review What Would Be Sent…" = "送信される内容を確認…";
-
-"%lld fields, encrypted to %@." = "%lld 個のフィールド、暗号化して %@ へ。";
-"%lld fields, in cleartext to %@." = "%lld 個のフィールド、平文で %@ へ。";
-"Nothing that HTTPS inspection records can reach an export: no request or response headers, no bodies, no tool calls, no decrypted exchange. Some of the fields listed above travel inside the format's own envelope rather than as a named key, which changes where they appear in your collector, not whether they leave." = "HTTPS インスペクションが記録した内容が書き出しに入ることはありません。リクエストとレスポンスのヘッダ、本文、ツール呼び出し、復号したやり取りは含まれません。上に挙げたフィールドのうち一部は、名前付きのキーでなく形式そのものの外枠に入って運ばれます。変わるのはコレクターでの現れ方であって、出ていくかどうかではありません。";
-"Flowlight will ask again if any of this changes." = "このいずれかが変わると、Flowlight はもう一度確認します。";
-
 
 /* 0.9.6 MCP domains */
 "in a config file" = "設定ファイル内";

@@ -63,6 +63,7 @@ jobs:
           set -euo pipefail
           git show origin/main:scripts/check_release_checks.py > scripts/check_release_checks.py
           git show origin/main:scripts/release_artifact.py > scripts/release_artifact.py
+          git show origin/main:scripts/check_filter_release.py > scripts/check_filter_release.py
 
       - name: Check who asked for this release
         env:
@@ -194,22 +195,21 @@ jobs:
           sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
           xcodebuild -version
 
-      - name: Check committed project version
+      - name: Verify the app and filter release identities
         env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
           EXPECTED_VERSION: ${{ steps.version.outputs.version }}
           EXPECTED_BUILD: ${{ steps.version.outputs.build }}
         run: |
           set -euo pipefail
-          for target in Flowlight FlowlightAppStore; do
-            settings="$RUNNER_TEMP/$target-settings.txt"
-            xcodebuild -project Flowlight.xcodeproj -target "$target" -configuration Release -showBuildSettings > "$settings"
-            project_version=$(sed -n 's/^[[:space:]]*MARKETING_VERSION = //p' "$settings")
-            project_build=$(sed -n 's/^[[:space:]]*CURRENT_PROJECT_VERSION = //p' "$settings")
-            if [[ "$project_version" != "$EXPECTED_VERSION" || "$project_build" != "$EXPECTED_BUILD" ]]; then
-              echo "::error::$target committed project is $project_version/$project_build; project.yml is $EXPECTED_VERSION/$EXPECTED_BUILD."
-              exit 1
-            fi
-          done
+          releases="$RUNNER_TEMP/filter-release-history.json"
+          gh api --paginate --slurp "repos/$REPOSITORY/releases?per_page=100" > "$releases"
+          comparison=(compare --releases "$releases")
+          if [[ "$EVENT_NAME" == workflow_dispatch ]]; then comparison+=(--allow-historical); fi
+          python3 -I scripts/check_filter_release.py "${comparison[@]}"
+          python3 -I scripts/check_filter_release.py settings --app-version "$EXPECTED_VERSION" --app-build "$EXPECTED_BUILD"
 
       - name: Import the signing certificates
         env:
@@ -282,6 +282,7 @@ jobs:
       - name: Verify the final signed products
         env:
           RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_BUILD: ${{ steps.version.outputs.build }}
         run: |
           set -euo pipefail
           VERSION="$RELEASE_VERSION"
@@ -302,10 +303,21 @@ jobs:
           MOUNT="$RUNNER_TEMP/flowlight-release-mount"
           mkdir "$MOUNT"
           hdiutil attach -nobrowse -readonly -mountpoint "$MOUNT" build/Flowlight.dmg
-          codesign --verify --deep --strict --verbose=2 "$MOUNT/Flowlight.app"
-          spctl -a -vvv "$MOUNT/Flowlight.app"
-          xcrun stapler validate "$MOUNT/Flowlight.app"
+          trap 'hdiutil detach "$MOUNT" -quiet' EXIT
+          DMG_APP="$MOUNT/Flowlight.app"
+          EXPANDED_PKG="$RUNNER_TEMP/flowlight-release-pkg"
+          pkgutil --expand-full "$PKG" "$EXPANDED_PKG"
+          PKG_APP="$EXPANDED_PKG/Flowlight-component.pkg/Payload/Flowlight.app"
+          for app in "$DMG_APP" "$PKG_APP"; do
+            python3 -I scripts/check_filter_release.py bundle "$app" \
+              --app-version "$VERSION" --app-build "$RELEASE_BUILD"
+            codesign --verify --deep --strict --verbose=2 "$app"
+            diff -qr build/export/Flowlight.app "$app"
+          done
+          spctl -a -vvv "$DMG_APP"
+          xcrun stapler validate "$DMG_APP"
           hdiutil detach "$MOUNT" -quiet
+          trap - EXIT
           (
             cd build
             shasum -a 256 Flowlight.dmg "Flowlight-$VERSION.pkg" > SHA256SUMS.txt

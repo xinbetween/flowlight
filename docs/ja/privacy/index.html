@@ -47,8 +47,8 @@
 <link rel="icon" href="../../assets/icon.png">
 <link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
 
-<link rel="stylesheet" href="../../assets/site.css?v=869ddb75">
-<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://flowlight.xinbetween.com/#website-ja", "url": "https://flowlight.xinbetween.com/ja/", "name": "Flowlight", "inLanguage": "ja", "publisher": {"@id": "https://flowlight.xinbetween.com/#publisher"}}, {"@type": "Organization", "@id": "https://flowlight.xinbetween.com/#publisher", "name": "xinbetween", "url": "https://flowlight.xinbetween.com/", "logo": "https://flowlight.xinbetween.com/assets/icon.png", "sameAs": ["https://github.com/xinbetween/flowlight"]}, {"@type": "WebPage", "@id": "https://flowlight.xinbetween.com/ja/privacy/#webpage", "url": "https://flowlight.xinbetween.com/ja/privacy/", "name": "Flowlight のプライバシー", "description": "Flowlight が何を記録し、どこに保存し、どの外部サービスに接続するのか。", "inLanguage": "ja", "isPartOf": {"@id": "https://flowlight.xinbetween.com/#website-ja"}, "dateModified": "2026-11-27"}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Flowlight", "item": "https://flowlight.xinbetween.com/ja/"}, {"@type": "ListItem", "position": 2, "name": "Flowlight のプライバシー", "item": "https://flowlight.xinbetween.com/ja/privacy/"}]}]}</script>
+<link rel="stylesheet" href="../../assets/site.css?v=67838b65">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://flowlight.xinbetween.com/#website-ja", "url": "https://flowlight.xinbetween.com/ja/", "name": "Flowlight", "inLanguage": "ja", "publisher": {"@id": "https://flowlight.xinbetween.com/#publisher"}}, {"@type": "Organization", "@id": "https://flowlight.xinbetween.com/#publisher", "name": "xinbetween", "url": "https://flowlight.xinbetween.com/", "logo": "https://flowlight.xinbetween.com/assets/icon.png", "sameAs": ["https://github.com/xinbetween/flowlight"]}, {"@type": "WebPage", "@id": "https://flowlight.xinbetween.com/ja/privacy/#webpage", "url": "https://flowlight.xinbetween.com/ja/privacy/", "name": "Flowlight のプライバシー", "description": "Flowlight が何を記録し、どこに保存し、どの外部サービスに接続するのか。", "inLanguage": "ja", "isPartOf": {"@id": "https://flowlight.xinbetween.com/#website-ja"}, "dateModified": "2026-11-28"}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Flowlight", "item": "https://flowlight.xinbetween.com/ja/"}, {"@type": "ListItem", "position": 2, "name": "Flowlight のプライバシー", "item": "https://flowlight.xinbetween.com/ja/privacy/"}]}]}</script>
 </head>
 <body>
 <a class="skip" href="#main" style="position:absolute;left:-999px">本文へスキップ</a>
@@ -91,8 +91,8 @@
       <ul>
         <li>Flowlight は、ネットワークのメタデータ（どのアプリが、どのホストへ、どのポートで、何バイト、いつ）を、この Mac 上のデータベースに記録します。</li>
         <li>パケットの中身を記録することはなく、トラフィックを復号することもありません。ただし、経由させるアプリについて任意の HTTPS インスペクションをオンにした場合は別です。</li>
-        <li>Flowlight はトラフィックのデータベースをアップロードせず、テレメトリ、クラッシュレポート、プロダクト分析も一切含みません。</li>
-        <li>アプリ自身が行う外部へのリクエストと、ユーザーが設定する書き出し先は、以下にまとめています。</li>
+        <li>Flowlight はトラフィックのデータベースをアップロードせず、利用状況のテレメトリや製品分析データの収集、アプリのクラッシュレポートの自動送信も行いません。</li>
+        <li>アプリがどの外部サービスにいつ接続するかは、以下の表に記載しています。</li>
       </ul>
 
       <h2 id="records">記録する内容</h2>
@@ -126,15 +126,16 @@
       <h2 id="requests">アプリが行うネットワークリクエスト</h2>
       <table>
         <tr><th>リクエスト</th><th>送信先</th><th>含まれるもの</th><th>タイミング</th></tr>
-        <tr><td>アップデートの確認</td><td><code>api.github.com</code></td><td>最新リリースを尋ねる通常の HTTPS リクエスト。GitHub が見るのは、IP アドレスと <code>Flowlight/&lt;version&gt;</code> というユーザーエージェントです</td><td>起動時と 1 日 1 回（0.1.2 以降）。オフのスイッチは設定 › 一般</td></tr>
-        <tr><td>アップデートのダウンロード</td><td><code>github.com</code></td><td>ディスクイメージと、そのチェックサムファイル</td><td>「ダウンロードして開く」をクリックしたときだけ</td></tr>
+        <tr><td>アップデートの確認</td><td><code>api.github.com</code></td><td>最新リリースを尋ねる通常の HTTPS リクエスト。GitHub が見るのは、IP アドレスと <code>Flowlight/&lt;version&gt;</code> というユーザーエージェントです</td><td>Developer ID 版のみ。起動時（確認期限に達している場合、または前回正常終了した場合）、1 日 1 回、または手動確認時。設定 › 一般で自動確認をオフにできます</td></tr>
+        <tr><td>アップデートのダウンロード</td><td>GitHub のリリースファイル</td><td>ディスクイメージとチェックサムファイルを取得する HTTPS リクエスト。GitHub には IP アドレスとユーザーエージェント <code>Flowlight/&lt;version&gt;</code> が伝わります</td><td>Developer ID 版のみ。アップデートのダウンロードを選んだとき</td></tr>
         <tr><td>公式ルールパックのアップデート</td><td><code>flowlight.xinbetween.com</code></td><td>固定された公式フィードへの標準 HTTPS リクエストです。サーバには、IP アドレス、<code>Flowlight/&lt;version&gt;</code>ユーザーエージェント、条件付きキャッシュバリデータが表示されます。トラフィック、パック設定、デバイス識別子は送信されません</td><td>起動後、確認期限に達している場合に実行し、その後は正常稼働中に1日最大1回実行します。デフォルトでオンです。ポリシー › 管理対象パックでオフにするか、「今すぐ確認」を手動で実行できます</td></tr>
+        <tr><td>ソフトウェアアドバイザリカタログの更新</td><td><code>flowlight.xinbetween.com</code></td><td><code>/advisories/v1/catalog.json</code> の署名付きカタログを取得する HTTPS GET リクエスト。サーバーには IP アドレスと、使用される場合はキャッシュ検証用の情報が伝わります。ソフトウェアの一覧と照合結果は Mac 上にとどまります</td><td>手動で更新するか、設定 › データとプライバシーで自動更新を有効にした場合のみ</td></tr>
         <tr><td>逆引き DNS</td><td>あなたが設定した DNS リゾルバ</td><td>ホスト名が見つからなかった場合の、IP アドレスの登録名の照会</td><td>必要に応じて、サンプラーのキャプチャモードで。ネットワーク機能拡張が動き出すまではこれがデフォルトです。オフのスイッチはありません。これがないとサンプラーはほとんどの接続に名前を付けられないからです。ネットワーク機能拡張はトラフィック自身から名前を付けるので、これを行いません</td></tr>
-        <tr><td>ネットワーク所有者の照会</td><td>Team Cymru（DNS 経由）</td><td>ホスト名がわからないパブリック IP アドレス。プライベートアドレスと予約アドレスは、この Mac から決して出ません</td><td>デフォルトでオン。オフのスイッチはキャプチャ › ネットワーク所有者を特定</td></tr>
+        <tr><td>ネットワーク所有者の照会</td><td>Team Cymru（DNS 経由）</td><td>ホスト名がわからないパブリック IP アドレス。この照会ではプライベートアドレスと予約アドレスを対象外にします</td><td>デフォルトでオン。ソース › コレクター › ネットワーク所有者を特定でオフにできます</td></tr>
         <tr><td>ホスト型モデルでの質問</td><td>あなたが選んだプロバイダ：Anthropic、OpenAI、Google Gemini、または互換のエンドポイント</td><td>あなたの質問と、モデルが選んだ読み取り専用の Flowlight の問い合わせが返した結果。トラフィックのデータベース自体はアップロードされません</td><td>ホスト型のプロバイダを選び、質問を送信したときだけ。質問の画面には、送信されたリクエストが表示されます</td></tr>
-        <tr><td>コレクターへの書き出し</td><td>あなたが設定した OpenTelemetry または HTTP のエンドポイント</td><td>設定 › 書き出しに表示される項目（トラフィックの集計やアラートなど）。認証ヘッダはキーチェーンに保存されます</td><td>エンドポイントを設定し、書き出しを有効にしたあとだけ</td></tr>
         <tr><td>インスペクト対象のアプリのトラフィック</td><td>インスペクト対象のアプリが本来求めた接続先</td><td>そのアプリのリクエスト。復号のうえ、Flowlight のローカルプロキシを通して転送されます</td><td>HTTPS インスペクションが有効で、そのアプリが明示的にプロキシを経由しているあいだだけ。Store 版はシステムのプロキシ設定を変更しません</td></tr>
       </table>
+      <p>コレクターへの書き出しは、この変更を含むビルドで廃止されます。予定バージョンは 0.18.13 です。この機能を搭載した古いビルドでは、書き出しが有効な場合、設定したコレクターにトラフィックの集計とアラートを引き続き送信できます。</p>
 
       <h2 id="permissions">権限</h2>
       <ul>
@@ -192,7 +193,7 @@
     </div>
     <div class="legal">
       <span>© 2026 Flowlight コントリビューター。Flowlight は <a href="https://github.com/xinbetween/flowlight/blob/main/LICENSE">GNU General Public License v3.0</a> のもとで公開されている自由ソフトウェアです。</span>
-      <span>バージョン 0.18.12 · Apple および本サイトに挙げた AI プロバイダとは関係ありません。</span>
+      <span>バージョン 0.18.13 · Apple および本サイトに挙げた AI プロバイダとは関係ありません。</span>
     </div>
   </div>
 </footer>
@@ -217,6 +218,65 @@
     });
   });
 
+  // Without JavaScript, all five screenshots remain readable and the links jump to them.
+  document.querySelectorAll(".ui-showcase").forEach(function (showcase) {
+    var list = showcase.querySelector(".showcase-tabs");
+    var tabs = Array.from(list.querySelectorAll("a"));
+    var panels = tabs.map(function (tab) { return document.getElementById(tab.hash.slice(1)); });
+    if (!tabs.length || panels.some(function (panel) { return !panel || !showcase.contains(panel); })) return;
+
+    var desktop = matchMedia("(min-width: 761px)");
+    list.setAttribute("role", "tablist");
+    list.setAttribute("aria-labelledby", showcase.getAttribute("aria-labelledby"));
+    function setOrientation() {
+      list.setAttribute("aria-orientation", desktop.matches ? "vertical" : "horizontal");
+    }
+    setOrientation();
+    desktop.addEventListener("change", setOrientation);
+    showcase.setAttribute("data-enhanced", "");
+
+    function select(index, focus) {
+      tabs.forEach(function (tab, position) {
+        var active = position === index;
+        tab.setAttribute("aria-selected", String(active));
+        tab.tabIndex = active ? 0 : -1;
+        panels[position].hidden = !active;
+      });
+      if (focus) tabs[index].focus();
+    }
+
+    tabs.forEach(function (tab, index) {
+      var panel = panels[index];
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-controls", panel.id);
+      panel.setAttribute("role", "tabpanel");
+      panel.setAttribute("aria-labelledby", tab.id);
+      panel.tabIndex = 0;
+      tab.addEventListener("click", function (event) {
+        event.preventDefault();
+        select(index, false);
+      });
+      tab.addEventListener("keydown", function (event) {
+        var next;
+        if (event.key === "Home") next = 0;
+        if (event.key === "End") next = tabs.length - 1;
+        if (event.key === " ") next = index;
+        if (event.key === (desktop.matches ? "ArrowDown" : "ArrowRight")) next = (index + 1) % tabs.length;
+        if (event.key === (desktop.matches ? "ArrowUp" : "ArrowLeft")) next = (index + tabs.length - 1) % tabs.length;
+        if (next === undefined) return;
+        event.preventDefault();
+        select(next, true);
+      });
+    });
+
+    var initial = tabs.findIndex(function (tab) { return tab.hash === location.hash; });
+    select(Math.max(0, initial), false);
+    window.addEventListener("hashchange", function () {
+      var index = tabs.findIndex(function (tab) { return tab.hash === location.hash; });
+      if (index >= 0) select(index, false);
+    });
+  });
+
   // The table of contents starts collapsed on a phone. It is marked open in the markup so that without
   // JavaScript — or on a desktop, where the summary is hidden — it is simply a list.
   (function () {
@@ -229,7 +289,7 @@
   // exactly the same.
   (function () {
     var reduced = matchMedia("(prefers-reduced-motion: reduce)");
-    if (reduced.matches || !("IntersectionObserver" in window)) return;
+    if (reduced.matches || document.querySelector(".ui-showcase") || !("IntersectionObserver" in window)) return;
     var targets = document.querySelectorAll("section.band > .wrap, .shot .wrap");
     if (!targets.length) return;
     var observer = new IntersectionObserver(function (entries) {

@@ -205,7 +205,7 @@
 "This build isn't signed for the Network Extension — sampling with nettop instead." = "이 빌드는 네트워크 확장 프로그램용으로 서명되지 않아 nettop으로 샘플링합니다.";
 "macOS hasn't started Flowlight's filter. It runs one content filter at a time, and another one — a VPN or a security agent such as Palo Alto Networks GlobalProtect or CrowdStrike Falcon — already has that slot. The extension can't capture anything on this Mac until that changes." = "macOS가 Flowlight의 필터를 시작하지 않았습니다. macOS는 콘텐츠 필터를 한 번에 하나만 실행하며, 그 자리는 이미 다른 필터가 차지하고 있습니다. VPN이거나 Palo Alto Networks GlobalProtect, CrowdStrike Falcon 같은 보안 에이전트입니다. 그 상태가 바뀌기 전까지는 확장 프로그램이 이 Mac에서 아무것도 캡처할 수 없습니다.";
 "Starting %@…" = "%@ 시작 중…";
-"The installed filter extension is %@ and this app is %@ — macOS is replacing it. Capture resumes once it has." = "설치된 필터 확장 프로그램은 %@, 이 앱은 %@입니다. macOS가 확장 프로그램을 교체하고 있으며, 교체가 끝나면 캡처가 다시 시작됩니다.";
+"The installed filter extension is %@ and the bundled filter is %@ — macOS is replacing it. Capture resumes once it has." = "설치된 필터 확장 프로그램은 %@, 함께 제공되는 필터는 %@입니다. macOS가 확장 프로그램을 교체하고 있으며, 교체가 끝나면 캡처가 다시 시작됩니다.";
 "Filter Update Needs Attention" = "필터 업데이트에 조치가 필요합니다";
 "The filter update needs attention" = "필터 업데이트에 조치가 필요합니다";
 "Open Capture Settings" = "캡처 설정 열기";
@@ -220,7 +220,7 @@
 "Could not reinstall the filter: %@" = "필터를 다시 설치할 수 없습니다: %@";
 "Version %@ of the filter is installed, but macOS is still holding the previous version. Reinstall the filter or restart your Mac to finish the update." = "필터 버전 %@이 설치되었지만 macOS가 이전 버전을 계속 보유하고 있습니다. 필터를 다시 설치하거나 Mac을 재시동해 업데이트를 완료하세요.";
 "A filter reinstall is already in progress." = "필터 재설치가 이미 진행 중입니다.";
-"The installed filter extension is %@ and this app is %@. Restart or reinstall the filter to finish the update." = "설치된 필터 확장 프로그램은 %@이고 이 앱은 %@입니다. 재시동하거나 필터를 다시 설치해 업데이트를 완료하세요.";
+"The installed filter extension is %@ and the bundled filter is %@. Restart or reinstall the filter to finish the update." = "설치된 필터 확장 프로그램은 %@이고 함께 제공되는 필터는 %@입니다. 재시동하거나 필터를 다시 설치해 업데이트를 완료하세요.";
 "The proxy and certificate are ready, but trusted app attribution is unavailable. Enable Flowlight under Content filter, then press Check Setup. App-scoped policies fail open until attribution is available." = "프록시와 인증서는 준비되었지만 신뢰할 수 있는 앱 귀속 정보를 사용할 수 없습니다. 콘텐츠 필터에서 Flowlight를 활성화한 뒤 설정 확인을 누르세요. 귀속 정보를 사용할 수 있을 때까지 앱 범위 정책은 허용 상태로 유지됩니다.";
 "The app updated, but the selected Network Extension mode is not using the current filter." = "앱이 업데이트되었지만 선택한 네트워크 확장 프로그램 모드에서 현재 필터를 사용하지 않습니다.";
 "Running %@ · expected %@" = "실행 중 %@ · 예상 %@";
@@ -371,128 +371,21 @@
 "Disconnected" = "연결 해제됨";
 "Unpaired" = "페어링 해제됨";
 
-/* Export/ExportController.swift */
-"The collector answered HTTP %lld." = "컬렉터 응답: HTTP %lld.";
-"The collector answered HTTP %lld: %@" = "컬렉터 응답: HTTP %lld — %@";
-"No endpoint. Type the address of your collector first." = "엔드포인트가 없습니다. 먼저 컬렉터 주소를 입력하세요.";
-"Couldn't read the rollups to export: %@" = "내보낼 집계를 읽을 수 없습니다: %@";
-"Not sent: what would leave this Mac has changed since you approved it. Open Settings › Export to review it." = "전송하지 않았습니다. 이 Mac을 떠날 내용이 승인한 때와 달라졌습니다. 설정 › 내보내기에서 확인하세요.";
-"Couldn't build the payload: %@" = "페이로드를 만들 수 없습니다: %@";
-"%@ accepted an empty OTLP request." = "%@에서 빈 OTLP 요청을 수락했습니다.";
-"%@ accepted one test line." = "%@에서 테스트 한 줄을 수락했습니다.";
-"Nothing has been recorded in the last %lld minutes, so there is no sample to show. Leave Flowlight running for a moment and try again." = "최근 %lld분 동안 기록된 내용이 없어 보여줄 샘플이 없습니다. Flowlight를 잠시 켜 둔 뒤 다시 시도하세요.";
-"Type the address of your collector first — the preview shows the request that would go to it." = "먼저 컬렉터 주소를 입력하세요. 미리 보기에는 그 주소로 보낼 요청이 표시됩니다.";
-"Couldn't build a sample: %@" = "샘플을 만들 수 없습니다: %@";
-"1 rollup and 1 alert" = "집계 1건과 알림 1건";
-"1 rollup and %lld alerts" = "집계 1건과 알림 %lld건";
-"%lld rollups and 1 alert" = "집계 %lld건과 알림 1건";
-"%lld rollups and %lld alerts" = "집계 %lld건과 알림 %lld건";
-"# A sample of %@ from your own data. Nothing here has been sent." = "# 사용자 데이터에서 뽑은 %@ 샘플입니다. 여기 있는 내용은 전송되지 않았습니다.";
-
-/* Export/ExportDisclosure.swift */
-"%lld fields, encrypted to %@." = "필드 %lld개를 암호화하여 %@에 보냅니다.";
-"%lld fields, in cleartext to %@." = "필드 %lld개를 평문으로 %@에 보냅니다.";
-
-/* Export/ExportDisclosureSheet.swift */
-"Before anything leaves this Mac" = "이 Mac에서 무언가 나가기 전에";
-"Flowlight asks every app on this Mac to say what it sends and where. This is that, for Flowlight." = "Flowlight는 이 Mac의 모든 앱에 무엇을 어디로 보내는지 밝히라고 요구합니다. 이 화면은 Flowlight 자신에 대한 그 고지입니다.";
-"Where it goes" = "어디로 가는지";
+/* Sources › Collector */
 "Collector" = "컬렉터";
-"Encrypted in transit (HTTPS)." = "전송 중 암호화됩니다 (HTTPS).";
-"Not encrypted. Everything below crosses the network in the clear, readable by anything on the path." = "암호화되지 않습니다. 아래의 모든 것이 평문으로 네트워크를 지나가며, 경로에 있는 무엇이든 읽을 수 있습니다.";
-"What is attached to the request" = "요청에 함께 붙는 것";
-"No headers." = "헤더 없음.";
-"value kept in the Keychain, not shown" = "값은 키체인에 보관되며 표시하지 않습니다";
-"once per request" = "요청당 한 번";
-"Exactly these %lld fields" = "정확히 이 %lld개 필드";
-"Nothing that HTTPS inspection records can reach an export: no request or response headers, no bodies, no tool calls, no decrypted exchange. Some of the fields listed above travel inside the format's own envelope rather than as a named key, which changes where they appear in your collector, not whether they leave." = "HTTPS 검사가 기록한 것은 어느 것도 내보내기에 닿을 수 없습니다. 요청과 응답의 헤더도, 본문도, 도구 호출도, 복호화된 교환도 없습니다. 위 필드 중 일부는 이름이 붙은 키가 아니라 형식 자체의 봉투 안에 담겨 이동하므로, 컬렉터에서 어디에 나타나는지가 달라질 뿐 나가는지 여부가 달라지지는 않습니다.";
-"Flowlight will ask again if any of this changes." = "이 가운데 무엇이든 바뀌면 Flowlight가 다시 묻습니다.";
-"Send This" = "이대로 보내기";
 
-/* Export/ExportModels.swift */
-"OpenTelemetry (OTLP/HTTP, JSON)" = "OpenTelemetry (OTLP/HTTP, JSON)";
-"Newline-delimited JSON" = "줄바꿈으로 구분된 JSON";
-"The name you give this Flowlight in your collector." = "컬렉터에서 이 Flowlight를 가리킬 이름입니다.";
-"Flowlight's version." = "Flowlight의 버전입니다.";
-"This Mac's local host name. Turn it off and nothing names the machine." = "이 Mac의 로컬 호스트 이름입니다. 끄면 이 기기를 가리키는 이름이 전혀 포함되지 않습니다.";
-"The app's bundle identifier, e.g. com.apple.Safari." = "앱의 번들 식별자입니다. 예: com.apple.Safari.";
-"The app's name, e.g. Safari." = "앱의 이름입니다. 예: Safari.";
-"The hostname the app connected to, when one is known." = "앱이 연결한 호스트 이름입니다. 이름이 알려진 경우에만 들어갑니다.";
-"The port, when the rollup covers exactly one." = "포트입니다. 집계가 포트 하나만 포함할 때만 들어갑니다.";
-"The destination IP address." = "목적지 IP 주소입니다.";
-"The protocol Flowlight classified, e.g. https, ssh — when the rollup covers exactly one." = "Flowlight가 분류한 프로토콜입니다. 예: https, ssh — 집계가 프로토콜 하나만 포함할 때만 들어갑니다.";
-"receive or transmit, on each byte count." = "각 바이트 수에 붙는 receive 또는 transmit 값입니다.";
-"Who owns the IP (e.g. Cloudflare, Inc.), for destinations with no hostname." = "호스트 이름이 없는 목적지에서 해당 IP의 소유자입니다. 예: Cloudflare, Inc.";
-"That owner's autonomous system number." = "그 소유자의 자율 시스템 번호입니다.";
-"The AI agent this process works for, when it's one of its tools." = "이 프로세스가 어떤 AI 에이전트의 도구일 때, 그 에이전트입니다.";
-"That agent's name, e.g. Claude Code." = "그 에이전트의 이름입니다. 예: Claude Code.";
-"The MCP server this process is, when Flowlight recognised it." = "Flowlight가 인식한 경우, 이 프로세스가 어떤 MCP 서버인지입니다.";
-"Which way the bytes left: the network, peer-to-peer Wi-Fi, this Mac, or a tunnel." = "바이트가 나간 경로입니다: 네트워크, 근거리 Wi-Fi, 이 Mac 또는 터널.";
-"flowlight.alert, so alerts can be told apart from everything else." = "flowlight.alert 값입니다. 알림을 다른 기록과 구분할 수 있습니다.";
-"Which rule fired, e.g. Possible data exfiltration by agent." = "어떤 규칙이 발생했는지입니다. 예: 에이전트의 데이터 유출 가능성.";
-"The alert's row id in Flowlight's local database, so a duplicate can be spotted." = "Flowlight 로컬 데이터베이스에서 이 알림의 행 ID입니다. 중복을 찾아낼 수 있습니다.";
-"When the record covers, in ISO 8601." = "이 레코드가 다루는 시점입니다. ISO 8601 형식입니다.";
-"rollup, alert or test." = "rollup, alert 또는 test 값입니다.";
-"How many seconds of traffic a rollup adds up." = "집계가 몇 초 분량의 트래픽을 더한 것인지입니다.";
-"Bytes in over that interval." = "그 구간의 수신 바이트 수입니다.";
-"Bytes out over that interval." = "그 구간의 송신 바이트 수입니다.";
-"How many connections over that interval." = "그 구간의 연결 수입니다.";
-"info, warning or critical, for an alert." = "알림의 info, warning 또는 critical 값입니다.";
-"The alert's sentence, exactly as Flowlight's Alerts screen shows it." = "Flowlight 알림 화면에 표시되는 문장 그대로입니다.";
-
-/* Export/ExportSettingsView.swift */
-"What would leave this Mac has changed since you approved it. Nothing is being sent." = "이 Mac을 떠날 내용이 승인한 때와 달라졌습니다. 아무것도 전송하지 않습니다.";
-"Review What Would Be Sent…" = "보낼 내용 다시 확인…";
-"Send to my collector" = "내 컬렉터로 보내기";
-"On. Flowlight is sending to the endpoint below." = "켬. Flowlight가 아래 엔드포인트로 보내고 있습니다.";
-"Off. Nothing about your traffic leaves this Mac." = "끔. 트래픽에 관한 어떤 것도 이 Mac을 떠나지 않습니다.";
-"Export to OpenTelemetry / SIEM" = "OpenTelemetry / SIEM으로 내보내기";
-"Flowlight has no service of its own and never will: the endpoint below is yours. This is off until you fill it in and turn it on, and turning it on starts from that moment — what was recorded before the decision stays in the local database. Turning it off again discards whatever was waiting to be sent." = "Flowlight에는 자체 서비스가 없고 앞으로도 없습니다. 아래 엔드포인트는 사용자의 것입니다. 주소를 입력하고 직접 켤 때까지 이 기능은 꺼져 있으며, 켠 시점부터 전송이 시작됩니다. 그전에 기록된 내용은 로컬 데이터베이스에 그대로 남습니다. 다시 끄면 전송을 기다리던 내용은 버려집니다.";
+/* Shared interface strings */
 "Endpoint" = "엔드포인트";
-"Format" = "형식";
-"https://collector.example.com:4318" = "https://collector.example.com:4318";
-"No endpoint yet." = "아직 엔드포인트가 없습니다.";
-"That isn't an http:// or https:// address with a host in it." = "호스트가 포함된 http:// 또는 https:// 주소가 아닙니다.";
 "Name" = "이름";
 "Authorization" = "Authorization";
 "Value" = "값";
-"Bearer …" = "Bearer …";
-"Remove this header" = "이 헤더 제거";
 "Add Header" = "헤더 추가";
 "Headers" = "헤더";
-"Header values are kept in your login Keychain, not in Flowlight's preferences — a token for your collector shouldn't sit in a file every process running as you can read." = "헤더 값은 Flowlight 환경설정이 아니라 로그인 키체인에 저장됩니다. 컬렉터용 토큰이 사용자 권한으로 실행되는 모든 프로세스가 읽을 수 있는 파일에 놓여서는 안 되기 때문입니다.";
-"Per-app and destination rollups" = "앱별·목적지별 집계";
-"Send every" = "전송 주기";
 "%lld s" = "%lld초";
-"Service name" = "서비스 이름";
-"flowlight" = "flowlight";
-"Include this Mac's host name" = "이 Mac의 호스트 이름 포함";
-"What Flowlight sends" = "Flowlight가 보내는 내용";
-"A rollup is one app, one hostname and one IP address added up over the window, at the same minute granularity History uses — never per connection and never per packet. Rollups go about two minutes behind, once the minute they belong to is complete; alerts go as they are raised. A collector that can't be reached is retried with a growing delay, and at most 10,000 records are held while it's down." = "집계는 앱 하나, 호스트 이름 하나, IP 주소 하나를 해당 기간 동안 합한 것이며, 기록와 같은 분 단위를 씁니다. 연결별이나 패킷별로는 절대 보내지 않습니다. 집계는 해당 분이 끝난 뒤 약 2분 늦게 전송되고, 알림은 발생하는 즉시 전송됩니다. 연결할 수 없는 컬렉터에는 간격을 늘려가며 재시도하며, 그동안 최대 10,000개의 레코드를 보관합니다.";
-"Every field that can leave this Mac (%lld)" = "이 Mac을 떠날 수 있는 모든 필드 (%lld)";
-"That list is the whole of it — it is generated from the same declaration the payload is built from, so it can't fall behind the code. Never sent, in any format and whatever else is switched on: anything HTTPS inspection records. Request and response headers, bodies, tool calls and the contents of any decrypted exchange have no path into an export." = "이 목록이 전부입니다. 페이로드를 만드는 것과 같은 선언에서 생성되므로 코드와 어긋날 수 없습니다. 어떤 형식에서든, 다른 무엇을 켜 두었든 절대 전송되지 않는 것은 HTTPS 검사가 기록한 내용입니다. 요청과 응답의 헤더, 본문, 도구 호출, 복호화된 교환의 내용은 내보내기로 나갈 경로가 없습니다.";
-"Show What Would Be Sent…" = "보낼 내용 보기…";
-"Test connection" = "연결 테스트";
-"Test" = "테스트";
-"The preview is built from your own traffic and is never sent. Test connection sends the smallest thing the format allows — an OpenTelemetry request with no records in it, or one line marked as a test — and reports what the collector actually answered." = "미리 보기는 사용자의 실제 트래픽으로 만들며 전송되지 않습니다. 연결 테스트는 형식이 허용하는 가장 작은 것, 즉 레코드가 없는 OpenTelemetry 요청이나 테스트로 표시된 한 줄을 보내고, 컬렉터가 실제로 무엇을 응답했는지 알려줍니다.";
-"Last successful export" = "마지막 성공한 내보내기";
-"%@ · %lld records" = "%@ · 레코드 %lld개";
-"Never" = "없음";
-"Last error" = "마지막 오류";
 "None" = "없음";
-"Waiting to be sent" = "전송 대기 중";
-"%lld records" = "레코드 %lld개";
-"Dropped" = "버려짐";
-"Retrying" = "재시도 중";
 "Status" = "상태";
-"Exports leave as Flowlight's own traffic, so you'll see them in Live and History like any other app's, and the first time they go somewhere new you'll get a first-contact alert about Flowlight." = "내보내기는 Flowlight 자신의 트래픽으로 나가므로 다른 앱과 마찬가지로 실시간과 기록에 표시되며, 처음 새로운 곳으로 전송될 때는 Flowlight에 대한 첫 연결 알림이 발생합니다.";
-"What would be sent" = "보낼 내용";
 "Copy" = "복사";
 "Done" = "완료";
-"Not tested" = "테스트하지 않음";
-"Testing…" = "테스트 중…";
-"Couldn't save to the Keychain: %@" = "키체인에 저장할 수 없습니다: %@";
-"error %lld" = "오류 %lld";
 
 /* Inspection/HTTPStream.swift */
 "not kept (%lld characters)" = "미보관 (%lld자)";

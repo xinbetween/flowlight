@@ -47,8 +47,8 @@
 <link rel="icon" href="../../assets/icon.png">
 <link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
 
-<link rel="stylesheet" href="../../assets/site.css?v=869ddb75">
-<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://flowlight.xinbetween.com/#website-ko", "url": "https://flowlight.xinbetween.com/ko/", "name": "Flowlight", "inLanguage": "ko", "publisher": {"@id": "https://flowlight.xinbetween.com/#publisher"}}, {"@type": "Organization", "@id": "https://flowlight.xinbetween.com/#publisher", "name": "xinbetween", "url": "https://flowlight.xinbetween.com/", "logo": "https://flowlight.xinbetween.com/assets/icon.png", "sameAs": ["https://github.com/xinbetween/flowlight"]}, {"@type": "WebPage", "@id": "https://flowlight.xinbetween.com/ko/privacy/#webpage", "url": "https://flowlight.xinbetween.com/ko/privacy/", "name": "Flowlight 개인정보", "description": "Flowlight가 무엇을 기록하고 어디에 저장하는지, 그리고 앱이 어떤 외부 서비스에 접속하는지.", "inLanguage": "ko", "isPartOf": {"@id": "https://flowlight.xinbetween.com/#website-ko"}, "dateModified": "2026-11-27"}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Flowlight", "item": "https://flowlight.xinbetween.com/ko/"}, {"@type": "ListItem", "position": 2, "name": "Flowlight 개인정보", "item": "https://flowlight.xinbetween.com/ko/privacy/"}]}]}</script>
+<link rel="stylesheet" href="../../assets/site.css?v=67838b65">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://flowlight.xinbetween.com/#website-ko", "url": "https://flowlight.xinbetween.com/ko/", "name": "Flowlight", "inLanguage": "ko", "publisher": {"@id": "https://flowlight.xinbetween.com/#publisher"}}, {"@type": "Organization", "@id": "https://flowlight.xinbetween.com/#publisher", "name": "xinbetween", "url": "https://flowlight.xinbetween.com/", "logo": "https://flowlight.xinbetween.com/assets/icon.png", "sameAs": ["https://github.com/xinbetween/flowlight"]}, {"@type": "WebPage", "@id": "https://flowlight.xinbetween.com/ko/privacy/#webpage", "url": "https://flowlight.xinbetween.com/ko/privacy/", "name": "Flowlight 개인정보", "description": "Flowlight가 무엇을 기록하고 어디에 저장하는지, 그리고 앱이 어떤 외부 서비스에 접속하는지.", "inLanguage": "ko", "isPartOf": {"@id": "https://flowlight.xinbetween.com/#website-ko"}, "dateModified": "2026-11-28"}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Flowlight", "item": "https://flowlight.xinbetween.com/ko/"}, {"@type": "ListItem", "position": 2, "name": "Flowlight 개인정보", "item": "https://flowlight.xinbetween.com/ko/privacy/"}]}]}</script>
 </head>
 <body>
 <a class="skip" href="#main" style="position:absolute;left:-999px">본문으로 이동</a>
@@ -91,8 +91,8 @@
       <ul>
         <li>Flowlight는 네트워크 메타데이터(어떤 앱이, 어떤 호스트로, 어떤 포트로, 몇 바이트를, 언제)를 Mac 안의 데이터베이스에 기록합니다.</li>
         <li>패킷 내용은 절대 기록하지 않고 트래픽을 복호화하지도 않습니다. 선택 사항인 HTTPS 검사를 켜고 앱을 그리로 보낸 경우만 예외입니다.</li>
-        <li>Flowlight는 트래픽 데이터베이스를 업로드하지 않으며, 텔레메트리와 크래시 보고, 제품 분석 기능이 없습니다.</li>
-        <li>앱 자신이 내는 외부 요청과 사용자가 설정한 내보내기 경로는 아래에 정리해 두었습니다.</li>
+        <li>Flowlight는 트래픽 데이터베이스를 업로드하지 않습니다. 사용 현황 원격 측정이나 제품 분석 데이터를 수집하지 않으며 앱 크래시 보고서를 자동으로 보내지 않습니다.</li>
+        <li>앱이 어떤 외부 서비스에 언제 연결하는지는 아래 표에서 확인할 수 있습니다.</li>
       </ul>
 
       <h2 id="records">기록하는 것</h2>
@@ -126,15 +126,16 @@
       <h2 id="requests">앱이 내는 네트워크 요청</h2>
       <table>
         <tr><th>요청</th><th>보내는 곳</th><th>담기는 내용</th><th>시점</th></tr>
-        <tr><td>업데이트 확인</td><td><code>api.github.com</code></td><td>최신 릴리스를 묻는 일반적인 HTTPS 요청. GitHub는 IP 주소와 <code>Flowlight/&lt;version&gt;</code> 사용자 에이전트를 보게 됩니다</td><td>0.1.2부터, 실행 시와 하루에 한 번. 끄는 스위치는 설정 › 일반</td></tr>
-        <tr><td>업데이트 다운로드</td><td><code>github.com</code></td><td>디스크 이미지와 체크섬 파일</td><td>다운로드 후 열기를 클릭할 때만</td></tr>
+        <tr><td>업데이트 확인</td><td><code>api.github.com</code></td><td>최신 릴리스를 묻는 일반적인 HTTPS 요청. GitHub는 IP 주소와 <code>Flowlight/&lt;version&gt;</code> 사용자 에이전트를 보게 됩니다</td><td>Developer ID 빌드에만 적용됩니다. 확인할 시점에 앱을 실행하거나 정상 종료한 앱을 다시 실행할 때, 하루에 한 번 또는 수동으로 확인할 때. 설정 › 일반에서 자동 확인을 끌 수 있습니다</td></tr>
+        <tr><td>업데이트 다운로드</td><td>GitHub 릴리스 파일</td><td>디스크 이미지와 체크섬 파일을 받는 HTTPS 요청. GitHub에는 IP 주소와 사용자 에이전트 <code>Flowlight/&lt;version&gt;</code>가 전달됩니다</td><td>Developer ID 빌드에서 업데이트 다운로드를 선택할 때만</td></tr>
         <tr><td>공식 규칙 팩 업데이트</td><td><code>flowlight.xinbetween.com</code></td><td>고정된 공식 피드로 보내는 표준 HTTPS 요청입니다. 서버에는 사용자의 IP 주소, <code>Flowlight/&lt;version&gt;</code> 사용자 에이전트 및 조건부 캐시 유효성 검사기가 표시되며, 트래픽, 팩 설정 또는 기기 식별자는 전송되지 않습니다</td><td>시작 후 확인 시점이 되면 실행되고, 이후 정상 작동 중에는 하루에 최대 한 번 실행됩니다. 기본적으로 켜져 있으며, 정책 › 관리형 팩에서 끄거나 지금 확인을 수동으로 실행할 수 있습니다</td></tr>
+        <tr><td>소프트웨어 보안 권고 카탈로그 갱신</td><td><code>flowlight.xinbetween.com</code></td><td><code>/advisories/v1/catalog.json</code>의 서명된 카탈로그를 받는 HTTPS GET 요청. 서버에는 IP 주소와 사용되는 경우 캐시 검증 정보가 전달됩니다. 소프트웨어 목록과 대조 결과는 Mac에 남습니다</td><td>수동으로 갱신하거나 설정 › 데이터 및 개인 정보 보호에서 자동 갱신을 켠 경우에만</td></tr>
         <tr><td>역방향 DNS</td><td>설정된 DNS 리졸버</td><td>호스트 이름이 관측되지 않았을 때, IP 주소에 등록된 이름 조회</td><td>필요할 때, 샘플러 캡처 모드에서. 네트워크 확장이 돌기 시작할 때까지는 이것이 기본값입니다. 끄는 스위치는 없습니다. 이것이 없으면 샘플러는 대부분의 연결에 이름을 붙일 수 없습니다. 네트워크 확장은 트래픽 자체에서 이름을 붙이므로 이 조회를 하지 않습니다</td></tr>
-        <tr><td>네트워크 소유자 조회</td><td>Team Cymru, DNS로</td><td>알려진 호스트 이름이 없는 공용 IP 주소. 사설 주소와 예약 주소는 절대 Mac을 벗어나지 않습니다</td><td>기본값 켬. 끄는 스위치는 캡처 › 네트워크 소유자 확인</td></tr>
+        <tr><td>네트워크 소유자 조회</td><td>Team Cymru, DNS로</td><td>알려진 호스트 이름이 없는 공용 IP 주소. 이 조회에서는 사설 주소와 예약 주소를 제외합니다</td><td>기본값 켬. 소스 › 컬렉터 › 네트워크 소유자 식별에서 끌 수 있습니다</td></tr>
         <tr><td>호스팅 모델로 질문</td><td>선택한 제공업체: Anthropic, OpenAI, Google Gemini 또는 호환 엔드포인트</td><td>내 질문과, 모델이 고른 Flowlight 읽기 전용 질의가 돌려준 결과. 트래픽 데이터베이스 자체는 업로드되지 않습니다</td><td>호스팅 제공업체를 고르고 질문을 보낼 때만. 질문 화면에 전송된 요청이 표시됩니다</td></tr>
-        <tr><td>수집기로 내보내기</td><td>직접 설정한 OpenTelemetry 또는 HTTP 엔드포인트</td><td>설정 › 내보내기에 표시된 필드, 예를 들어 트래픽 집계와 알림. 인증 헤더는 키체인에 저장됩니다</td><td>엔드포인트를 설정하고 내보내기를 켠 뒤에만</td></tr>
         <tr><td>검사 대상 앱의 트래픽</td><td>검사 대상 앱이 요청한 원래 목적지</td><td>복호화한 뒤 Flowlight의 로컬 프록시를 거쳐 전달되는 그 앱의 요청</td><td>HTTPS 검사가 켜져 있고 그 앱이 명시적으로 프록시를 거치는 동안만. Store 제품은 시스템 프록시 설정을 바꾸지 않습니다</td></tr>
       </table>
+      <p>수집기로 내보내는 기능은 이 변경 사항이 적용된 빌드에서 제거되며, 적용 예정 버전은 0.18.13입니다. 이전 빌드에 이 기능이 포함되어 있고 내보내기가 켜져 있으면, 설정된 수집기로 트래픽 집계와 알림이 계속 전송될 수 있습니다.</p>
 
       <h2 id="permissions">권한</h2>
       <ul>
@@ -192,7 +193,7 @@
     </div>
     <div class="legal">
       <span>© 2026 Flowlight 기여자들. Flowlight는 <a href="https://github.com/xinbetween/flowlight/blob/main/LICENSE">GNU General Public License v3.0</a> 아래 배포되는 자유 소프트웨어입니다.</span>
-      <span>버전 0.18.12 · Apple 및 이 사이트에 언급된 어떤 AI 제공업체와도 무관합니다.</span>
+      <span>버전 0.18.13 · Apple 및 이 사이트에 언급된 어떤 AI 제공업체와도 무관합니다.</span>
     </div>
   </div>
 </footer>
@@ -217,6 +218,65 @@
     });
   });
 
+  // Without JavaScript, all five screenshots remain readable and the links jump to them.
+  document.querySelectorAll(".ui-showcase").forEach(function (showcase) {
+    var list = showcase.querySelector(".showcase-tabs");
+    var tabs = Array.from(list.querySelectorAll("a"));
+    var panels = tabs.map(function (tab) { return document.getElementById(tab.hash.slice(1)); });
+    if (!tabs.length || panels.some(function (panel) { return !panel || !showcase.contains(panel); })) return;
+
+    var desktop = matchMedia("(min-width: 761px)");
+    list.setAttribute("role", "tablist");
+    list.setAttribute("aria-labelledby", showcase.getAttribute("aria-labelledby"));
+    function setOrientation() {
+      list.setAttribute("aria-orientation", desktop.matches ? "vertical" : "horizontal");
+    }
+    setOrientation();
+    desktop.addEventListener("change", setOrientation);
+    showcase.setAttribute("data-enhanced", "");
+
+    function select(index, focus) {
+      tabs.forEach(function (tab, position) {
+        var active = position === index;
+        tab.setAttribute("aria-selected", String(active));
+        tab.tabIndex = active ? 0 : -1;
+        panels[position].hidden = !active;
+      });
+      if (focus) tabs[index].focus();
+    }
+
+    tabs.forEach(function (tab, index) {
+      var panel = panels[index];
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-controls", panel.id);
+      panel.setAttribute("role", "tabpanel");
+      panel.setAttribute("aria-labelledby", tab.id);
+      panel.tabIndex = 0;
+      tab.addEventListener("click", function (event) {
+        event.preventDefault();
+        select(index, false);
+      });
+      tab.addEventListener("keydown", function (event) {
+        var next;
+        if (event.key === "Home") next = 0;
+        if (event.key === "End") next = tabs.length - 1;
+        if (event.key === " ") next = index;
+        if (event.key === (desktop.matches ? "ArrowDown" : "ArrowRight")) next = (index + 1) % tabs.length;
+        if (event.key === (desktop.matches ? "ArrowUp" : "ArrowLeft")) next = (index + tabs.length - 1) % tabs.length;
+        if (next === undefined) return;
+        event.preventDefault();
+        select(next, true);
+      });
+    });
+
+    var initial = tabs.findIndex(function (tab) { return tab.hash === location.hash; });
+    select(Math.max(0, initial), false);
+    window.addEventListener("hashchange", function () {
+      var index = tabs.findIndex(function (tab) { return tab.hash === location.hash; });
+      if (index >= 0) select(index, false);
+    });
+  });
+
   // The table of contents starts collapsed on a phone. It is marked open in the markup so that without
   // JavaScript — or on a desktop, where the summary is hidden — it is simply a list.
   (function () {
@@ -229,7 +289,7 @@
   // exactly the same.
   (function () {
     var reduced = matchMedia("(prefers-reduced-motion: reduce)");
-    if (reduced.matches || !("IntersectionObserver" in window)) return;
+    if (reduced.matches || document.querySelector(".ui-showcase") || !("IntersectionObserver" in window)) return;
     var targets = document.querySelectorAll("section.band > .wrap, .shot .wrap");
     if (!targets.length) return;
     var observer = new IntersectionObserver(function (entries) {

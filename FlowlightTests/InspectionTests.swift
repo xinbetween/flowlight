@@ -501,6 +501,19 @@ final class ProxyAttributionTests: XCTestCase {
         XCTAssertEqual(out[1].key.bundleID, "com.flowlight.app")
         XCTAssertNil(out[1].key.routeProxyBundleID, "ordinary Flowlight traffic is not proxy-route evidence")
     }
+
+    func testLocalAskServerTrafficRemainsVisible() {
+        let attribution = ProxyAttribution()
+        attribution.proxyPort = 8877
+        attribution.askPort = 11434
+        let key = FlowKey(pid: getpid(), bundleID: "com.flowlight.app", appName: "Flowlight", appPath: "",
+                          remoteIP: "127.0.0.1", domain: "", port: 11434, transport: .tcp, appProtocol: "http")
+        let batch = TrafficBatch(timestamp: 1, records: [
+            TrafficRecord(key: key, counters: FlowCounters(bytesIn: 100, bytesOut: 10, flows: 1)),
+        ])
+
+        XCTAssertEqual(attribution.rewrite([batch]).first?.records.first?.key, key)
+    }
 }
 
 final class JSONValueTests: XCTestCase {

@@ -134,16 +134,15 @@ final class ExtensionManager: NSObject, ObservableObject {
     private var reinstallCompletion: ((ReinstallResult) -> Void)?
     #endif
 
-    /// This app's version — the one the extension it ships was built alongside.
+    /// The host app version, used for app and catalog compatibility.
     nonisolated static var appVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
     }
 
     /// The version of the extension embedded in this app bundle — what the installed one should match.
     ///
-    /// Read from the embedded product instead of reconstructing the value from app metadata. The release contract keeps
-    /// both identities equal, while this remains the authoritative binary macOS actually installs. Falls back to the app
-    /// version if the embedded copy cannot be read, which errs towards not incorrectly reporting a stale extension.
+    /// The Developer filter can retain its identity across host releases. An unreadable or incomplete embedded
+    /// identity cannot establish that the installed filter needs replacement.
     nonisolated static var expectedExtensionVersion: String {
         #if APP_STORE
         let directory = "Contents/PlugIns"
@@ -155,11 +154,13 @@ final class ExtensionManager: NSObject, ObservableObject {
         let url = Bundle.main.bundleURL
             .appendingPathComponent(directory, isDirectory: true)
             .appendingPathComponent(product, isDirectory: true)
-        guard let bundle = Bundle(url: url),
-              let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
-              !version.isEmpty else { return appVersion }
-        let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
-        return build.isEmpty ? version : "\(version)/\(build)"
+        return extensionIdentity(Bundle(url: url)?.infoDictionary)
+    }
+
+    nonisolated static func extensionIdentity(_ info: [String: Any]?) -> String {
+        guard let version = info?["CFBundleShortVersionString"] as? String, !version.isEmpty,
+              let build = info?["CFBundleVersion"] as? String, !build.isEmpty else { return "" }
+        return "\(version)/\(build)"
     }
 
     /// Whether this build carries the content-filter entitlement (false for ad-hoc/local builds).
@@ -200,10 +201,8 @@ final class ExtensionManager: NSObject, ObservableObject {
         return nil
     }
 
-    /// macOS keeps running whichever build of the extension was last activated. After the app updates, that is
-    /// the previous version, and the connection between them is refused — the app looks like it can't reach an
-    /// extension that is plainly running. Asking for the installed version and re-activating on a mismatch is
-    /// what keeps the two in step; a matching version makes this a no-op.
+    /// macOS keeps running the last activated filter. If an app ships a different filter, query the installed
+    /// version and request replacement on a mismatch. App-only upgrades keep the filter identity and make this a no-op.
     ///
     /// `completion` is called once, when macOS has finished answering, with what it said. Capture uses it to
     /// report a repair it has just asked for rather than going quiet for another thirty seconds.

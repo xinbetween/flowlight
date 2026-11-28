@@ -47,8 +47,8 @@
 <link rel="icon" href="../../assets/icon.png">
 <link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
 
-<link rel="stylesheet" href="../../assets/site.css?v=869ddb75">
-<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://flowlight.xinbetween.com/#website-es", "url": "https://flowlight.xinbetween.com/es/", "name": "Flowlight", "inLanguage": "es", "publisher": {"@id": "https://flowlight.xinbetween.com/#publisher"}}, {"@type": "Organization", "@id": "https://flowlight.xinbetween.com/#publisher", "name": "xinbetween", "url": "https://flowlight.xinbetween.com/", "logo": "https://flowlight.xinbetween.com/assets/icon.png", "sameAs": ["https://github.com/xinbetween/flowlight"]}, {"@type": "WebPage", "@id": "https://flowlight.xinbetween.com/es/privacy/#webpage", "url": "https://flowlight.xinbetween.com/es/privacy/", "name": "Privacidad de Flowlight", "description": "Qué registra Flowlight, dónde se guarda y con qué servicios externos contacta la app.", "inLanguage": "es", "isPartOf": {"@id": "https://flowlight.xinbetween.com/#website-es"}, "dateModified": "2026-11-27"}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Flowlight", "item": "https://flowlight.xinbetween.com/es/"}, {"@type": "ListItem", "position": 2, "name": "Privacidad de Flowlight", "item": "https://flowlight.xinbetween.com/es/privacy/"}]}]}</script>
+<link rel="stylesheet" href="../../assets/site.css?v=67838b65">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://flowlight.xinbetween.com/#website-es", "url": "https://flowlight.xinbetween.com/es/", "name": "Flowlight", "inLanguage": "es", "publisher": {"@id": "https://flowlight.xinbetween.com/#publisher"}}, {"@type": "Organization", "@id": "https://flowlight.xinbetween.com/#publisher", "name": "xinbetween", "url": "https://flowlight.xinbetween.com/", "logo": "https://flowlight.xinbetween.com/assets/icon.png", "sameAs": ["https://github.com/xinbetween/flowlight"]}, {"@type": "WebPage", "@id": "https://flowlight.xinbetween.com/es/privacy/#webpage", "url": "https://flowlight.xinbetween.com/es/privacy/", "name": "Privacidad de Flowlight", "description": "Qué registra Flowlight, dónde se guarda y con qué servicios externos contacta la app.", "inLanguage": "es", "isPartOf": {"@id": "https://flowlight.xinbetween.com/#website-es"}, "dateModified": "2026-11-28"}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Flowlight", "item": "https://flowlight.xinbetween.com/es/"}, {"@type": "ListItem", "position": 2, "name": "Privacidad de Flowlight", "item": "https://flowlight.xinbetween.com/es/privacy/"}]}]}</script>
 </head>
 <body>
 <a class="skip" href="#main" style="position:absolute;left:-999px">Ir al contenido</a>
@@ -91,8 +91,8 @@
       <ul>
         <li>Flowlight registra metadatos de red (qué app, qué host, qué puerto, cuántos bytes y cuándo) en una base de datos de tu Mac.</li>
         <li>Nunca registra el contenido de los paquetes ni descifra el tráfico, salvo que actives la inspección HTTPS opcional para las apps que encamines por ella.</li>
-        <li>Flowlight no sube su base de datos de tráfico y no incluye telemetría, informes de errores ni analítica de producto.</li>
-        <li>Las peticiones externas que hace la propia app y las vías de exportación que configura el usuario están documentadas más abajo.</li>
+        <li>Flowlight no sube la base de datos de tráfico, no recopila telemetría de uso ni datos de analítica de producto y no envía automáticamente informes de fallos de la app.</li>
+        <li>La tabla siguiente indica con qué servicios externos se comunica la app y cuándo.</li>
       </ul>
 
       <h2 id="records">Qué registra</h2>
@@ -128,15 +128,16 @@
       <h2 id="requests">Peticiones de red que hace la app</h2>
       <table>
         <tr><th>Petición</th><th>Enviada a</th><th>Qué contiene</th><th>Cuándo</th></tr>
-        <tr><td>Comprobación de actualizaciones</td><td><code>api.github.com</code></td><td>Una petición HTTPS normal de la última versión; GitHub ve tu dirección IP y el agente de usuario <code>Flowlight/&lt;version&gt;</code></td><td>Al arrancar y a diario, desde la 0.1.2. Interruptor para desactivarla en Ajustes › General</td></tr>
-        <tr><td>Descarga de la actualización</td><td><code>github.com</code></td><td>La imagen de disco y su archivo de suma de verificación</td><td>Solo cuando pulsas Descargar y abrir</td></tr>
+        <tr><td>Comprobación de actualizaciones</td><td><code>api.github.com</code></td><td>Una petición HTTPS normal de la última versión; GitHub ve tu dirección IP y el agente de usuario <code>Flowlight/&lt;version&gt;</code></td><td>Solo en compilaciones Developer ID. Al abrir la app si toca comprobar o si se cerró correctamente, a diario o al comprobar manualmente. Puedes desactivar las comprobaciones automáticas en Ajustes › General</td></tr>
+        <tr><td>Descarga de la actualización</td><td>Archivos de la versión en GitHub</td><td>Peticiones HTTPS de la imagen de disco y su archivo de suma de verificación. GitHub ve tu dirección IP y el agente de usuario <code>Flowlight/&lt;version&gt;</code></td><td>Solo en compilaciones Developer ID, cuando eliges descargar una actualización</td></tr>
         <tr><td>Actualización oficial del paquete de reglas</td><td><code>flowlight.xinbetween.com</code></td><td>Una solicitud HTTPS estándar al feed oficial fijo. El servidor ve tu dirección IP, el agente de usuario <code>Flowlight/&lt;version&gt;</code> y los validadores condicionales de caché; no recibe tráfico, ajustes de paquetes ni ningún identificador del dispositivo</td><td>Después del inicio, cuando corresponda, y luego como máximo una vez al día mientras todo funcione correctamente. Activada de forma predeterminada; interruptor para desactivarla y opción manual Buscar ahora en Políticas › Paquetes gestionados</td></tr>
+        <tr><td>Actualización del catálogo de avisos de software</td><td><code>flowlight.xinbetween.com</code></td><td>Una petición HTTPS GET del catálogo firmado en <code>/advisories/v1/catalog.json</code>. El servidor ve tu dirección IP y, si se usan, los validadores de caché. El inventario de software y las coincidencias se quedan en tu Mac</td><td>Solo si actualizas manualmente o activas la actualización automática en Ajustes › Datos y privacidad</td></tr>
         <tr><td>DNS inverso</td><td>El servidor DNS que tengas configurado</td><td>Una consulta del nombre registrado de una dirección IP, cuando no se ha visto ningún nombre de host</td><td>Según haga falta, en el modo de captura del muestreador, que es el predeterminado hasta que la extensión de red esté en marcha. Sin interruptor para desactivarla: sin ella el muestreador no puede nombrar la mayoría de las conexiones. La extensión de red las nombra a partir del propio tráfico y no hace esta consulta</td></tr>
-        <tr><td>Consulta del propietario de la red</td><td>Team Cymru, por DNS</td><td>Direcciones IP públicas sin nombre de host conocido. Las direcciones privadas y reservadas no salen nunca de tu Mac</td><td>Activada por defecto. Interruptor para desactivarla en Captura › Identificar a los propietarios de la red</td></tr>
+        <tr><td>Consulta del propietario de la red</td><td>Team Cymru, por DNS</td><td>Direcciones IP públicas sin nombre de host conocido. Esta consulta omite las direcciones privadas y reservadas</td><td>Activada por defecto. Puedes desactivarla en Fuentes › Colector › Identificar los propietarios de la red</td></tr>
         <tr><td>Preguntar con un modelo alojado</td><td>El proveedor que elijas: Anthropic, OpenAI, Google Gemini o un endpoint compatible</td><td>Tu pregunta y los resultados que devuelvan las consultas de solo lectura de Flowlight que elija el modelo. La base de datos de tráfico en sí no se sube</td><td>Solo cuando eliges un proveedor alojado y envías una pregunta. La pantalla Preguntar muestra las peticiones transmitidas</td></tr>
-        <tr><td>Exportación a un colector</td><td>El endpoint de OpenTelemetry o de HTTP que configures</td><td>Los campos que se muestran en Ajustes › Exportación, como los agregados de tráfico y las alertas. Las cabeceras de autenticación se guardan en el llavero</td><td>Solo después de que configures un endpoint y actives la exportación</td></tr>
         <tr><td>Tráfico de una aplicación inspeccionada</td><td>El destino original que pidió la aplicación inspeccionada</td><td>La petición de la aplicación, reenviada por el proxy local de Flowlight después de descifrarla</td><td>Solo mientras la inspección HTTPS está activada y la aplicación se encamina expresamente por el proxy; el producto Store no cambia los ajustes de proxy del sistema</td></tr>
       </table>
+      <p>La exportación a colectores se elimina en las compilaciones que incorporen el cambio, previsto para la versión 0.18.13. Las compilaciones anteriores que incluyen esta función aún pueden enviar agregados de tráfico y alertas a un colector configurado si la exportación está activa.</p>
 
       <h2 id="permissions">Permisos</h2>
       <ul>
@@ -194,7 +195,7 @@
     </div>
     <div class="legal">
       <span>© 2026 Quienes contribuyen a Flowlight. Flowlight es software libre, publicado bajo la <a href="https://github.com/xinbetween/flowlight/blob/main/LICENSE">GNU General Public License v3.0</a>.</span>
-      <span>Versión 0.18.12 · Sin relación con Apple ni con ningún proveedor de IA mencionado en este sitio.</span>
+      <span>Versión 0.18.13 · Sin relación con Apple ni con ningún proveedor de IA mencionado en este sitio.</span>
     </div>
   </div>
 </footer>
@@ -219,6 +220,65 @@
     });
   });
 
+  // Without JavaScript, all five screenshots remain readable and the links jump to them.
+  document.querySelectorAll(".ui-showcase").forEach(function (showcase) {
+    var list = showcase.querySelector(".showcase-tabs");
+    var tabs = Array.from(list.querySelectorAll("a"));
+    var panels = tabs.map(function (tab) { return document.getElementById(tab.hash.slice(1)); });
+    if (!tabs.length || panels.some(function (panel) { return !panel || !showcase.contains(panel); })) return;
+
+    var desktop = matchMedia("(min-width: 761px)");
+    list.setAttribute("role", "tablist");
+    list.setAttribute("aria-labelledby", showcase.getAttribute("aria-labelledby"));
+    function setOrientation() {
+      list.setAttribute("aria-orientation", desktop.matches ? "vertical" : "horizontal");
+    }
+    setOrientation();
+    desktop.addEventListener("change", setOrientation);
+    showcase.setAttribute("data-enhanced", "");
+
+    function select(index, focus) {
+      tabs.forEach(function (tab, position) {
+        var active = position === index;
+        tab.setAttribute("aria-selected", String(active));
+        tab.tabIndex = active ? 0 : -1;
+        panels[position].hidden = !active;
+      });
+      if (focus) tabs[index].focus();
+    }
+
+    tabs.forEach(function (tab, index) {
+      var panel = panels[index];
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-controls", panel.id);
+      panel.setAttribute("role", "tabpanel");
+      panel.setAttribute("aria-labelledby", tab.id);
+      panel.tabIndex = 0;
+      tab.addEventListener("click", function (event) {
+        event.preventDefault();
+        select(index, false);
+      });
+      tab.addEventListener("keydown", function (event) {
+        var next;
+        if (event.key === "Home") next = 0;
+        if (event.key === "End") next = tabs.length - 1;
+        if (event.key === " ") next = index;
+        if (event.key === (desktop.matches ? "ArrowDown" : "ArrowRight")) next = (index + 1) % tabs.length;
+        if (event.key === (desktop.matches ? "ArrowUp" : "ArrowLeft")) next = (index + tabs.length - 1) % tabs.length;
+        if (next === undefined) return;
+        event.preventDefault();
+        select(next, true);
+      });
+    });
+
+    var initial = tabs.findIndex(function (tab) { return tab.hash === location.hash; });
+    select(Math.max(0, initial), false);
+    window.addEventListener("hashchange", function () {
+      var index = tabs.findIndex(function (tab) { return tab.hash === location.hash; });
+      if (index >= 0) select(index, false);
+    });
+  });
+
   // The table of contents starts collapsed on a phone. It is marked open in the markup so that without
   // JavaScript — or on a desktop, where the summary is hidden — it is simply a list.
   (function () {
@@ -231,7 +291,7 @@
   // exactly the same.
   (function () {
     var reduced = matchMedia("(prefers-reduced-motion: reduce)");
-    if (reduced.matches || !("IntersectionObserver" in window)) return;
+    if (reduced.matches || document.querySelector(".ui-showcase") || !("IntersectionObserver" in window)) return;
     var targets = document.querySelectorAll("section.band > .wrap, .shot .wrap");
     if (!targets.length) return;
     var observer = new IntersectionObserver(function (entries) {

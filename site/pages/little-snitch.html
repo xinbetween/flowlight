@@ -1,0 +1,35 @@
+<!--
+title: Flowlight vs. Little Snitch for macOS
+description: Compare Little Snitch’s firewall workflow with Flowlight’s local network history, AI agent attribution, and optional connection rules on macOS.
+path: /compare/little-snitch/
+nav: little-snitch
+-->
+<main id="main">
+  <section class="page-head"><div class="wrap">
+    <h1>Flowlight vs. Little Snitch</h1>
+    <p class="lede">Choose Little Snitch if your priority is deciding which connections to allow. Choose Flowlight if you want to investigate where apps and AI agents sent data, with optional rules for traffic you want to restrict.</p>
+  </div></section>
+  <div class="wrap prose-wrap">
+    <nav class="toc" aria-label="On this page">
+      <strong>On this page</strong>
+      <a href="#firewall">Connection decisions</a>
+      <a href="#history">Traffic investigation</a>
+      <a href="#coverage">Capture and enforcement</a>
+    </nav>
+    <article class="prose">
+      <h2 id="firewall">If you want to approve or deny connections</h2>
+      <p>Little Snitch is a commercial macOS firewall with a network monitor. Its interactive alerts help you decide whether to allow or deny a connection and save that decision as a rule. Flowlight starts with monitoring. You can add rules for traffic you want to restrict after reviewing it in Live, History, or AI Agents.</p>
+      <p><a href="https://www.obdev.at/products/littlesnitch/">Little Snitch product page</a> · <a href="{{link:docs}}#policies">Flowlight policies</a></p>
+
+      <h2 id="history">If you want to investigate apps and AI agents</h2>
+      <p>Flowlight keeps a local history of observed destinations and byte counts by app. Use History to find the app behind an upload spike, then use AI Agents to separate a coding agent’s model-provider traffic from other destinations. Flowlight can attribute traffic to a tool or MCP server when process or request evidence supports it. Attribution can remain unknown.</p>
+      <p>Optional HTTPS inspection shows details for supported traffic routed through Flowlight’s local proxy. Linking a request to a specific tool call depends on whether Flowlight can correlate them.</p>
+      <p><a href="{{link:claude-code}}">Monitor Claude Code with Flowlight</a> · <a href="{{link:docs}}#inspection">HTTPS inspection</a></p>
+
+      <h2 id="coverage">What Flowlight can capture and block</h2>
+      <p>Flowlight’s default sampler can miss short flows and cannot block traffic. Use the optional Network Extension to see flows macOS delivers to it and enforce matching configured policies. If another content filter occupies the macOS filter slot, Flowlight can still monitor with the sampler.</p>
+      <p>Flowlight is free, GPL-3.0 licensed, and runs on macOS 15 or later.</p>
+      <p><a href="{{link:docs}}#install">Install Flowlight</a> · <a href="{{link:docs}}#coverage">Capture coverage</a> · <a href="{{link:privacy}}">Privacy</a> · <a href="{{link:threat-model}}">Threat model</a></p>
+    </article>
+  </div>
+</main>

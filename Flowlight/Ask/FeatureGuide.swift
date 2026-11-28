@@ -185,16 +185,6 @@ extension FeatureGuide {
             keywords: ["camera", "webcam", "active", "bluetooth", "usb", "drive", "paired", "airpods", "external storage"]),
 
         FeatureGuide(
-            id: "export", title: "Export to OpenTelemetry or a SIEM",
-            summary: "Sends rollups and alerts to a collector you choose. There is no default endpoint and nothing is sent until you set one.",
-            steps: ["Open Settings with ⌘, and go to Export.", "Set the endpoint and choose OTLP or newline-delimited JSON.",
-                    "Pick which fields may leave, and add any headers your collector needs."],
-            screen: nil,
-            caveats: ["Headers are kept in the login Keychain, not in preferences.",
-                      "Whatever it sends appears in Live and History like any other app's traffic."],
-            keywords: ["otlp", "siem", "splunk", "datadog", "collector", "opentelemetry", "forward"]),
-
-        FeatureGuide(
             id: "ask", title: "Ask",
             summary: "Questions in plain language, answered from the history on this Mac. The model is handed a fixed set of read-only queries and never the database.",
             steps: ["Open Ask and type a question.", "Choose who answers from the provider button in the toolbar: the on-device model, a local server, or a provider you have a key for."],

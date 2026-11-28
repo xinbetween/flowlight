@@ -8,10 +8,9 @@ nav: home
   <section class="hero">
     <div class="wrap">
       <div>
-        <p class="eyebrow">Application-aware network intelligence · macOS 15+</p>
-        <h1 style="margin-top:16px">See your apps' network activity.<br><span class="flow">Understand your AI agents.</span></h1>
-        <p class="lede">Flowlight shows which applications connect, where they go and how much data they move. For AI agents, it traces tools,
-          MCP servers and destinations—so unfamiliar hosts, sensitive channels and unusual uploads stand out.</p>
+        <p class="eyebrow">Open-source network intelligence · macOS 15+ · GPL-3.0 · No usage telemetry</p>
+        <h1 style="margin-top:16px">See where your AI agents send your data.</h1>
+        <p class="lede">Coding agents read files, run shell commands, and launch MCP servers. Flowlight shows where your apps and agents connect, links supported requests to tool calls when it can, and lets you refuse connections with rules you enable.</p>
         <div class="cta">
           <div class="install-choices">
           <a class="btn btn-primary install-choice direct-download" href="{{dmg}}">
@@ -26,7 +25,7 @@ nav: home
           </a>
           <p class="brew"><code>brew install --cask xinbetween/tap/flowlight</code><button type="button" class="copy" data-copy="brew install --cask xinbetween/tap/flowlight">Copy</button></p>
           </div>
-          <p class="meta-row"><span>v{{version}}</span><span>macOS 15+</span><span>Universal</span><span>GPL-3.0</span><span>No telemetry</span></p>
+          <p class="meta-row"><span>Apple notarized</span><span>Local SQLite</span><span>Universal</span><span>v{{version}}</span></p>
         </div>
       </div>
 
@@ -54,20 +53,12 @@ nav: home
     </div>
   </section>
 
-  <section class="shot" aria-label="Screenshot">
-    <div class="wrap">
-      <div class="frame"><img src="{{root}}assets/screenshots/visualize.png" width="1600" height="994"
-        alt="Flowlight's AI activity map. Agent cards connect through attributed tools and configured gateways; the observed magpie to Flowlight route then branches to LLM services and domains, with ribbon width showing period traffic volume."></div>
-      <p class="caption">See the real AI route: agents, attributed tools, configured gateways, Flowlight's observed proxy stage, and exact destinations. Ribbon width shows total received plus sent traffic for the selected period. Shown with demo data.</p>
-    </div>
-  </section>
-
-  <section class="shot" aria-label="Screenshot">
-    <div class="wrap">
-      <div class="frame"><img src="{{root}}assets/screenshots/agents.png" width="1600" height="1075" loading="lazy"
-        alt="Flowlight's AI Agents view. Claude Code, Cursor, Codex and a Python script are listed with their AI providers, traffic sent elsewhere and risk badges for SMTP, SSH, FTP, a large upload and a raw IP."></div>
-      <p class="caption">The AI Agents view: each agent's model provider, and everything else it talked to. Shown with demo data.</p>
-    </div>
+  <section class="operating-modes" aria-label="Ways to use Flowlight">
+    <dl class="wrap">
+      <div><dt>Watch <span>Default</span></dt><dd>See observed destinations and byte counts for apps, agents, and their attributed tools without an HTTPS proxy.</dd></div>
+      <div><dt>Enforce <span>Optional</span></dt><dd>Enable the Network Extension to refuse connections that match your policies, including traffic outside an agent’s allowlist.</dd></div>
+      <div><dt>Inspect <span>Optional</span></dt><dd>Route selected apps through a local HTTPS proxy. Review supported requests and linked tool calls, and apply tool guardrails to compatible providers.</dd></div>
+    </dl>
   </section>
 
   <section class="shot" aria-label="Screenshot">
@@ -104,31 +95,42 @@ nav: home
     <div class="wrap">
       <div class="section-head">
         <p class="eyebrow">Inside the app</p>
-        <h2>Nine views, one question each</h2>
+        <h2 id="showcase-title">Follow a connection through Flowlight</h2>
       </div>
-      <div class="views">
-        <div class="view-card"><span class="glyph live"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>
-          <h3>Live</h3><p>What's moving right now? Per-app rates, the last two minutes, the busiest destination.</p><span class="keys">⌘1</span></div>
-        <div class="view-card"><span class="glyph ai-agents"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 4.5l1.7 4.8L17 11l-4.8 1.7-1.7 4.8-1.7-4.8L4 11l4.8-1.7z"/><path d="M18 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg></span>
-          <h3>AI Agents</h3><p>What are my agents doing besides calling their model? Providers, other hosts, risk badges.</p><span class="keys">⌘2</span></div>
-        <div class="view-card"><span class="glyph reports"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>
-          <h3>History</h3><p>Where did it all go? From 15 minutes through all history, grouped by app, destination or IP, with charts and CSV.</p><span class="keys">⌘3</span></div>
-        <div class="view-card"><span class="glyph alerts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17.5v.01"/></svg></span>
-          <h3>Alerts</h3><p>What looked wrong? Explainable, per-app alerts with the destination and the threshold.</p><span class="keys">⌘5</span></div>
-        <div class="view-card"><span class="glyph rules"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11V6a2 2 0 0 1 4 0v5M9 11V4a2 2 0 0 1 4 0v7M13 11V6a2 2 0 0 1 4 0v8"/><path d="M17 11v3a5 5 0 0 1-5 5h-1a6 6 0 0 1-6-6v-2"/></svg></span>
-          <h3>Policies</h3><p>What controls exist, and are they effective? Every policy, its real state, and a unified activity trail.</p><span class="keys">⌘8</span></div>
-        <div class="view-card"><span class="glyph ask"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-5.5A8 8 0 1 1 21 12z"/></svg></span>
-          <h3>Ask</h3><p>Questions in plain language, answered from the history — with every query it ran listed underneath.</p><span class="keys">⌘6</span></div>
-        <div class="view-card"><span class="glyph sources"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9a10 10 0 0 1 14 0M8 12.5a6 6 0 0 1 8 0M11 16h2"/></svg></span>
-          <h3>Sources</h3><p>Is data arriving, which device channels are active, and what can Flowlight account for? Focused Collector, Devices, and Coverage segments.</p><span class="keys">⌘9</span></div>
-        <div class="view-card"><span class="glyph inspect"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M10 10a2 2 0 1 1 4 0v1"/></svg></span>
-          <h3>Inspect</h3><p>Optional. What did the agent actually send, and which tool call made it? Decrypted requests, tool calls, results.</p><span class="keys">⌘7</span></div>
-        <div class="view-card"><span class="glyph visualize"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="6" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 6c5 0 6-1 10-1M7 7c5 1 6 9 10 11"/></svg></span>
-          <h3>Connections</h3><p>What is communicating? A zoomable Sankey map for app traffic and proved AI-agent paths, with exact list parity.</p><span class="keys">⌘4</span></div>
+      <div class="ui-showcase" aria-labelledby="showcase-title">
+        <div class="showcase-tabs">
+          <a id="tab-agents" href="#showcase-agents"><strong>AI Agents</strong><span>See where an agent connects.</span></a>
+          <a id="tab-inspect" href="#showcase-inspect"><strong>Inspect</strong><span>Review supported HTTPS requests.</span></a>
+          <a id="tab-connections" href="#showcase-connections"><strong>Connections</strong><span>Follow traffic through tools and gateways.</span></a>
+          <a id="tab-alerts" href="#showcase-alerts"><strong>Alerts</strong><span>Understand what triggered a warning.</span></a>
+          <a id="tab-history" href="#showcase-history"><strong>History</strong><span>Investigate trends and save a CSV.</span></a>
+        </div>
+        <div class="showcase-panels">
+          <figure id="showcase-agents">
+            <div class="frame"><img src="{{root}}assets/screenshots/agents.png" width="1600" height="1075" loading="lazy" alt="Agent traffic grouped by model provider and other destinations, with flags for unusual activity."></div>
+            <figcaption>See the providers and other destinations Flowlight observed for each agent. Risk badges flag activity such as a large upload or a connection to a raw IP.</figcaption>
+          </figure>
+          <figure id="showcase-inspect">
+            <div class="frame"><img src="{{root}}assets/screenshots/inspect.png" width="1600" height="1075" loading="lazy" alt="Inspect shows recorded requests from applications routed through the local proxy."></div>
+            <figcaption>Review requests from apps you route through the local HTTPS proxy. When Flowlight can link a request to a tool call, you can follow that link.</figcaption>
+          </figure>
+          <figure id="showcase-connections">
+            <div class="frame"><img src="{{root}}assets/screenshots/visualize.png" width="1600" height="994" loading="lazy" alt="A connection map traces observed traffic from agents and tools through gateways to providers and other destinations."></div>
+            <figcaption>Trace observed paths through agents, tools, and gateways. Wider ribbons represent more bytes in the selected period.</figcaption>
+          </figure>
+          <figure id="showcase-alerts">
+            <div class="frame"><img src="{{root}}assets/screenshots/alerts.png" width="1600" height="1075" loading="lazy" alt="Alerts lists unusual traffic and the apps and destinations involved."></div>
+            <figcaption>See which app, destination, and threshold triggered an alert. Review unusual uploads, SMTP activity, and other traffic that matches your alert settings.</figcaption>
+          </figure>
+          <figure id="showcase-history">
+            <div class="frame"><img src="{{root}}assets/screenshots/reports.png" width="1600" height="1075" loading="lazy" alt="History shows a traffic timeline and breakdown for the selected range."></div>
+            <figcaption>Group retained traffic by app, destination, or IP. Set a time range, inspect a spike, or save the breakdown to a local CSV.</figcaption>
+          </figure>
+        </div>
       </div>
+      <p class="showcase-links"><a href="{{link:docs}}">Explore all views</a><a href="{{link:claude-code}}">Monitor Claude Code traffic</a><a href="{{link:little-snitch}}">Compare with Little Snitch</a></p>
     </div>
   </section>
-
 
   <section class="band" id="capture">
     <div class="wrap">
@@ -401,7 +403,7 @@ nav: home
         <h2>A monitor you don't have to monitor</h2>
       </div>
       <div class="privacy">
-        <div><strong>Stays on your Mac</strong><p>One local SQLite file. No account, no cloud sync, no telemetry.</p></div>
+        <div><strong>Stays on your Mac</strong><p>One local SQLite file. No account, no cloud sync, no usage telemetry, and no automatic app crash reports.</p></div>
         <div><strong>Metadata by default</strong><p>Hostnames, ports and byte counts. Decrypting HTTPS is a separate mode you have to turn on, and it stays on your Mac.</p></div>
         <div><strong>Filtered in the kernel</strong><p>Capture passes only DNS answers and TLS ClientHellos. Everything else is dropped before Flowlight sees it.</p></div>
         <div><strong>Lookups you control</strong><p>Naming who owns an address sends only public IPs with no hostname to Team Cymru. Release and signed rule-pack checks send standard HTTPS requests with no traffic or pack settings. Each has an off switch.</p></div>

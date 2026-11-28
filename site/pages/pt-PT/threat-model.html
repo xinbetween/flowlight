@@ -112,7 +112,7 @@ nav: threat-model
         pedidos e das respostas durante três dias — a coisa mais sensível que chega a manter. Os cabeçalhos de credenciais são ocultados por nome e
         por palavra, o que é uma heurística e não uma garantia; um cabeçalho que leve um segredo sob um nome que nada reconhece pode ficar
         registado.</p>
-      <p>A base de dados de tráfego nunca é enviada. A <a href="{{link:privacy}}">página de privacidade</a> lista cada pedido externo: verificações de versão e de pacotes de regras assinados, consulta opcional do proprietário da rede e DNS inverso com o amostrador. Os três primeiros têm interruptores; o DNS inverso não, porque sem ele o amostrador não conseguiria nomear a maioria das ligações. Um modelo alojado envia muito mais e fica desligado até o configurar.</p>
+      <p>O Flowlight não envia a base de dados de tráfego, não recolhe telemetria de utilização nem dados de análise do produto e não envia automaticamente relatórios de falhas da app. O Flowlight pode procurar atualizações da app e de catálogos assinados, consultar os proprietários de endereços IP públicos e usar o seu resolvedor DNS para pesquisas inversas no modo de amostragem. A correspondência com avisos de software é feita no Mac. Ao usar Perguntar com um modelo alojado, a sua pergunta e um conjunto limitado de resultados são enviados ao modelo. Consulte os detalhes dos pedidos, os controlos e o âmbito da remoção da exportação para coletores na <a href="{{link:privacy}}#requests">página de privacidade</a>.</p>
 
       <h2 id="updates">Atualizações</h2>
       <p>As versões são assinadas com um Developer ID e notarizadas. O atualizador exige uma soma de verificação publicada e recusa uma

@@ -413,12 +413,7 @@ final class ProxyAttribution: @unchecked Sendable {
     private var byIP: [String: (owner: InspectionRecorder.Owner, at: Date)] = [:]
     private let selfPID = getpid()
     var proxyPort: UInt16?
-    /// A local collector Flowlight exports to, if one is configured. Its traffic is Flowlight's own and on
-    /// loopback, so the rule below would drop it — and then the app would be sending data off to a collector
-    /// while showing nothing, which is exactly the behaviour it exists to catch someone else doing.
-    var exportPort: UInt16?
-    /// The same for a model server Ask talks to on this Mac. A feature that answers questions about traffic must
-    /// not be the one thing whose own traffic is invisible.
+    /// Keep Ask's traffic to a local model server visible, even though it runs over loopback.
     var askPort: UInt16?
 
     func record(host: String, ip: String, owner: InspectionRecorder.Owner) {
@@ -436,8 +431,6 @@ final class ProxyAttribution: @unchecked Sendable {
                 var record = record
                 let k = record.key
                 let loopback = k.remoteIP.hasPrefix("127.") || k.remoteIP == "::1"
-                // Flowlight talking to a local collector is real traffic worth showing, not a proxy leg.
-                if loopback, k.pid == selfPID, let exportPort, k.port == exportPort { return record }
                 if loopback, k.pid == selfPID, let askPort, k.port == askPort { return record }
                 // App → proxy, and the proxy's internal loopback legs: already counted on the upstream side.
                 if loopback && (k.port == proxyPort || k.pid == selfPID) { return nil }

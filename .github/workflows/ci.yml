@@ -248,6 +248,37 @@ jobs:
           compression-level: 0
           retention-days: 30
 
+  filter-release:
+    name: Developer filter version
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.app == 'true'
+    runs-on: macos-15
+    permissions:
+      contents: read
+    steps:
+      - name: Read published Developer release history
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: gh api --paginate --slurp "repos/$REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/filter-release-history.json"
+
+      # Use GitHub's PR merge checkout. Read the candidate's files directly from its commit.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Require the correct filter version for the shipped inputs
+        env:
+          PR_HEAD: ${{ needs.changes.outputs.head_sha }}
+        run: >-
+          python3 -I scripts/check_filter_release.py compare --pr --candidate-commit "$PR_HEAD"
+          --releases "$RUNNER_TEMP/filter-release-history.json"
+
+      # The transition fixtures read the immutable bootstrap and its predecessor.
+      - name: Test filter transitions against the published baseline fixtures
+        run: python3 -I scripts/test_filter_release.py
+
   project-drift-execute:
     name: project drift execution
     needs: [changes, evidence]
@@ -544,6 +575,7 @@ jobs:
       - changes
       - evidence
       - site
+      - filter-release
       - project-drift-execute
       - unit-oldest-execute
       - unit-newest-execute
@@ -559,6 +591,7 @@ jobs:
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
           SITE_RESULT: ${{ needs.site.result }}
+          FILTER_RELEASE_RESULT: ${{ needs.filter-release.result }}
           PROJECT_DRIFT_RESULT: ${{ needs.project-drift.result }}
           UNIT_OLDEST_RESULT: ${{ needs.unit-oldest.result }}
           UNIT_NEWEST_RESULT: ${{ needs.unit-newest.result }}
@@ -606,6 +639,10 @@ jobs:
             }
           done
           if [[ "$EVENT_NAME" == pull_request && "$APP_ROUTE" == true ]]; then
+            [[ "$FILTER_RELEASE_RESULT" == success ]] || {
+              echo "::error::Developer filter version check did not succeed: $FILTER_RELEASE_RESULT"
+              exit 1
+            }
             [[ "$MERGE_RESULT" == success ]] || {
               echo "::error::Prospective-merge compatibility did not succeed: $MERGE_RESULT"
               exit 1

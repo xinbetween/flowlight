@@ -138,34 +138,6 @@ final class NetworkChannelTests: XCTestCase {
     }
 }
 
-/// What a collector is told about the channel. An attribute on every row saying "this went over the network"
-/// would be noise in whatever the collector charges by, so only the unusual ones carry it.
-final class ChannelExportTests: XCTestCase {
-    private func rollup(_ channel: NetworkChannel) -> ExportRollup {
-        ExportRollup(start: Date(timeIntervalSince1970: 0), end: Date(timeIntervalSince1970: 60),
-                     bundleID: "sharingd", appName: "sharingd", domain: "AirDrop and Handoff · nearby device",
-                     remoteIP: "fe80::1", port: 8770, appProtocol: "airdrop", owner: "", asn: 0, agentID: "",
-                     agentName: "", mcpServer: "", channel: channel, bytesIn: 10, bytesOut: 4_800_000, flows: 1)
-    }
-
-    private let resource = ExportResource(serviceName: "flowlight", serviceVersion: "0.4.0", hostName: "test-mac.local")
-
-    func testAPeerToPeerRollupSaysSo() throws {
-        let otlp = String(decoding: try ExportPayload.otlpMetrics([rollup(.peerToPeer)], resource: resource), as: UTF8.self)
-        XCTAssertTrue(otlp.contains("flowlight.network.channel"))
-        XCTAssertTrue(otlp.contains("p2p"))
-        let lines = String(decoding: try ExportPayload.ndjson(rollups: [rollup(.peerToPeer)], alerts: [], resource: resource), as: UTF8.self)
-        XCTAssertTrue(lines.contains("flowlight.network.channel"))
-    }
-
-    func testOrdinaryTrafficCarriesNoChannelAttribute() throws {
-        let otlp = String(decoding: try ExportPayload.otlpMetrics([rollup(.ip)], resource: resource), as: UTF8.self)
-        XCTAssertFalse(otlp.contains("flowlight.network.channel"))
-        let lines = String(decoding: try ExportPayload.ndjson(rollups: [rollup(.ip)], alerts: [], resource: resource), as: UTF8.self)
-        XCTAssertFalse(lines.contains("flowlight.network.channel"))
-    }
-}
-
 /// Restoring a window where someone can actually reach it.
 ///
 /// The first version asked whether the saved frame overlapped a screen at all, which is true of a window hanging

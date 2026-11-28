@@ -16,13 +16,11 @@
 	<string>$(PRODUCT_NAME)</string>
 	<key>CFBundlePackageType</key>
 	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
-	<!-- Keep the Developer system extension on the same reviewed release identity as the app and Store extension.
-	     A new app release therefore replaces the embedded filter as one product; macOS may require one restart while
-	     it retires the previous system-extension copy. -->
+	<!-- Preserve the installed Developer filter identity across app-only updates. -->
 	<key>CFBundleShortVersionString</key>
-	<string>$(MARKETING_VERSION)</string>
+	<string>$(FL_FILTER_SHORT_VERSION)</string>
 	<key>CFBundleVersion</key>
-	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<string>$(FL_FILTER_BUILD)</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 	<key>FLAppGroupIdentifier</key>

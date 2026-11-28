@@ -23,8 +23,8 @@ nav: privacy
       <ul>
         <li>Flowlight records network metadata (which app, which host, which port, how many bytes, when) in a database on your Mac.</li>
         <li>It never records packet contents and never decrypts traffic, unless you turn on the optional HTTPS inspection for apps you route through it.</li>
-        <li>Flowlight does not upload its traffic database and includes no telemetry, crash reporting or product analytics.</li>
-        <li>The app's own external requests and user-configured export paths are documented below.</li>
+        <li>Flowlight does not upload its traffic database, collect usage telemetry or product analytics, or automatically send app crash reports.</li>
+        <li>The table below shows which external services the app contacts and when.</li>
       </ul>
 
       <h2 id="records">What it records</h2>
@@ -66,15 +66,16 @@ nav: privacy
       <h2 id="requests">Network requests the app makes</h2>
       <table>
         <tr><th>Request</th><th>Sent to</th><th>What it contains</th><th>When</th></tr>
-        <tr><td>Update check</td><td><code>api.github.com</code></td><td>A standard HTTPS request for the latest release; GitHub sees your IP address and the <code>Flowlight/&lt;version&gt;</code> user agent</td><td>After a clean quit and relaunch, and daily. Off switch in Settings › General</td></tr>
-        <tr><td>Update download</td><td><code>github.com</code></td><td>The disk image and its checksum file</td><td>Only when you click Download &amp; Open</td></tr>
+        <tr><td>Update check</td><td><code>api.github.com</code></td><td>A standard HTTPS request for the latest release; GitHub sees your IP address and the <code>Flowlight/&lt;version&gt;</code> user agent</td><td>Developer ID builds only. At launch when due or after a clean relaunch, daily, or when you check manually. Automatic checks can be turned off in Settings › General</td></tr>
+        <tr><td>Update download</td><td>GitHub release assets</td><td>HTTPS requests for the disk image and its checksum file. GitHub sees your IP address and the <code>Flowlight/&lt;version&gt;</code> user agent</td><td>Developer ID builds only, when you choose to download an update</td></tr>
         <tr><td>Official rule-pack update</td><td><code>flowlight.xinbetween.com</code></td><td>A standard HTTPS request to the fixed official feed for a publisher-signed catalog. The server sees your IP address, the <code>Flowlight/&lt;version&gt;</code> user agent, and conditional cache validators; it receives no traffic, pack settings, or device identifier</td><td>After startup when due and then at most daily while healthy. On by default; off switch and manual Check Now under Policies › Managed packs</td></tr>
+        <tr><td>Software advisory catalog refresh</td><td><code>flowlight.xinbetween.com</code></td><td>An HTTPS GET for the signed catalog at <code>/advisories/v1/catalog.json</code>. The server sees your IP address and any conditional cache validators. Software inventory and matches stay on your Mac</td><td>Only when you refresh manually or opt in to automatic refresh in Settings › Data &amp; Privacy</td></tr>
         <tr><td>Reverse DNS</td><td>Your configured DNS resolver</td><td>A lookup of an IP address's registered name, when no hostname was seen</td><td>As needed, in the sampler capture mode, which is the default until the Network Extension is running. No off switch: without it the sampler cannot name most connections. The Network Extension names them from the traffic itself and does not do this</td></tr>
-        <tr><td>Network owner lookup</td><td>Team Cymru, over DNS</td><td>Public IP addresses with no known hostname. Private and reserved addresses never leave your Mac</td><td>On by default. Off switch in Sources › Collector › Identify network owners</td></tr>
+        <tr><td>Network owner lookup</td><td>Team Cymru, over DNS</td><td>Public IP addresses with no known hostname. This lookup skips private and reserved addresses</td><td>On by default. Turn it off in Sources › Collector › Identify network owners</td></tr>
         <tr><td>Ask with a hosted model</td><td>The provider you select: Anthropic, OpenAI, Google Gemini or a compatible endpoint</td><td>Your question and the results returned by the read-only Flowlight queries selected by the model. The traffic database itself is not uploaded</td><td>Only when you select a hosted provider and submit a question. The Ask screen shows the transmitted requests</td></tr>
-        <tr><td>Collector export</td><td>The OpenTelemetry or HTTP endpoint you configure</td><td>The fields shown in Settings › Export, such as traffic rollups and alerts. Authentication headers are stored in Keychain</td><td>Only after you configure an endpoint and enable export</td></tr>
         <tr><td>Inspected application traffic</td><td>The original destination requested by the inspected application</td><td>The application's request, forwarded through Flowlight's local proxy after decryption</td><td>Only while HTTPS inspection is enabled and the application is explicitly routed through the proxy; the Store product does not change system proxy settings</td></tr>
       </table>
+      <p>Collector export is being removed in builds that ship the change, targeted for 0.18.13. Older builds that include it can still send traffic rollups and alerts to a configured collector if export is enabled. <a href="{{link:docs}}#export">History CSV export</a> is a local file save.</p>
 
       <h2 id="permissions">Permissions</h2>
       <ul>

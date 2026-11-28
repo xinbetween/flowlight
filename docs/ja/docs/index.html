@@ -47,8 +47,8 @@
 <link rel="icon" href="../../assets/icon.png">
 <link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
 
-<link rel="stylesheet" href="../../assets/site.css?v=869ddb75">
-<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://flowlight.xinbetween.com/#website-ja", "url": "https://flowlight.xinbetween.com/ja/", "name": "Flowlight", "inLanguage": "ja", "publisher": {"@id": "https://flowlight.xinbetween.com/#publisher"}}, {"@type": "Organization", "@id": "https://flowlight.xinbetween.com/#publisher", "name": "xinbetween", "url": "https://flowlight.xinbetween.com/", "logo": "https://flowlight.xinbetween.com/assets/icon.png", "sameAs": ["https://github.com/xinbetween/flowlight"]}, {"@type": "WebPage", "@id": "https://flowlight.xinbetween.com/ja/docs/#webpage", "url": "https://flowlight.xinbetween.com/ja/docs/", "name": "Flowlight ドキュメント", "description": "Flowlight のインストール、トラフィックに名前を付ける方法、各ビューの読み方、AI エージェントのルールの調整、そしてきれいにアンインストールする手順。", "inLanguage": "ja", "isPartOf": {"@id": "https://flowlight.xinbetween.com/#website-ja"}, "dateModified": "2026-11-27"}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Flowlight", "item": "https://flowlight.xinbetween.com/ja/"}, {"@type": "ListItem", "position": 2, "name": "Flowlight ドキュメント", "item": "https://flowlight.xinbetween.com/ja/docs/"}]}, {"@type": "FAQPage", "@id": "https://flowlight.xinbetween.com/ja/docs/#faq", "mainEntity": [{"@type": "Question", "name": "macOS が Flowlight に「デスクトップ」や「書類」へのアクセスを求めたのはなぜですか？", "acceptedAnswer": {"@type": "Answer", "text": "そのどちらかの中にあるプロジェクトフォルダを指定した場合だけです。デフォルトでは、Flowlight はホームフォルダにあるフォルダからエージェントの設定を読み、 その 3 つには触れません。"}}, {"@type": "Question", "name": "Flowlight は私のトラフィックをすべて見るのですか、それとも取りこぼしがありますか？", "acceptedAnswer": {"@type": "Answer", "text": "どのキャプチャエンジンを使うかによりますし、その差はささいなものではありません。デフォルトのサンプラーは macOS の累計バイトカウンタを 1 秒ごとに読み、 その変化を記録するので、長い転送は正確に計上されます。しかし、2 回の読み取りのあいだに開いて閉じた接続は、まったく現れません。ネットワーク機能拡張は 接続が行われるたびに macOS から呼ばれるので、5 ミリ秒のリクエストでも記録されます。短いリクエストを何度も出す AI エージェントを見張るなら、 ソース › コレクターから機能拡張をインストールしてください。詳しい比較は上にあります。"}}, {"@type": "Question", "name": "ネットワーク機能拡張をオンにしたのに何も表示されません。サンプラーは問題なく動きます。", "acceptedAnswer": {"@type": "Answer", "text": "ほとんどの場合、別のコンテンツフィルタがすでにその枠を取っているからです。macOS が許すコンテンツフィルタは同時に 1 つだけで、 企業のセキュリティソフトがふつうそれを取っています。Palo Alto Networks GlobalProtect、CrowdStrike Falcon などです。Flowlight のフィルタは インストールも有効化も接続もされるので、ソース › コレクターはフィルタ機能拡張に接続しましたと表示しますが、macOS は接続を 1 件も渡さず、画面は空のままです。 ソース › コレクターは見つけたフィルタを一覧にし、フィルタを使わずそれらと並んで動くサンプラーへ戻すことを申し出ます。失われるのはごく短い接続だけで （比較）、ほかはすべて同じように記録されます。"}}, {"@type": "Question", "name": "Flowlight をアップデートしたら機能拡張が動かなくなりました。", "acceptedAnswer": {"@type": "Answer", "text": "0.2.5 より前のバージョンにはこの問題がありました。macOS は最後に有効化されたビルドの機能拡張を動かし続けるため、アップデート後は機能拡張が古いバージョンのままで、 macOS は食い違った両者のあいだの接続を拒否します。0.2.5 以降は、Flowlight が起動時に確認して、自分でフィルタを再有効化します。それより古いバージョンでは、 ソース › コレクターでフィルタをインストールして有効にするを 1 回押してください。"}}, {"@type": "Question", "name": "ソース › コレクターがほかの理由でおかしいのですが、原因がわかりません。", "acceptedAnswer": {"@type": "Answer", "text": "これを実行して、出力を読んでください。報告するのは状態と件数だけで、Flowlight が記録したトラフィックの内容は決して含みません。 curl -fsSL https://raw.githubusercontent.com/xinbetween/flowlight/main/scripts/diagnose.sh | zshコピー どの機能拡張がインストールされているか、macOS が本当に Flowlight のフィルタを起動したか、最後に何かが記録されたのはいつかがわかります。 issue に貼り付けてください。"}}, {"@type": "Question", "name": "Flowlight は私に関する情報をどこかに送りますか？", "acceptedAnswer": {"@type": "Answer", "text": "アカウントもテレメトリも分析もなく、トラフィックのデータベースがアップロードされることもありません。プライバシーのページにはすべてのリクエストを記載しています。リリースと署名付きルールパックの確認、任意のネットワーク所有者照会にはオフのスイッチがあります。逆引き DNS はサンプラー使用時だけ動作し、これがないと多くの接続に名前を付けられないためスイッチはありません。"}}, {"@type": "Question", "name": "Mac が遅くなったり、バッテリーが減ったりしませんか？", "acceptedAnswer": {"@type": "Answer", "text": "ウインドウを閉じているあいだ、Flowlight はほとんど何もしません。メニューバーの速度を保ち、1 秒に 1 行書き込むだけです。ネットワーク機能拡張のほうが、 1 秒ごとに短命な nettop プロセスを起動する代替のサンプラーよりも負荷が低いです。"}}, {"@type": "Question", "name": "接続をブロックできますか？", "acceptedAnswer": {"@type": "Answer", "text": "はい、ネットワーク機能拡張があれば。エージェントの許可リストは警告だけでなく拒否もでき、ルールはアプリ、接続先、URL を 好きな期間ブロックでき、ガードレールはモデルに提示される前にエージェントからツールを取り上げられます。 あなたが指示するまで何もブロックされず、どの拒否にも抜け道が添えてあります。"}}, {"@type": "Question", "name": "ネットワーク機能拡張は必要ですか？", "acceptedAnswer": {"@type": "Answer", "text": "いいえ。サンプラーは特別な権限を必要とせず、たいていのトラフィックを押さえます。機能拡張が加えるのは、1 秒より短いフロー、コード署名による判別、 パケットキャプチャのセットアップなしでのホスト名で、接続を拒否できる唯一のエンジンでもあります。"}}, {"@type": "Question", "name": "アンインストールしたら、データはどうなりますか？", "acceptedAnswer": {"@type": "Answer", "text": "すべては ~/Library/Application Support/Flowlight にあります。そのフォルダを削除すれば消えます。パケットキャプチャのヘルパーと インスペクションの証明書についてはアンインストールをご覧ください。"}}]}]}</script>
+<link rel="stylesheet" href="../../assets/site.css?v=67838b65">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://flowlight.xinbetween.com/#website-ja", "url": "https://flowlight.xinbetween.com/ja/", "name": "Flowlight", "inLanguage": "ja", "publisher": {"@id": "https://flowlight.xinbetween.com/#publisher"}}, {"@type": "Organization", "@id": "https://flowlight.xinbetween.com/#publisher", "name": "xinbetween", "url": "https://flowlight.xinbetween.com/", "logo": "https://flowlight.xinbetween.com/assets/icon.png", "sameAs": ["https://github.com/xinbetween/flowlight"]}, {"@type": "WebPage", "@id": "https://flowlight.xinbetween.com/ja/docs/#webpage", "url": "https://flowlight.xinbetween.com/ja/docs/", "name": "Flowlight ドキュメント", "description": "Flowlight のインストール、トラフィックに名前を付ける方法、各ビューの読み方、AI エージェントのルールの調整、そしてきれいにアンインストールする手順。", "inLanguage": "ja", "isPartOf": {"@id": "https://flowlight.xinbetween.com/#website-ja"}, "dateModified": "2026-11-28"}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Flowlight", "item": "https://flowlight.xinbetween.com/ja/"}, {"@type": "ListItem", "position": 2, "name": "Flowlight ドキュメント", "item": "https://flowlight.xinbetween.com/ja/docs/"}]}, {"@type": "FAQPage", "@id": "https://flowlight.xinbetween.com/ja/docs/#faq", "mainEntity": [{"@type": "Question", "name": "macOS が Flowlight に「デスクトップ」や「書類」へのアクセスを求めたのはなぜですか？", "acceptedAnswer": {"@type": "Answer", "text": "そのどちらかの中にあるプロジェクトフォルダを指定した場合だけです。デフォルトでは、Flowlight はホームフォルダにあるフォルダからエージェントの設定を読み、 その 3 つには触れません。"}}, {"@type": "Question", "name": "Flowlight は私のトラフィックをすべて見るのですか、それとも取りこぼしがありますか？", "acceptedAnswer": {"@type": "Answer", "text": "どのキャプチャエンジンを使うかによりますし、その差はささいなものではありません。デフォルトのサンプラーは macOS の累計バイトカウンタを 1 秒ごとに読み、 その変化を記録するので、長い転送は正確に計上されます。しかし、2 回の読み取りのあいだに開いて閉じた接続は、まったく現れません。ネットワーク機能拡張は 接続が行われるたびに macOS から呼ばれるので、5 ミリ秒のリクエストでも記録されます。短いリクエストを何度も出す AI エージェントを見張るなら、 ソース › コレクターから機能拡張をインストールしてください。詳しい比較は上にあります。"}}, {"@type": "Question", "name": "ネットワーク機能拡張をオンにしたのに何も表示されません。サンプラーは問題なく動きます。", "acceptedAnswer": {"@type": "Answer", "text": "ほとんどの場合、別のコンテンツフィルタがすでにその枠を取っているからです。macOS が許すコンテンツフィルタは同時に 1 つだけで、 企業のセキュリティソフトがふつうそれを取っています。Palo Alto Networks GlobalProtect、CrowdStrike Falcon などです。Flowlight のフィルタは インストールも有効化も接続もされるので、ソース › コレクターはフィルタ機能拡張に接続しましたと表示しますが、macOS は接続を 1 件も渡さず、画面は空のままです。 ソース › コレクターは見つけたフィルタを一覧にし、フィルタを使わずそれらと並んで動くサンプラーへ戻すことを申し出ます。失われるのはごく短い接続だけで （比較）、ほかはすべて同じように記録されます。"}}, {"@type": "Question", "name": "Flowlight をアップデートしたら機能拡張が動かなくなりました。", "acceptedAnswer": {"@type": "Answer", "text": "0.2.5 より前のバージョンにはこの問題がありました。macOS は最後に有効化されたビルドの機能拡張を動かし続けるため、アップデート後は機能拡張が古いバージョンのままで、 macOS は食い違った両者のあいだの接続を拒否します。0.2.5 以降は、Flowlight が起動時に確認して、自分でフィルタを再有効化します。それより古いバージョンでは、 ソース › コレクターでフィルタをインストールして有効にするを 1 回押してください。"}}, {"@type": "Question", "name": "ソース › コレクターがほかの理由でおかしいのですが、原因がわかりません。", "acceptedAnswer": {"@type": "Answer", "text": "これを実行して、出力を読んでください。報告するのは状態と件数だけで、Flowlight が記録したトラフィックの内容は決して含みません。 curl -fsSL https://raw.githubusercontent.com/xinbetween/flowlight/main/scripts/diagnose.sh | zshコピー どの機能拡張がインストールされているか、macOS が本当に Flowlight のフィルタを起動したか、最後に何かが記録されたのはいつかがわかります。 issue に貼り付けてください。"}}, {"@type": "Question", "name": "Flowlight は私に関する情報をどこかに送りますか？", "acceptedAnswer": {"@type": "Answer", "text": "Flowlight にアカウントは不要です。 Flowlight はトラフィックのデータベースをアップロードせず、利用状況のテレメトリや製品分析データの収集、アプリのクラッシュレポートの自動送信も行いません。 外部へのリクエストには、アプリやカタログの更新、DNS の照会、「質問」でホスト型モデルを使うときのリクエストなどがあります。 各リクエストで何がいつ送られるかを確認する。"}}, {"@type": "Question", "name": "Mac が遅くなったり、バッテリーが減ったりしませんか？", "acceptedAnswer": {"@type": "Answer", "text": "ウインドウを閉じているあいだ、Flowlight はほとんど何もしません。メニューバーの速度を保ち、1 秒に 1 行書き込むだけです。ネットワーク機能拡張のほうが、 1 秒ごとに短命な nettop プロセスを起動する代替のサンプラーよりも負荷が低いです。"}}, {"@type": "Question", "name": "接続をブロックできますか？", "acceptedAnswer": {"@type": "Answer", "text": "はい、ネットワーク機能拡張があれば。エージェントの許可リストは警告だけでなく拒否もでき、ルールはアプリ、接続先、URL を 好きな期間ブロックでき、ガードレールはモデルに提示される前にエージェントからツールを取り上げられます。 あなたが指示するまで何もブロックされず、どの拒否にも抜け道が添えてあります。"}}, {"@type": "Question", "name": "ネットワーク機能拡張は必要ですか？", "acceptedAnswer": {"@type": "Answer", "text": "いいえ。サンプラーは特別な権限を必要とせず、たいていのトラフィックを押さえます。機能拡張が加えるのは、1 秒より短いフロー、コード署名による判別、 パケットキャプチャのセットアップなしでのホスト名で、接続を拒否できる唯一のエンジンでもあります。"}}, {"@type": "Question", "name": "アンインストールしたら、データはどうなりますか？", "acceptedAnswer": {"@type": "Answer", "text": "すべては ~/Library/Application Support/Flowlight にあります。そのフォルダを削除すれば消えます。パケットキャプチャのヘルパーと インスペクションの証明書についてはアンインストールをご覧ください。"}}]}]}</script>
 </head>
 <body>
 <a class="skip" href="#main" style="position:absolute;left:-999px">本文へスキップ</a>
@@ -76,7 +76,7 @@
   <section class="page-head"><div class="wrap">
     <p class="eyebrow">ドキュメント</p>
     <h1>Flowlight の使い方</h1>
-    <p class="lede">初回起動からエージェントのルールの調整まで、すべてここに。Flowlight 0.18.12、macOS 15 以降。</p>
+    <p class="lede">初回起動からエージェントのルールの調整まで、すべてここに。Flowlight 0.18.13、macOS 15 以降。</p>
   </div></section>
   <div class="wrap prose-wrap">
     <nav class="toc" aria-label="このページの内容">
@@ -108,7 +108,7 @@
         </div>
         <div class="toc-group">
           <strong>設定とデータ</strong>
-          <a href="#focus">フォーカスモード</a><a href="#background">バックグラウンド</a><a href="#export">書き出し</a>
+          <a href="#focus">フォーカスモード</a><a href="#background">バックグラウンド</a><a href="#export">CSV 書き出し</a>
           <a href="#data">データの保存先</a><a href="#updates">アップデート</a>
           <a href="#demo">デモモード</a><a href="#uninstall">アンインストール</a>
         </div>
@@ -250,8 +250,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
         同じ部屋にあるデバイスへ直接届きます。ルータもインターネットもなく、ほかの誰かが到達できるアドレスもありません。Flowlight はそうしたフローをずっと数えていましたが、
         それを呼ぶ言葉を持っていませんでした。そのため、4&nbsp;GB のフォルダの AirDrop が、名前のないアドレスへの数メガバイトのように見えていたのです。</p>
       <p>いまはどのフローにも<strong>チャンネル</strong>が付きます。<em>ネットワーク</em>、<em>ピアツーピア Wi-Fi</em>、<em>この Mac 内</em>（ループバック。マシンの外へ出ていません）、
-        <em>トンネル</em>（VPN の中。その先どこへ行ったかはここでは見えません）です。履歴のツールバーからどれか 1 つに絞り込めますし、CSV の書き出しや
-        コレクターへ送るデータにも一緒に付いていきます。</p>
+        <em>トンネル</em>（VPN の中。その先どこへ行ったかはここでは見えません）です。履歴のツールバーからどれか 1 つに絞り込めます。チャネルは書き出した CSV に含まれます。</p>
       <p><strong>ピアツーピアの行には、それを開いた機能の名前が付きます。</strong><code>AirDrop and Handoff · nearby device</code>、
         <code>Continuity · nearby device</code> のように。リンクローカルアドレスからは何もわからず、同じ部屋のデバイスには、この Mac が知りうる名前がないからです。
         無線を直接使うアプリはそのアプリ自身の名前を保ちます。それがそのアプリについての正直な答えです。</p>
@@ -572,37 +571,9 @@ open build/Build/Products/Release/Flowlight.app</pre>
       <p>Flowlight を終了するとサンプラーは止まります。ネットワーク機能拡張は止まりません。システム機能拡張はそれ自身で動くので、<strong>ソース › コレクター</strong>で
         無効化するかアンインストールするまで、フィルタは接続を検査し続けます。</p>
 
-      <h2 id="export">OpenTelemetry や SIEM への書き出し</h2>
-      <p><strong>設定するまではオフで、送信先となる Flowlight のサービスは存在しません。</strong>エンドポイント（あなた自身のコレクター、あなた自身の SIEM）を
-        指定するのはあなたで、それまで何も出ていきません。設定 › 書き出し。</p>
-      <ul>
-        <li><strong>OTLP over HTTP</strong> で、本文は JSON です。集計は <code>/v1/metrics</code> へ、アラートは <code>/v1/logs</code> へ送ります。
-          アラートは文が付いた出来事であり、メトリックにするとその文が失われるからです。行単位で受け取りたいコレクター向けに、改行区切り JSON も用意しています。</li>
-        <li><strong>何が出ていくかはパネルに項目ごとに一覧表示され</strong>、<em>プレビュー</em>では、送信する前にあなた自身のデータから組み立てた実際のペイロードを
-          確認できます。</li>
-        <li><strong>HTTPS インスペクションのものは一切含みません。</strong>ヘッダも本文もツール呼び出しもありません。書き出しが運べるのは集計とアラートだけなので、
-          間違って混じる余地すらありません。</li>
-        <li>認証ヘッダは環境設定ではなく、ログインキーチェーンに保存されます。表示されるのは名前だけです。</li>
-        <li><strong>Flowlight が送るものは Flowlight に現れます。</strong>ほかのアプリのトラフィックと同じように、ライブと履歴に。
-          <code>127.0.0.1</code> のコレクターも含めてです。</li>
-      </ul>
-      <p>知っておくとよいことが 2 つあります。集計はおよそ 2 分遅れでまとめられるので、間隔を 1 分未満にしても、問い合わせが増えるだけでデータが早く届くわけでは
-        ありません。もう 1 つ、<strong>接続をテスト</strong>が証明するのはエンドポイントが応答することであって、認証情報が通ったことではありません。
-        「最後に書き出しに成功した時刻」の行が、正直な手がかりです。</p>
-
-      <p><strong>この Mac から何かが出ていく前に。</strong>Flowlight は、あなたの Mac のすべてのアプリに、何をどこへ送るのかを明かすよう求めています。
-        書き出しは Flowlight 自身が実質的な何かを送る唯一の場所なので、同じ開示がそこにも当てはまります。
-        スイッチをオンにしても書き出しは始まりません。オンにすると開くのは、コレクターの名前を示し、接続が暗号化されているのか、
-        それともすべてが経路上のあらゆるものから読み取れる状態でネットワークを流れるのかを平易な言葉で述べ、
-        設定が送ることになるフィールドを 1 つずつ説明の文を添えて正確に列挙し、リクエストに付けられるヘッダの名前を挙げるページです。
-        ヘッダの<em>値</em>は決して表示されません。値はキーチェーンにあり、送信されていることを証明するためにトークンを表示する画面こそ、
-        このページが警告している対象そのものです。</p>
-      <p>承認は、一度同意したという事実ではなく、開示された内容に結びついています。送信先を変える、HTTPS を暗号化なしの HTTP に切り替える、
-        形式を変える、ホスト名をオンにする、ヘッダを追加する、集計に加えてアラートも送るようにする。そうすると Flowlight は止まって、
-        もう一度たずねます。出ていくものが、あなたが同意したものではなくなったからです。トークンを入れ替えたときは、たずね直しません。
-        その値は開示の一部ではなかったからです。書き出しをオフにすると承認は完全に取り消されるので、もう一度オンにするのは、
-        そのときの設定に対する新しい判断になります。</p>
-      <p>この確認は、設定画面だけでなく、バイトが出ていくその地点にあります。ですから、たずねるのを忘れた将来の画面があっても、送ることはできません。</p>
+      <h2 id="export">履歴を CSV に書き出す</h2>
+      <p><strong>履歴</strong>の書き出しボタンで、選んだ場所に CSV ファイルを保存できます。ファイルはコレクターに送信されません。</p>
+      <p id="collector-export-retirement">コレクターへの書き出しは、この変更を含むビルドで廃止されます。予定バージョンは 0.18.13 です。この機能を搭載した古いビルドでは、書き出しが有効な場合、設定したコレクターにトラフィックの集計とアラートを引き続き送信できます。</p>
 
       <h2 id="data">データの保存先</h2>
       <p>すべては <code>~/Library/Application Support/Flowlight/traffic.sqlite</code> にあります。秒単位の行は 6 時間（変更可能）、分単位は 14 日、
@@ -661,7 +632,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
           どの機能拡張がインストールされているか、macOS が本当に Flowlight のフィルタを起動したか、最後に何かが記録されたのはいつかがわかります。
           <a href="https://github.com/xinbetween/flowlight/issues">issue</a> に貼り付けてください。</dd>
         <dt><strong>Flowlight は私に関する情報をどこかに送りますか？</strong></dt>
-        <dd>アカウントもテレメトリも分析もなく、トラフィックのデータベースがアップロードされることもありません。<a href="../../ja/privacy/">プライバシーのページ</a>にはすべてのリクエストを記載しています。リリースと署名付きルールパックの確認、任意のネットワーク所有者照会にはオフのスイッチがあります。逆引き DNS はサンプラー使用時だけ動作し、これがないと多くの接続に名前を付けられないためスイッチはありません。</dd>
+        <dd>Flowlight にアカウントは不要です。 Flowlight はトラフィックのデータベースをアップロードせず、利用状況のテレメトリや製品分析データの収集、アプリのクラッシュレポートの自動送信も行いません。 外部へのリクエストには、アプリやカタログの更新、DNS の照会、「質問」でホスト型モデルを使うときのリクエストなどがあります。 <a href="../../ja/privacy/#requests">各リクエストで何がいつ送られるかを確認する</a>。</dd>
         <dt><strong>Mac が遅くなったり、バッテリーが減ったりしませんか？</strong></dt>
         <dd>ウインドウを閉じているあいだ、Flowlight はほとんど何もしません。メニューバーの速度を保ち、1 秒に 1 行書き込むだけです。ネットワーク機能拡張のほうが、
           1 秒ごとに短命な <code>nettop</code> プロセスを起動する代替のサンプラーよりも負荷が低いです。</dd>
@@ -721,7 +692,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
     </div>
     <div class="legal">
       <span>© 2026 Flowlight コントリビューター。Flowlight は <a href="https://github.com/xinbetween/flowlight/blob/main/LICENSE">GNU General Public License v3.0</a> のもとで公開されている自由ソフトウェアです。</span>
-      <span>バージョン 0.18.12 · Apple および本サイトに挙げた AI プロバイダとは関係ありません。</span>
+      <span>バージョン 0.18.13 · Apple および本サイトに挙げた AI プロバイダとは関係ありません。</span>
     </div>
   </div>
 </footer>
@@ -746,6 +717,65 @@ open build/Build/Products/Release/Flowlight.app</pre>
     });
   });
 
+  // Without JavaScript, all five screenshots remain readable and the links jump to them.
+  document.querySelectorAll(".ui-showcase").forEach(function (showcase) {
+    var list = showcase.querySelector(".showcase-tabs");
+    var tabs = Array.from(list.querySelectorAll("a"));
+    var panels = tabs.map(function (tab) { return document.getElementById(tab.hash.slice(1)); });
+    if (!tabs.length || panels.some(function (panel) { return !panel || !showcase.contains(panel); })) return;
+
+    var desktop = matchMedia("(min-width: 761px)");
+    list.setAttribute("role", "tablist");
+    list.setAttribute("aria-labelledby", showcase.getAttribute("aria-labelledby"));
+    function setOrientation() {
+      list.setAttribute("aria-orientation", desktop.matches ? "vertical" : "horizontal");
+    }
+    setOrientation();
+    desktop.addEventListener("change", setOrientation);
+    showcase.setAttribute("data-enhanced", "");
+
+    function select(index, focus) {
+      tabs.forEach(function (tab, position) {
+        var active = position === index;
+        tab.setAttribute("aria-selected", String(active));
+        tab.tabIndex = active ? 0 : -1;
+        panels[position].hidden = !active;
+      });
+      if (focus) tabs[index].focus();
+    }
+
+    tabs.forEach(function (tab, index) {
+      var panel = panels[index];
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-controls", panel.id);
+      panel.setAttribute("role", "tabpanel");
+      panel.setAttribute("aria-labelledby", tab.id);
+      panel.tabIndex = 0;
+      tab.addEventListener("click", function (event) {
+        event.preventDefault();
+        select(index, false);
+      });
+      tab.addEventListener("keydown", function (event) {
+        var next;
+        if (event.key === "Home") next = 0;
+        if (event.key === "End") next = tabs.length - 1;
+        if (event.key === " ") next = index;
+        if (event.key === (desktop.matches ? "ArrowDown" : "ArrowRight")) next = (index + 1) % tabs.length;
+        if (event.key === (desktop.matches ? "ArrowUp" : "ArrowLeft")) next = (index + tabs.length - 1) % tabs.length;
+        if (next === undefined) return;
+        event.preventDefault();
+        select(next, true);
+      });
+    });
+
+    var initial = tabs.findIndex(function (tab) { return tab.hash === location.hash; });
+    select(Math.max(0, initial), false);
+    window.addEventListener("hashchange", function () {
+      var index = tabs.findIndex(function (tab) { return tab.hash === location.hash; });
+      if (index >= 0) select(index, false);
+    });
+  });
+
   // The table of contents starts collapsed on a phone. It is marked open in the markup so that without
   // JavaScript — or on a desktop, where the summary is hidden — it is simply a list.
   (function () {
@@ -758,7 +788,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
   // exactly the same.
   (function () {
     var reduced = matchMedia("(prefers-reduced-motion: reduce)");
-    if (reduced.matches || !("IntersectionObserver" in window)) return;
+    if (reduced.matches || document.querySelector(".ui-showcase") || !("IntersectionObserver" in window)) return;
     var targets = document.querySelectorAll("section.band > .wrap, .shot .wrap");
     if (!targets.length) return;
     var observer = new IntersectionObserver(function (entries) {

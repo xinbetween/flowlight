@@ -39,7 +39,7 @@ nav: docs
         </div>
         <div class="toc-group">
           <strong>Ajustes y datos</strong>
-          <a href="#focus">Modo Enfoque</a><a href="#background">Segundo plano</a><a href="#export">Exportación</a>
+          <a href="#focus">Modo Enfoque</a><a href="#background">Segundo plano</a><a href="#export">Exportación a CSV</a>
           <a href="#data">Tus datos</a><a href="#updates">Actualizaciones</a>
           <a href="#demo">Modo demo</a><a href="#uninstall">Desinstalación</a>
         </div>
@@ -189,7 +189,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
         sin nombre.</p>
       <p>Ahora cada flujo lleva un <strong>canal</strong>: <em>Red</em>, <em>Wi-Fi entre dispositivos</em>, <em>Este Mac</em> (loopback,
         que nunca salió de la máquina) o <em>Túnel</em> (dentro de una VPN; adónde fue después no se ve aquí). Puedes limitar un informe a
-        uno de ellos desde la barra de herramientas de Historial, y el canal viaja con las exportaciones a CSV y con todo lo que se envía a un colector.</p>
+        uno de ellos desde la barra de herramientas de Historial, y el canal se incluye en los archivos CSV exportados.</p>
       <p><strong>Las filas entre dispositivos reciben el nombre de la función que las abrió</strong> —<code>AirDrop and Handoff · nearby device</code>,
         <code>Continuity · nearby device</code>— porque una dirección de enlace local no dice nada y el dispositivo que está en la habitación no tiene un nombre
         que este Mac pueda aprender. Una app que usa la radio directamente conserva su propio nombre, que es la respuesta veraz en su caso.</p>
@@ -538,39 +538,9 @@ open build/Build/Products/Release/Flowlight.app</pre>
       <p>Salir de Flowlight detiene el muestreador. No detiene la extensión de red: una extensión del sistema se ejecuta por su cuenta, así que el filtro
         sigue examinando conexiones hasta que la desactives o la desinstales en <strong>Fuentes › Colector</strong>.</p>
 
-      <h2 id="export">Exportar a OpenTelemetry o a un SIEM</h2>
-      <p><strong>Desactivada hasta que la configures, y no hay ningún servicio de Flowlight al que enviar.</strong> El endpoint lo pones tú —tu propio
-        colector, tu propio SIEM— y nada sale hasta que lo hagas. Ajustes › Exportación.</p>
-      <ul>
-        <li><strong>OTLP sobre HTTP</strong> con cuerpo JSON: los agregados van a <code>/v1/metrics</code> y las alertas a <code>/v1/logs</code>,
-          porque una alerta es un evento con una frase adjunta y una métrica perdería la frase. También hay JSON delimitado por saltos de línea
-          para los colectores que solo quieren líneas.</li>
-        <li><strong>El panel lista exactamente qué sale</strong>, campo por campo, y una <em>previsualización</em> muestra un payload real
-          construido con tus propios datos antes de enviar nada.</li>
-        <li><strong>Nunca nada de la inspección HTTPS.</strong> Ni cabeceras, ni cuerpos, ni llamadas de herramientas: la exportación solo puede llevar
-          agregados y alertas, así que no hay por dónde se escapen ni por accidente.</li>
-        <li>Las cabeceras de autenticación se guardan en tu llavero de inicio de sesión, no en las preferencias. Solo se muestran sus nombres.</li>
-        <li><strong>Lo que Flowlight envía aparece en Flowlight</strong>, en En vivo y en Historial, como el tráfico de cualquier otra app, incluido
-          un colector en <code>127.0.0.1</code>.</li>
-      </ul>
-      <p>Dos cosas que esperar: los agregados se consolidan con unos dos minutos de retraso, así que un intervalo de menos de un minuto consulta más a menudo sin que los datos
-        lleguen antes; y <strong>Probar la conexión</strong> demuestra que el endpoint responde, no que haya validado tus credenciales:
-        la línea «última exportación correcta» es la señal honesta.</p>
-
-      <p><strong>Antes de que algo salga de este Mac.</strong> Flowlight pide a todas las apps de tu Mac que digan qué envían y
-        adónde. La exportación es el único sitio donde Flowlight mismo envía algo sustancial, así que se le aplica la misma
-        declaración. Activar el interruptor no inicia una exportación: abre una página que nombra el colector, dice con palabras claras
-        si la conexión está cifrada o si todo cruza la red en claro, legible por cualquier cosa que esté en el camino, lista
-        exactamente los campos que enviarán tus ajustes con una frase que explica cada uno, y nombra las cabeceras adjuntas a la
-        petición. Los <em>valores</em> de las cabeceras no se muestran nunca: están en el llavero, y una pantalla que imprimiera un
-        token para demostrar que se está enviando sería justo aquello de lo que advierte.</p>
-      <p>La aprobación está ligada a lo que se declaró, no al hecho de haber aceptado una vez. Cambia el destino, pasa de HTTPS a HTTP
-        sin cifrar, cambia el formato, activa el nombre de host, añade una cabecera, empieza a enviar alertas además de agregados — y
-        Flowlight se detiene y vuelve a preguntar, porque lo que sale ya no es lo que aceptaste. Rotar un token no hace que se pregunte
-        de nuevo: el valor nunca formó parte de la declaración. Desactivar la exportación retira la aprobación por completo, así que
-        volver a activarla es una decisión nueva frente a lo que digan los ajustes en ese momento.</p>
-      <p>La comprobación está en el punto por donde saldrían los bytes, no solo en la pantalla de ajustes, así que una pantalla futura
-        que se olvide de preguntar tampoco puede enviar nada.</p>
+      <h2 id="export">Exportar el Historial a CSV</h2>
+      <p>Usa el control de exportación en <strong>Historial</strong> para guardar un archivo CSV en la ubicación que elijas. Flowlight guarda el archivo sin enviarlo a un colector.</p>
+      <p id="collector-export-retirement">La exportación a colectores se elimina en las compilaciones que incorporen el cambio, previsto para la versión 0.18.13. Las compilaciones anteriores que incluyen esta función aún pueden enviar agregados de tráfico y alertas a un colector configurado si la exportación está activa.</p>
 
       <h2 id="data">Tus datos</h2>
       <p>Todo vive en <code>~/Library/Application Support/Flowlight/traffic.sqlite</code>. Las filas por segundo se guardan 6 horas
@@ -631,7 +601,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
           Muestra qué extensiones están instaladas, si macOS arrancó de verdad el filtro de Flowlight y cuándo se registró algo por última vez.
           Pégalo en <a href="https://github.com/{{repo}}/issues">una incidencia</a>.</dd>
         <dt><strong>¿Flowlight envía algo sobre mí a alguna parte?</strong></dt>
-        <dd>Sin cuenta, sin telemetría, sin analítica, y tu base de datos de tráfico nunca se sube. La <a href="{{link:privacy}}">página de privacidad</a> enumera cada petición: las comprobaciones de versión y de paquetes de reglas firmados, además de la consulta opcional del propietario de red, tienen interruptores; el DNS inverso solo funciona con el muestreador y no tiene uno porque sin él no podría nombrar la mayoría de las conexiones.</dd>
+        <dd>Flowlight no requiere una cuenta. Flowlight no sube la base de datos de tráfico, no recopila telemetría de uso ni datos de analítica de producto y no envía automáticamente informes de fallos de la app. Las peticiones salientes incluyen actualizaciones de la app y de los catálogos, consultas DNS y peticiones cuando usas Preguntar con un modelo alojado. <a href="{{link:privacy}}#requests">Qué se envía en cada petición y cuándo</a>.</dd>
         <dt><strong>¿Ralentizará mi Mac o gastará la batería?</strong></dt>
         <dd>Con la ventana cerrada, Flowlight casi no hace nada: mantiene las tasas de la barra de menús y escribe una fila por segundo. La extensión de red
           cuesta menos que el muestreador de reserva, que arranca un proceso <code>nettop</code> efímero cada segundo.</dd>

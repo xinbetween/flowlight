@@ -7,10 +7,9 @@ nav: home
   <section class="hero">
     <div class="wrap">
       <div>
-        <p class="eyebrow">App-genaue Netzwerküberwachung · macOS 15+</p>
-        <h1 style="margin-top:16px">Sieh, was deine Apps im Netz tun.<br><span class="flow">Versteh deine KI-Agenten.</span></h1>
-        <p class="lede">Flowlight zeigt, welche Programme Verbindungen aufbauen, wohin sie gehen und wie viele Daten sie bewegen. Bei KI-Agenten verfolgt es Tools,
-          MCP-Server und Ziele – so fallen unbekannte Hosts, sensible Kanäle und ungewöhnliche Uploads auf.</p>
+        <p class="eyebrow">Open-Source-Netzwerküberwachung · macOS 15+ · GPL-3.0 · Keine Nutzungstelemetrie</p>
+        <h1 style="margin-top:16px">Sieh, wohin deine KI-Agenten deine Daten senden.</h1>
+        <p class="lede">Coding-Agenten lesen Dateien, führen Shell-Befehle aus und starten MCP-Server. Flowlight zeigt dir, wohin sich deine Apps und Agenten verbinden, ordnet unterstützte Anfragen nach Möglichkeit ihren Tool-Aufrufen zu und kann Verbindungen mit den von dir aktivierten Regeln blockieren.</p>
         <div class="cta">
           <div class="install-choices">
           <a class="btn btn-primary install-choice direct-download" href="{{dmg}}">
@@ -25,7 +24,7 @@ nav: home
           </a>
           <p class="brew"><code>brew install --cask xinbetween/tap/flowlight</code><button type="button" class="copy" data-copy="brew install --cask xinbetween/tap/flowlight">Kopieren</button></p>
           </div>
-          <p class="meta-row"><span>v{{version}}</span><span>macOS 15+</span><span>Universal</span><span>GPL-3.0</span><span>Keine Telemetrie</span></p>
+          <p class="meta-row"><span>Von Apple notarisiert</span><span>Lokales SQLite</span><span>Universal</span><span>v{{version}}</span></p>
         </div>
       </div>
 
@@ -53,21 +52,14 @@ nav: home
     </div>
   </section>
 
-  <section class="shot" aria-label="Bildschirmfoto">
-    <div class="wrap">
-      <div class="frame"><img src="{{root}}assets/screenshots/visualize.png" width="1600" height="994"
-        alt="Flowlights Karte der KI-Aktivität. Agentenkarten führen über zugeordnete Werkzeuge und konfigurierte Gateways; die beobachtete Route von magpie über Flowlight verzweigt sich anschließend zu LLM-Diensten und Domains. Die Bandbreite zeigt das Verkehrsvolumen des Zeitraums."></div>
-      <p class="caption">Sieh die tatsächliche KI-Route: Agenten, zugeordnete Werkzeuge, konfigurierte Gateways, Flowlights beobachtete Proxy-Stufe und exakte Ziele. Die Bandbreite zeigt empfangene plus gesendete Daten im gewählten Zeitraum. Mit Demodaten.</p>
-    </div>
+  <section class="operating-modes" aria-label="Flowlight nutzen">
+    <dl class="wrap">
+      <div><dt>Beobachten <span>Standard</span></dt><dd>Sieh beobachtete Ziele und Byte-Zahlen für Apps, Agenten und zugeordnete Tools, ohne einen HTTPS-Proxy zu verwenden.</dd></div>
+      <div><dt>Durchsetzen <span>Optional</span></dt><dd>Aktiviere die Netzwerkerweiterung, um Verbindungen zu blockieren, auf die deine Regeln zutreffen. Dazu gehört auch Verkehr zu Zielen außerhalb der Erlaubnisliste eines Agenten.</dd></div>
+      <div><dt>Inspizieren <span>Optional</span></dt><dd>Leite ausgewählte Apps über einen lokalen HTTPS-Proxy. Prüfe unterstützte Anfragen und zugeordnete Tool-Aufrufe und wende Tool-Schutzregeln bei kompatiblen Anbietern an.</dd></div>
+    </dl>
   </section>
 
-  <section class="shot" aria-label="Bildschirmfoto">
-    <div class="wrap">
-      <div class="frame"><img src="{{root}}assets/screenshots/agents.png" width="1600" height="1075"
-        alt="Flowlights Ansicht KI-Agenten. Claude Code, Cursor, Codex und ein Python-Skript mit ihren KI-Anbietern, dem woanders hin gesendeten Datenverkehr und Risikomarkierungen für SMTP, SSH, FTP, einen großen Upload und eine reine IP."></div>
-      <p class="caption">Die Ansicht KI-Agenten: der Modellanbieter jedes Agenten – und alles andere, mit dem er gesprochen hat. Mit Demodaten gezeigt.</p>
-    </div>
-  </section>
   <section class="band" id="use-cases">
     <div class="wrap">
       <div class="section-head">
@@ -95,28 +87,40 @@ nav: home
     <div class="wrap">
       <div class="section-head">
         <p class="eyebrow">In der App</p>
-        <h2>Neun Ansichten, je eine Frage</h2>
+        <h2 id="showcase-title">Verfolge eine Verbindung in Flowlight</h2>
       </div>
-      <div class="views">
-        <div class="view-card"><span class="glyph live"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>
-          <h3>Live</h3><p>Was bewegt sich jetzt? Raten pro App, die letzten zwei Minuten, das meistgenutzte Ziel.</p><span class="keys">⌘1</span></div>
-        <div class="view-card"><span class="glyph ai-agents"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 4.5l1.7 4.8L17 11l-4.8 1.7-1.7 4.8-1.7-4.8L4 11l4.8-1.7z"/><path d="M18 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg></span>
-          <h3>KI-Agenten</h3><p>Was tun meine Agenten, außer ihr Modell zu rufen? Anbieter, andere Hosts, Risikomarkierungen.</p><span class="keys">⌘2</span></div>
-        <div class="view-card"><span class="glyph reports"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>
-          <h3>Verlauf</h3><p>Wo ist alles hingegangen? Sekunde bis Jahr, gruppiert nach App, Ziel oder IP, mit Diagrammen und CSV.</p><span class="keys">⌘3</span></div>
-        <div class="view-card"><span class="glyph alerts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17.5v.01"/></svg></span>
-          <h3>Warnungen</h3><p>Was sah falsch aus? Nachvollziehbare Warnungen pro App, mit Ziel und Schwellenwert.</p><span class="keys">⌘5</span></div>
-        <div class="view-card"><span class="glyph rules"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11V6a2 2 0 0 1 4 0v5M9 11V4a2 2 0 0 1 4 0v7M13 11V6a2 2 0 0 1 4 0v8"/><path d="M17 11v3a5 5 0 0 1-5 5h-1a6 6 0 0 1-6-6v-2"/></svg></span>
-          <h3>Richtlinien</h3><p>Welche Kontrollen gibt es, und sind sie wirksam? Jede Richtlinie, ihr tatsächlicher Zustand und ein einheitlicher Aktivitätsverlauf.</p><span class="keys">⌘8</span></div>
-        <div class="view-card"><span class="glyph ask"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-5.5A8 8 0 1 1 21 12z"/></svg></span>
-          <h3>Fragen</h3><p>Fragen in normaler Sprache, beantwortet aus dem Verlauf – mit jeder ausgeführten Abfrage darunter.</p><span class="keys">⌘6</span></div>
-        <div class="view-card"><span class="glyph sources"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9a10 10 0 0 1 14 0M8 12.5a6 6 0 0 1 8 0M11 16h2"/></svg></span>
-          <h3>Quellen</h3><p>Kommen Daten an, welche Gerätekanäle sind aktiv, und was kann Flowlight erfassen? Fokussierte Segmente für Collector, Geräte und Abdeckung.</p><span class="keys">⌘9</span></div>
-        <div class="view-card"><span class="glyph inspect"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M10 10a2 2 0 1 1 4 0v1"/></svg></span>
-          <h3>Inspizieren</h3><p>Optional. Was hat der Agent wirklich gesendet, und welcher Tool-Aufruf hat es ausgelöst? Entschlüsselte Anfragen, Tool-Aufrufe, Ergebnisse.</p><span class="keys">⌘7</span></div>
-        <div class="view-card"><span class="glyph visualize"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="6" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 6c5 0 6-1 10-1M7 7c5 1 6 9 10 11"/></svg></span>
-          <h3>Verbindungen</h3><p>Was kommuniziert? Eine zoombare Sankey-Karte für App-Verkehr und nachgewiesene KI-Agentenpfade, mit exakter Listenansicht.</p><span class="keys">⌘4</span></div>
+      <div class="ui-showcase" aria-labelledby="showcase-title">
+        <div class="showcase-tabs">
+          <a id="tab-agents" href="#showcase-agents"><strong>KI-Agenten</strong><span>Sieh, wohin sich ein Agent verbindet.</span></a>
+          <a id="tab-inspect" href="#showcase-inspect"><strong>Inspizieren</strong><span>Prüfe unterstützte HTTPS-Anfragen.</span></a>
+          <a id="tab-connections" href="#showcase-connections"><strong>Verbindungen</strong><span>Verfolge den Verkehr über Tools und Gateways.</span></a>
+          <a id="tab-alerts" href="#showcase-alerts"><strong>Warnungen</strong><span>Erkenne, was eine Warnung ausgelöst hat.</span></a>
+          <a id="tab-history" href="#showcase-history"><strong>Verlauf</strong><span>Untersuche Trends und speichere eine CSV-Datei.</span></a>
+        </div>
+        <div class="showcase-panels">
+          <figure id="showcase-agents">
+            <div class="frame"><img src="{{root}}assets/screenshots/agents.png" width="1600" height="1075" loading="lazy" alt="Agentenverkehr, gruppiert nach Modellanbietern und anderen Zielen, mit Markierungen für ungewöhnliche Aktivitäten."></div>
+            <figcaption>Sieh, welche Anbieter und anderen Ziele Flowlight für jeden Agenten beobachtet hat. Risikomarkierungen weisen etwa auf große Uploads oder direkte Verbindungen zu IP-Adressen hin.</figcaption>
+          </figure>
+          <figure id="showcase-inspect">
+            <div class="frame"><img src="{{root}}assets/screenshots/inspect.png" width="1600" height="1075" loading="lazy" alt="Inspizieren zeigt aufgezeichnete Anfragen von Apps, die über den lokalen Proxy geleitet wurden."></div>
+            <figcaption>Prüfe Anfragen von Apps, die du über den lokalen HTTPS-Proxy leitest. Wenn Flowlight einen Tool-Aufruf zuordnen kann, kannst du ihn direkt öffnen.</figcaption>
+          </figure>
+          <figure id="showcase-connections">
+            <div class="frame"><img src="{{root}}assets/screenshots/visualize.png" width="1600" height="994" loading="lazy" alt="Eine Verbindungskarte zeigt die beobachteten Pfade von Agenten und Tools über Gateways zu Anbietern und anderen Zielen."></div>
+            <figcaption>Verfolge beobachtete Pfade durch Agenten, Tools und Gateways. Breitere Bänder stehen für mehr übertragene Bytes im gewählten Zeitraum.</figcaption>
+          </figure>
+          <figure id="showcase-alerts">
+            <div class="frame"><img src="{{root}}assets/screenshots/alerts.png" width="1600" height="1075" loading="lazy" alt="Warnungen zeigt ungewöhnlichen Verkehr und die beteiligten Apps und Ziele."></div>
+            <figcaption>Sieh, welche App, welches Ziel und welcher Schwellenwert eine Warnung ausgelöst haben. Prüfe ungewöhnliche Uploads, SMTP-Aktivität und weiteren Verkehr, der zu deinen Warnregeln passt.</figcaption>
+          </figure>
+          <figure id="showcase-history">
+            <div class="frame"><img src="{{root}}assets/screenshots/reports.png" width="1600" height="1075" loading="lazy" alt="Der Verlauf zeigt die Zeitachse und eine Aufschlüsselung des Verkehrs für den ausgewählten Zeitraum."></div>
+            <figcaption>Gruppiere gespeicherten Verkehr nach App, Ziel oder IP-Adresse. Wähle einen Zeitraum, untersuche eine Spitze oder speichere die Aufschlüsselung als lokale CSV-Datei.</figcaption>
+          </figure>
+        </div>
       </div>
+      <p class="showcase-links"><a href="{{link:docs}}">Alle Ansichten kennenlernen</a><a href="{{link:claude-code}}" lang="en">Monitor Claude Code traffic</a><a href="{{link:little-snitch}}" lang="en">Compare with Little Snitch</a></p>
     </div>
   </section>
 
@@ -378,7 +382,7 @@ nav: home
         <h2>Ein Wächter, den du nicht bewachen musst</h2>
       </div>
       <div class="privacy">
-        <div><strong>Bleibt auf deinem Mac</strong><p>Eine lokale SQLite-Datei. Kein Konto, keine Cloud-Synchronisierung, keine Telemetrie.</p></div>
+        <div><strong>Bleibt auf deinem Mac</strong><p>Eine lokale SQLite-Datei. Kein Konto, keine Cloud-Synchronisierung, keine Nutzungstelemetrie und keine automatischen Absturzberichte der App.</p></div>
         <div><strong>Standardmäßig nur Metadaten</strong><p>Hostnamen, Ports und Byte-Zahlen. HTTPS zu entschlüsseln ist ein eigener Modus, den du einschalten musst – und er bleibt auf deinem Mac.</p></div>
         <div><strong>Im Kernel gefiltert</strong><p>Die Erfassung lässt nur DNS-Antworten und TLS-ClientHellos durch. Alles andere wird verworfen, bevor Flowlight es sieht.</p></div>
         <div><strong>Abfragen, die du steuerst</strong><p>Um zu benennen, wem eine Adresse gehört, gehen nur öffentliche IPs ohne Hostnamen an Team Cymru. Release- und signierte Regelpaket-Prüfungen senden Standard-HTTPS-Anfragen ohne Verkehrs- oder Paketeinstellungen. Jede Prüfung hat einen eigenen Abschalter.</p></div>

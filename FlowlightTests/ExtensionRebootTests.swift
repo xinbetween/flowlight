@@ -57,14 +57,26 @@ final class ExtensionRebootTests: XCTestCase {
         XCTAssertFalse(ExtensionVersion.isStale(installed: state.installed, appVersion: state.expectedVersion))
     }
 
-    /// Both distribution products and their embedded filters share one reviewed version/build identity. The comparison
-    /// still reads the embedded extension because that is the exact binary macOS installs and repairs.
-    func testTheEmbeddedExtensionSharesTheAppReleaseIdentity() {
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
-        XCTAssertFalse(version.isEmpty)
-        XCTAssertFalse(build.isEmpty)
-        XCTAssertEqual(ExtensionManager.expectedExtensionVersion, "\(version)/\(build)")
+    func testTheEmbeddedExtensionDeterminesTheExpectedIdentity() throws {
+        let url = Bundle.main.bundleURL.appendingPathComponent(
+            "Contents/Library/SystemExtensions/com.flowlight.app.filter.systemextension"
+        )
+        let bundle = try XCTUnwrap(Bundle(url: url))
+        let version = try XCTUnwrap(bundle.infoDictionary?["CFBundleShortVersionString"] as? String)
+        let build = try XCTUnwrap(bundle.infoDictionary?["CFBundleVersion"] as? String)
+        let expected = ExtensionManager.expectedExtensionVersion
+        XCTAssertEqual(expected, "\(version)/\(build)")
+        XCTAssertFalse(ExtensionVersion.isStale(installed: [expected], appVersion: expected))
+        XCTAssertTrue(ExtensionTrafficSource.acceptsRegisteredVersion(expected, expected: expected))
+    }
+
+    func testIncompleteEmbeddedIdentityCannotTriggerReplacementOrAcceptRegistration() {
+        for info in [nil, ["CFBundleShortVersionString": "0.18.12"], ["CFBundleVersion": "96"]] {
+            let expected = ExtensionManager.extensionIdentity(info)
+            XCTAssertEqual(expected, "")
+            XCTAssertFalse(ExtensionVersion.isStale(installed: ["0.18.12/96"], appVersion: expected))
+            XCTAssertFalse(ExtensionTrafficSource.acceptsRegisteredVersion("0.18.12/96", expected: expected))
+        }
     }
 
     /// The held-slot state, read from what `systemextensionsctl list` actually prints — the reliable signal, since

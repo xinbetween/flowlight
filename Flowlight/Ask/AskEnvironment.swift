@@ -7,9 +7,7 @@ import Foundation
 /// snapshot of the switches, taken on the main actor when a question starts, so the query that reads it runs off
 /// the main thread like every other one.
 ///
-/// It carries settings, never secrets. There are no API keys here, no export headers and no endpoint URLs — those
-/// live in the Keychain and have no business travelling to a model to answer a question about whether a feature is
-/// switched on.
+/// It carries settings, never secrets or provider endpoint URLs.
 struct AskEnvironment: Sendable, Equatable {
     var appVersion = ""
     var captureSource = ""
@@ -20,8 +18,6 @@ struct AskEnvironment: Sendable, Equatable {
     var canBlock = false
     var inspecting = false
     var inspectionScope = ""
-    var exportEnabled = false
-    var exportConfigured = false
     var focus = ""
     var backgroundOnly = false
     var watchingBluetooth = false

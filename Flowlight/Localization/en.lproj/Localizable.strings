@@ -207,7 +207,7 @@
 "This build isn't signed for the Network Extension — sampling with nettop instead." = "This build isn't signed for the Network Extension — sampling with nettop instead.";
 "macOS hasn't started Flowlight's filter. It runs one content filter at a time, and another one — a VPN or a security agent such as Palo Alto Networks GlobalProtect or CrowdStrike Falcon — already has that slot. The extension can't capture anything on this Mac until that changes." = "macOS hasn't started Flowlight's filter. It runs one content filter at a time, and another one — a VPN or a security agent such as Palo Alto Networks GlobalProtect or CrowdStrike Falcon — already has that slot. The extension can't capture anything on this Mac until that changes.";
 "Starting %@…" = "Starting %@…";
-"The installed filter extension is %@ and this app is %@ — macOS is replacing it. Capture resumes once it has." = "The installed filter extension is %@ and this app is %@ — macOS is replacing it. Capture resumes once it has.";
+"The installed filter extension is %@ and the bundled filter is %@ — macOS is replacing it. Capture resumes once it has." = "The installed filter extension is %@ and the bundled filter is %@ — macOS is replacing it. Capture resumes once it has.";
 "Filter Update Needs Attention" = "Filter Update Needs Attention";
 "The filter update needs attention" = "The filter update needs attention";
 "Open Capture Settings" = "Open Capture Settings";
@@ -222,7 +222,7 @@
 "Could not reinstall the filter: %@" = "Could not reinstall the filter: %@";
 "Version %@ of the filter is installed, but macOS is still holding the previous version. Reinstall the filter or restart your Mac to finish the update." = "Version %@ of the filter is installed, but macOS is still holding the previous version. Reinstall the filter or restart your Mac to finish the update.";
 "A filter reinstall is already in progress." = "A filter reinstall is already in progress.";
-"The installed filter extension is %@ and this app is %@. Restart or reinstall the filter to finish the update." = "The installed filter extension is %@ and this app is %@. Restart or reinstall the filter to finish the update.";
+"The installed filter extension is %@ and the bundled filter is %@. Restart or reinstall the filter to finish the update." = "The installed filter extension is %@ and the bundled filter is %@. Restart or reinstall the filter to finish the update.";
 "The proxy and certificate are ready, but trusted app attribution is unavailable. Enable Flowlight under Content filter, then press Check Setup. App-scoped policies fail open until attribution is available." = "The proxy and certificate are ready, but trusted app attribution is unavailable. Enable Flowlight under Content filter, then press Check Setup. App-scoped policies fail open until attribution is available.";
 "The app updated, but the selected Network Extension mode is not using the current filter." = "The app updated, but the selected Network Extension mode is not using the current filter.";
 "Running %@ · expected %@" = "Running %@ · expected %@";
@@ -373,105 +373,18 @@
 "Disconnected" = "Disconnected";
 "Unpaired" = "Unpaired";
 
-/* Export/ExportController.swift */
-"The collector answered HTTP %lld." = "The collector answered HTTP %lld.";
-"The collector answered HTTP %lld: %@" = "The collector answered HTTP %lld: %@";
-"No endpoint. Type the address of your collector first." = "No endpoint. Type the address of your collector first.";
-"Couldn't read the rollups to export: %@" = "Couldn't read the rollups to export: %@";
-"Couldn't build the payload: %@" = "Couldn't build the payload: %@";
-"%@ accepted an empty OTLP request." = "%@ accepted an empty OTLP request.";
-"%@ accepted one test line." = "%@ accepted one test line.";
-"Nothing has been recorded in the last %lld minutes, so there is no sample to show. Leave Flowlight running for a moment and try again." = "Nothing has been recorded in the last %lld minutes, so there is no sample to show. Leave Flowlight running for a moment and try again.";
-"Type the address of your collector first — the preview shows the request that would go to it." = "Type the address of your collector first — the preview shows the request that would go to it.";
-"Couldn't build a sample: %@" = "Couldn't build a sample: %@";
-"1 rollup and 1 alert" = "1 rollup and 1 alert";
-"1 rollup and %lld alerts" = "1 rollup and %lld alerts";
-"%lld rollups and 1 alert" = "%lld rollups and 1 alert";
-"%lld rollups and %lld alerts" = "%lld rollups and %lld alerts";
-"# A sample of %@ from your own data. Nothing here has been sent." = "# A sample of %@ from your own data. Nothing here has been sent.";
-
-/* Export/ExportModels.swift */
-"OpenTelemetry (OTLP/HTTP, JSON)" = "OpenTelemetry (OTLP/HTTP, JSON)";
-"Newline-delimited JSON" = "Newline-delimited JSON";
-"The name you give this Flowlight in your collector." = "The name you give this Flowlight in your collector.";
-"Flowlight's version." = "Flowlight's version.";
-"This Mac's local host name. Turn it off and nothing names the machine." = "This Mac's local host name. Turn it off and nothing names the machine.";
-"The app's bundle identifier, e.g. com.apple.Safari." = "The app's bundle identifier, e.g. com.apple.Safari.";
-"The app's name, e.g. Safari." = "The app's name, e.g. Safari.";
-"The hostname the app connected to, when one is known." = "The hostname the app connected to, when one is known.";
-"The port, when the rollup covers exactly one." = "The port, when the rollup covers exactly one.";
-"The destination IP address." = "The destination IP address.";
-"The protocol Flowlight classified, e.g. https, ssh — when the rollup covers exactly one." = "The protocol Flowlight classified, e.g. https, ssh — when the rollup covers exactly one.";
-"receive or transmit, on each byte count." = "receive or transmit, on each byte count.";
-"Who owns the IP (e.g. Cloudflare, Inc.), for destinations with no hostname." = "Who owns the IP (e.g. Cloudflare, Inc.), for destinations with no hostname.";
-"That owner's autonomous system number." = "That owner's autonomous system number.";
-"The AI agent this process works for, when it's one of its tools." = "The AI agent this process works for, when it's one of its tools.";
-"That agent's name, e.g. Claude Code." = "That agent's name, e.g. Claude Code.";
-"The MCP server this process is, when Flowlight recognised it." = "The MCP server this process is, when Flowlight recognised it.";
-"Which way the bytes left: the network, peer-to-peer Wi-Fi, this Mac, or a tunnel." = "Which way the bytes left: the network, peer-to-peer Wi-Fi, this Mac, or a tunnel.";
-"flowlight.alert, so alerts can be told apart from everything else." = "flowlight.alert, so alerts can be told apart from everything else.";
-"Which rule fired, e.g. Possible data exfiltration by agent." = "Which rule fired, e.g. Possible data exfiltration by agent.";
-"The alert's row id in Flowlight's local database, so a duplicate can be spotted." = "The alert's row id in Flowlight's local database, so a duplicate can be spotted.";
-"When the record covers, in ISO 8601." = "When the record covers, in ISO 8601.";
-"rollup, alert or test." = "rollup, alert or test.";
-"How many seconds of traffic a rollup adds up." = "How many seconds of traffic a rollup adds up.";
-"Bytes in over that interval." = "Bytes in over that interval.";
-"Bytes out over that interval." = "Bytes out over that interval.";
-"How many connections over that interval." = "How many connections over that interval.";
-"info, warning or critical, for an alert." = "info, warning or critical, for an alert.";
-"The alert's sentence, exactly as Flowlight's Alerts screen shows it." = "The alert's sentence, exactly as Flowlight's Alerts screen shows it.";
-
-/* Export/ExportSettingsView.swift */
-"Send to my collector" = "Send to my collector";
-"On. Flowlight is sending to the endpoint below." = "On. Flowlight is sending to the endpoint below.";
-"Off. Nothing about your traffic leaves this Mac." = "Off. Nothing about your traffic leaves this Mac.";
-"Export to OpenTelemetry / SIEM" = "Export to OpenTelemetry / SIEM";
-"Flowlight has no service of its own and never will: the endpoint below is yours. This is off until you fill it in and turn it on, and turning it on starts from that moment — what was recorded before the decision stays in the local database. Turning it off again discards whatever was waiting to be sent." = "Flowlight has no service of its own and never will: the endpoint below is yours. This is off until you fill it in and turn it on, and turning it on starts from that moment — what was recorded before the decision stays in the local database. Turning it off again discards whatever was waiting to be sent.";
+/* Shared interface strings */
 "Endpoint" = "Endpoint";
-"Format" = "Format";
-"https://collector.example.com:4318" = "https://collector.example.com:4318";
-"No endpoint yet." = "No endpoint yet.";
-"That isn't an http:// or https:// address with a host in it." = "That isn't an http:// or https:// address with a host in it.";
 "Name" = "Name";
 "Authorization" = "Authorization";
 "Value" = "Value";
-"Bearer …" = "Bearer …";
-"Remove this header" = "Remove this header";
 "Add Header" = "Add Header";
 "Headers" = "Headers";
-"Header values are kept in your login Keychain, not in Flowlight's preferences — a token for your collector shouldn't sit in a file every process running as you can read." = "Header values are kept in your login Keychain, not in Flowlight's preferences — a token for your collector shouldn't sit in a file every process running as you can read.";
-"Per-app and destination rollups" = "Per-app and destination rollups";
-"Send every" = "Send every";
 "%lld s" = "%lld s";
-"Service name" = "Service name";
-"flowlight" = "flowlight";
-"Include this Mac's host name" = "Include this Mac's host name";
-"What Flowlight sends" = "What Flowlight sends";
-"A rollup is one app, one hostname and one IP address added up over the window, at the same minute granularity History uses — never per connection and never per packet. Rollups go about two minutes behind, once the minute they belong to is complete; alerts go as they are raised. A collector that can't be reached is retried with a growing delay, and at most 10,000 records are held while it's down." = "A rollup is one app, one hostname and one IP address added up over the window, at the same minute granularity History uses — never per connection and never per packet. Rollups go about two minutes behind, once the minute they belong to is complete; alerts go as they are raised. A collector that can't be reached is retried with a growing delay, and at most 10,000 records are held while it's down.";
-"Every field that can leave this Mac (%lld)" = "Every field that can leave this Mac (%lld)";
-"That list is the whole of it — it is generated from the same declaration the payload is built from, so it can't fall behind the code. Never sent, in any format and whatever else is switched on: anything HTTPS inspection records. Request and response headers, bodies, tool calls and the contents of any decrypted exchange have no path into an export." = "That list is the whole of it — it is generated from the same declaration the payload is built from, so it can't fall behind the code. Never sent, in any format and whatever else is switched on: anything HTTPS inspection records. Request and response headers, bodies, tool calls and the contents of any decrypted exchange have no path into an export.";
-"Show What Would Be Sent…" = "Show What Would Be Sent…";
-"Test connection" = "Test connection";
-"Test" = "Test";
-"The preview is built from your own traffic and is never sent. Test connection sends the smallest thing the format allows — an OpenTelemetry request with no records in it, or one line marked as a test — and reports what the collector actually answered." = "The preview is built from your own traffic and is never sent. Test connection sends the smallest thing the format allows — an OpenTelemetry request with no records in it, or one line marked as a test — and reports what the collector actually answered.";
-"Last successful export" = "Last successful export";
-"%@ · %lld records" = "%@ · %lld records";
-"Never" = "Never";
-"Last error" = "Last error";
 "None" = "None";
-"Waiting to be sent" = "Waiting to be sent";
-"%lld records" = "%lld records";
-"Dropped" = "Dropped";
-"Retrying" = "Retrying";
 "Status" = "Status";
-"Exports leave as Flowlight's own traffic, so you'll see them in Live and History like any other app's, and the first time they go somewhere new you'll get a first-contact alert about Flowlight." = "Exports leave as Flowlight's own traffic, so you'll see them in Live and History like any other app's, and the first time they go somewhere new you'll get a first-contact alert about Flowlight.";
-"What would be sent" = "What would be sent";
 "Copy" = "Copy";
 "Done" = "Done";
-"Not tested" = "Not tested";
-"Testing…" = "Testing…";
-"Couldn't save to the Keychain: %@" = "Couldn't save to the Keychain: %@";
-"error %lld" = "error %lld";
 
 /* Inspection/InspectionController.swift */
 "AI agents and their tools" = "AI agents and their tools";
@@ -1551,27 +1464,8 @@
 "Restart the timer" = "Restart the timer";
 
 
-/* 0.9.5 export disclosure */
-"Not sent: what would leave this Mac has changed since you approved it. Open Settings › Export to review it." = "Not sent: what would leave this Mac has changed since you approved it. Open Settings › Export to review it.";
-"Before anything leaves this Mac" = "Before anything leaves this Mac";
-"Flowlight asks every app on this Mac to say what it sends and where. This is that, for Flowlight." = "Flowlight asks every app on this Mac to say what it sends and where. This is that, for Flowlight.";
-"Where it goes" = "Where it goes";
+/* Sources › Collector */
 "Collector" = "Collector";
-"Encrypted in transit (HTTPS)." = "Encrypted in transit (HTTPS).";
-"Not encrypted. Everything below crosses the network in the clear, readable by anything on the path." = "Not encrypted. Everything below crosses the network in the clear, readable by anything on the path.";
-"What is attached to the request" = "What is attached to the request";
-"No headers." = "No headers.";
-"value kept in the Keychain, not shown" = "value kept in the Keychain, not shown";
-"once per request" = "once per request";
-"Exactly these %lld fields" = "Exactly these %lld fields";
-"Send This" = "Send This";
-"What would leave this Mac has changed since you approved it. Nothing is being sent." = "What would leave this Mac has changed since you approved it. Nothing is being sent.";
-"Review What Would Be Sent…" = "Review What Would Be Sent…";
-
-"%lld fields, encrypted to %@." = "%lld fields, encrypted to %@.";
-"%lld fields, in cleartext to %@." = "%lld fields, in cleartext to %@.";
-"Flowlight will ask again if any of this changes." = "Flowlight will ask again if any of this changes.";
-"Nothing that HTTPS inspection records can reach an export: no request or response headers, no bodies, no tool calls, no decrypted exchange. Some of the fields listed above travel inside the format's own envelope rather than as a named key, which changes where they appear in your collector, not whether they leave." = "Nothing that HTTPS inspection records can reach an export: no request or response headers, no bodies, no tool calls, no decrypted exchange. Some of the fields listed above travel inside the format's own envelope rather than as a named key, which changes where they appear in your collector, not whether they leave.";
 
 /* 0.9.6 MCP domains */
 "in a config file" = "in a config file";

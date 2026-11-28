@@ -19,7 +19,7 @@ final class FeatureGuideTests: XCTestCase {
 
     func testTheFeaturesSomeoneIsMostLikelyToAskAboutAreCovered() {
         // If one of these disappears the panel silently stops being able to answer a common question.
-        for id in ["capture", "inspection", "rules", "guardrails", "focus", "export", "devices", "ask", "alerts"] {
+        for id in ["capture", "inspection", "rules", "guardrails", "focus", "reports", "devices", "ask", "alerts"] {
             XCTAssertTrue(FeatureGuide.all.contains { $0.id == id }, "no guide for \(id)")
         }
     }
@@ -30,7 +30,7 @@ final class FeatureGuideTests: XCTestCase {
             ("block an app from reaching a domain", "rules"),
             ("stop an agent using its shell tool", "guardrails"),
             ("why am I not seeing any traffic", "capture"),
-            ("send my data to splunk", "export"),
+            ("export csv", "reports"),
             ("watch bluetooth devices", "devices"),
             ("keep it running in the menu bar", "background"),
         ]
@@ -67,7 +67,6 @@ final class AskSettingsQueryTests: XCTestCase {
     private var environment: AskEnvironment {
         AskEnvironment(appVersion: "0.5.1", captureSource: "Network Extension", captureStatus: "Connected",
                        receiving: true, extensionState: "Filter enabled", canBlock: true,
-                       inspecting: false, exportEnabled: false, exportConfigured: false,
                        watchingBluetooth: true, watchingCamera: true,
                        rules: ["Block example.com — on, Always, fired 2×"],
                        guardrails: [], agentAllowlists: 1, askProvider: "On-device model")
@@ -88,7 +87,7 @@ final class AskSettingsQueryTests: XCTestCase {
 
     func testSettingsCarryNoSecrets() throws {
         let result = try AskQueryRunner.run(AskCall(query: .settings, arguments: [:]), db: db, environment: environment)
-        // Keys and endpoints live in the Keychain and have no business answering "is export on?".
+        // Settings responses should never expose credentials or provider endpoints.
         for forbidden in ["token", "authorization", "http://", "https://"] {
             XCTAssertFalse(result.json.lowercased().contains(forbidden), "settings leaked \(forbidden)")
         }
