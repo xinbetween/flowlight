@@ -83,7 +83,11 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
     def test_filter_versions_are_checked_fresh_and_again_before_signing(self):
         gate = job_block(self.ci_workflow, "gate")
         filter_release = job_block(self.ci_workflow, "filter-release", "project-drift-execute")
-        self.assertIn("check_filter_release.py compare --pr", filter_release)
+        self.assertIn('check_filter_release.py compare --pr --candidate-commit "$PR_HEAD"', filter_release)
+        self.assertNotIn("          ref:", filter_release)
+        self.assertIn("persist-credentials: false", filter_release)
+        self.assertLess(filter_release.index("Read published Developer release history"),
+                        filter_release.index("actions/checkout@"))
         self.assertNotIn("needs.evidence", filter_release)
         self.assertIn("      - filter-release\n", gate)
         self.assertIn('[[ "$FILTER_RELEASE_RESULT" == success ]]', gate)

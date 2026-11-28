@@ -547,6 +547,7 @@ def main(argv=None):
     modes = compare_command.add_mutually_exclusive_group()
     modes.add_argument('--pr', action='store_true', help='also accept a published baseline matching the app version')
     modes.add_argument('--allow-historical', action='store_true', help='verify legacy inheritance at an exact historical tag')
+    compare_command.add_argument('--candidate-commit', help='read the exact PR head from a GitHub merge checkout')
     for command in ('settings', 'bundle'):
         check = commands.add_parser(command, help=f'verify {command} version/build identities')
         if command == 'bundle':
@@ -557,6 +558,12 @@ def main(argv=None):
     try:
         root = Path(git(Path.cwd(), 'rev-parse', '--show-toplevel').decode().strip())
         head = resolve_commit(root, 'HEAD')
+        if args.command == 'compare' and args.candidate_commit is not None:
+            require(args.pr and re.fullmatch(r'[0-9a-f]{40}', args.candidate_commit),
+                    '--candidate-commit requires --pr and a full lowercase commit SHA')
+            require(resolve_commit(root, 'HEAD^2') == args.candidate_commit,
+                    '--candidate-commit must match the PR merge commit’s second parent')
+            head = args.candidate_commit
         candidate = Project(Snapshot(root, head))
         if args.command == 'compare':
             releases = json.loads(args.releases.read_bytes())

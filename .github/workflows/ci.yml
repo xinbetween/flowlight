@@ -256,20 +256,24 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          ref: ${{ needs.changes.outputs.head_sha }}
-          fetch-depth: 0
-          persist-credentials: false
-
       - name: Read published Developer release history
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
         run: gh api --paginate --slurp "repos/$REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/filter-release-history.json"
 
+      # Use GitHub's PR merge checkout. Read the candidate's files directly from its commit.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
       - name: Require the correct filter version for the shipped inputs
-        run: python3 -I scripts/check_filter_release.py compare --pr --releases "$RUNNER_TEMP/filter-release-history.json"
+        env:
+          PR_HEAD: ${{ needs.changes.outputs.head_sha }}
+        run: >-
+          python3 -I scripts/check_filter_release.py compare --pr --candidate-commit "$PR_HEAD"
+          --releases "$RUNNER_TEMP/filter-release-history.json"
 
   project-drift-execute:
     name: project drift execution
