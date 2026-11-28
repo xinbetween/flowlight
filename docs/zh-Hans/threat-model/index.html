@@ -47,8 +47,8 @@
 <link rel="icon" href="../../assets/icon.png">
 <link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
 
-<link rel="stylesheet" href="../../assets/site.css?v=869ddb75">
-<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://flowlight.xinbetween.com/#website-zh-Hans", "url": "https://flowlight.xinbetween.com/zh-Hans/", "name": "Flowlight", "inLanguage": "zh-Hans", "publisher": {"@id": "https://flowlight.xinbetween.com/#publisher"}}, {"@type": "Organization", "@id": "https://flowlight.xinbetween.com/#publisher", "name": "xinbetween", "url": "https://flowlight.xinbetween.com/", "logo": "https://flowlight.xinbetween.com/assets/icon.png", "sameAs": ["https://github.com/xinbetween/flowlight"]}, {"@type": "WebPage", "@id": "https://flowlight.xinbetween.com/zh-Hans/threat-model/#webpage", "url": "https://flowlight.xinbetween.com/zh-Hans/threat-model/", "name": "Flowlight 威胁模型", "description": "Flowlight 能防住什么、防不住什么，以及为什么——它只做监控，不做防护。", "inLanguage": "zh-Hans", "isPartOf": {"@id": "https://flowlight.xinbetween.com/#website-zh-Hans"}, "dateModified": "2026-11-27"}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Flowlight", "item": "https://flowlight.xinbetween.com/zh-Hans/"}, {"@type": "ListItem", "position": 2, "name": "Flowlight 威胁模型", "item": "https://flowlight.xinbetween.com/zh-Hans/threat-model/"}]}]}</script>
+<link rel="stylesheet" href="../../assets/site.css?v=67838b65">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://flowlight.xinbetween.com/#website-zh-Hans", "url": "https://flowlight.xinbetween.com/zh-Hans/", "name": "Flowlight", "inLanguage": "zh-Hans", "publisher": {"@id": "https://flowlight.xinbetween.com/#publisher"}}, {"@type": "Organization", "@id": "https://flowlight.xinbetween.com/#publisher", "name": "xinbetween", "url": "https://flowlight.xinbetween.com/", "logo": "https://flowlight.xinbetween.com/assets/icon.png", "sameAs": ["https://github.com/xinbetween/flowlight"]}, {"@type": "WebPage", "@id": "https://flowlight.xinbetween.com/zh-Hans/threat-model/#webpage", "url": "https://flowlight.xinbetween.com/zh-Hans/threat-model/", "name": "Flowlight 威胁模型", "description": "Flowlight 能防住什么、防不住什么，以及为什么——它只做监控，不做防护。", "inLanguage": "zh-Hans", "isPartOf": {"@id": "https://flowlight.xinbetween.com/#website-zh-Hans"}, "dateModified": "2026-11-28"}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Flowlight", "item": "https://flowlight.xinbetween.com/zh-Hans/"}, {"@type": "ListItem", "position": 2, "name": "Flowlight 威胁模型", "item": "https://flowlight.xinbetween.com/zh-Hans/threat-model/"}]}]}</script>
 </head>
 <body>
 <a class="skip" href="#main" style="position:absolute;left:-999px">跳到正文</a>
@@ -168,7 +168,7 @@
       <p>流量元数据，存在本地的 SQLite 数据库里，保留期限是公布的。打开 HTTPS 检查后，它还会保存请求和响应的正文三天——
         这是它所保存的东西里最敏感的。凭据标头会按名称、也按其中的词来遮蔽，那是一种启发式判断，不是保证；
         一个把密钥放在没人认得的名字底下的标头，是可能被记录下来的。</p>
-      <p>流量数据库从不上传。<a href="../../zh-Hans/privacy/">隐私页面</a>列出了每项外部请求：版本和签名规则包检查、可选的网络所有者查询，以及采样器的反向 DNS。前三项都有关闭开关；反向 DNS 没有，因为没有它，采样器无法为大多数连接命名。托管模型会发送更多内容，并且在配置前保持关闭。</p>
+      <p>Flowlight 不上传流量数据库，不收集使用遥测或产品分析数据，也不自动发送应用崩溃报告。 Flowlight 可以检查应用更新和签名目录、查询公开 IP 地址的网络所有者，并在采样器模式下使用 Mac 配置的 DNS 解析器进行反向查询。软件安全公告在 Mac 上匹配。使用托管模型提问时，Flowlight 会发送你的问题和范围受限的查询结果。 有关各项请求的细节、控制选项和移除收集器导出的适用范围，请参阅<a href="../../zh-Hans/privacy/#requests">隐私页面</a>。</p>
 
       <h2 id="updates">更新</h2>
       <p>版本以 Developer ID 签名并经过公证。更新程序要求有公布的校验和，没有就拒绝下载；随后会在安装之前核对下载到的应用
@@ -214,7 +214,7 @@
     </div>
     <div class="legal">
       <span>© 2026 Flowlight 贡献者。Flowlight 是自由软件，依 <a href="https://github.com/xinbetween/flowlight/blob/main/LICENSE">GNU General Public License v3.0</a> 发布。</span>
-      <span>版本 0.18.12 · 与 Apple 及本站提及的任何 AI 提供方均无关联。</span>
+      <span>版本 0.18.13 · 与 Apple 及本站提及的任何 AI 提供方均无关联。</span>
     </div>
   </div>
 </footer>
@@ -239,6 +239,65 @@
     });
   });
 
+  // Without JavaScript, all five screenshots remain readable and the links jump to them.
+  document.querySelectorAll(".ui-showcase").forEach(function (showcase) {
+    var list = showcase.querySelector(".showcase-tabs");
+    var tabs = Array.from(list.querySelectorAll("a"));
+    var panels = tabs.map(function (tab) { return document.getElementById(tab.hash.slice(1)); });
+    if (!tabs.length || panels.some(function (panel) { return !panel || !showcase.contains(panel); })) return;
+
+    var desktop = matchMedia("(min-width: 761px)");
+    list.setAttribute("role", "tablist");
+    list.setAttribute("aria-labelledby", showcase.getAttribute("aria-labelledby"));
+    function setOrientation() {
+      list.setAttribute("aria-orientation", desktop.matches ? "vertical" : "horizontal");
+    }
+    setOrientation();
+    desktop.addEventListener("change", setOrientation);
+    showcase.setAttribute("data-enhanced", "");
+
+    function select(index, focus) {
+      tabs.forEach(function (tab, position) {
+        var active = position === index;
+        tab.setAttribute("aria-selected", String(active));
+        tab.tabIndex = active ? 0 : -1;
+        panels[position].hidden = !active;
+      });
+      if (focus) tabs[index].focus();
+    }
+
+    tabs.forEach(function (tab, index) {
+      var panel = panels[index];
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-controls", panel.id);
+      panel.setAttribute("role", "tabpanel");
+      panel.setAttribute("aria-labelledby", tab.id);
+      panel.tabIndex = 0;
+      tab.addEventListener("click", function (event) {
+        event.preventDefault();
+        select(index, false);
+      });
+      tab.addEventListener("keydown", function (event) {
+        var next;
+        if (event.key === "Home") next = 0;
+        if (event.key === "End") next = tabs.length - 1;
+        if (event.key === " ") next = index;
+        if (event.key === (desktop.matches ? "ArrowDown" : "ArrowRight")) next = (index + 1) % tabs.length;
+        if (event.key === (desktop.matches ? "ArrowUp" : "ArrowLeft")) next = (index + tabs.length - 1) % tabs.length;
+        if (next === undefined) return;
+        event.preventDefault();
+        select(next, true);
+      });
+    });
+
+    var initial = tabs.findIndex(function (tab) { return tab.hash === location.hash; });
+    select(Math.max(0, initial), false);
+    window.addEventListener("hashchange", function () {
+      var index = tabs.findIndex(function (tab) { return tab.hash === location.hash; });
+      if (index >= 0) select(index, false);
+    });
+  });
+
   // The table of contents starts collapsed on a phone. It is marked open in the markup so that without
   // JavaScript — or on a desktop, where the summary is hidden — it is simply a list.
   (function () {
@@ -251,7 +310,7 @@
   // exactly the same.
   (function () {
     var reduced = matchMedia("(prefers-reduced-motion: reduce)");
-    if (reduced.matches || !("IntersectionObserver" in window)) return;
+    if (reduced.matches || document.querySelector(".ui-showcase") || !("IntersectionObserver" in window)) return;
     var targets = document.querySelectorAll("section.band > .wrap, .shot .wrap");
     if (!targets.length) return;
     var observer = new IntersectionObserver(function (entries) {

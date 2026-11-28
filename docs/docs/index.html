@@ -47,8 +47,8 @@
 <link rel="icon" href="../assets/icon.png">
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
 
-<link rel="stylesheet" href="../assets/site.css?v=869ddb75">
-<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://flowlight.xinbetween.com/#website", "url": "https://flowlight.xinbetween.com/", "name": "Flowlight", "inLanguage": "en", "publisher": {"@id": "https://flowlight.xinbetween.com/#publisher"}}, {"@type": "Organization", "@id": "https://flowlight.xinbetween.com/#publisher", "name": "xinbetween", "url": "https://flowlight.xinbetween.com/", "logo": "https://flowlight.xinbetween.com/assets/icon.png", "sameAs": ["https://github.com/xinbetween/flowlight"]}, {"@type": "WebPage", "@id": "https://flowlight.xinbetween.com/docs/#webpage", "url": "https://flowlight.xinbetween.com/docs/", "name": "Flowlight documentation", "description": "Install Flowlight, name your traffic, read the views, tune the AI agent rules, and uninstall cleanly.", "inLanguage": "en", "isPartOf": {"@id": "https://flowlight.xinbetween.com/#website"}, "dateModified": "2026-11-27"}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Flowlight", "item": "https://flowlight.xinbetween.com/"}, {"@type": "ListItem", "position": 2, "name": "Flowlight documentation", "item": "https://flowlight.xinbetween.com/docs/"}]}, {"@type": "FAQPage", "@id": "https://flowlight.xinbetween.com/docs/#faq", "mainEntity": [{"@type": "Question", "name": "Why did macOS ask Flowlight for access to my Desktop or Documents?", "acceptedAnswer": {"@type": "Answer", "text": "Only because you pointed it at a project folder inside one of them. By default Flowlight reads agent configuration from the folders in your home folder and never touches those three."}}, {"@type": "Question", "name": "Does Flowlight see all my traffic, or does it miss some?", "acceptedAnswer": {"@type": "Answer", "text": "It depends which capture engine you use, and the difference is not subtle. The default sampler reads macOS's running byte counters once a second and records the change, so a long transfer is counted exactly — but a connection that opens and closes between two readings never appears at all. The Network Extension is called by macOS as each connection is made, so even a five-millisecond request is recorded. If you're watching an AI agent that fires many short requests, install the extension from Sources › Collector. The full comparison is above."}}, {"@type": "Question", "name": "I turned on the Network Extension and nothing appears. The sampler works fine.", "acceptedAnswer": {"@type": "Answer", "text": "Almost always because another content filter already has the slot. macOS runs one content filter at a time, and corporate security software usually claims it — Palo Alto Networks GlobalProtect, CrowdStrike Falcon and similar. Flowlight's filter still installs, activates and connects, so Sources › Collector says Connected to filter extension, but macOS never hands it a single connection and the screens stay empty. Sources › Collector lists the filters it finds and offers to switch you back to the sampler, which doesn't use a filter and works alongside them. You lose only the very short connections (the comparison); everything else is recorded the same way."}}, {"@type": "Question", "name": "The extension stopped working after Flowlight updated.", "acceptedAnswer": {"@type": "Answer", "text": "Versions before 0.2.5 had this: macOS keeps running whichever build of the extension was last activated, so after an update the extension was the old version and macOS refuses the connection between a mismatched pair. From 0.2.5 Flowlight checks at launch and re-activates the filter itself. On an older version, press Install & enable filter in Sources › Collector once."}}, {"@type": "Question", "name": "Something else is wrong with capture and I don't know what.", "acceptedAnswer": {"@type": "Answer", "text": "Run this and read what it prints — it reports state and counts only, never anything Flowlight recorded about your traffic: curl -fsSL https://raw.githubusercontent.com/xinbetween/flowlight/main/scripts/diagnose.sh | zshCopy It shows which extensions are installed, whether macOS actually started Flowlight's filter, and how recently anything was recorded. Paste it into an issue."}}, {"@type": "Question", "name": "Does Flowlight send anything about me anywhere?", "acceptedAnswer": {"@type": "Answer", "text": "No account, no telemetry, no analytics, and your traffic database is never uploaded. Four requests can leave the Mac, all listed on the privacy page: release and signed rule-pack checks plus the optional network-owner lookup, all with off switches, and reverse DNS while Flowlight is on the sampler, which has none — without it the sampler could not name most connections."}}, {"@type": "Question", "name": "Will it slow my Mac down or drain the battery?", "acceptedAnswer": {"@type": "Answer", "text": "With the window closed Flowlight does almost nothing: it keeps the menu bar rates and writes one row a second. The Network Extension costs less than the fallback sampler, which starts a short-lived nettop process every second."}}, {"@type": "Question", "name": "Can it block connections?", "acceptedAnswer": {"@type": "Answer", "text": "Yes, with the Network Extension. An agent's allowlist can refuse as well as warn, a rule can block an app, a destination or a URL for as long as you say, and a guardrail can take a tool away from an agent before its model is offered it. Nothing blocks until you ask it to, and every refusal carries its way out."}}, {"@type": "Question", "name": "Do I need the Network Extension?", "acceptedAnswer": {"@type": "Answer", "text": "No. The sampler needs no entitlement and covers most traffic. The extension adds flows shorter than a second, attribution by code signature, hostnames without the packet-capture setup, and is the only engine that can refuse a connection."}}, {"@type": "Question", "name": "What happens to my data if I uninstall?", "acceptedAnswer": {"@type": "Answer", "text": "Everything lives in ~/Library/Application Support/Flowlight. Delete that folder and it's gone; see Uninstall for the packet-capture helper and the inspection certificate."}}]}]}</script>
+<link rel="stylesheet" href="../assets/site.css?v=67838b65">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://flowlight.xinbetween.com/#website", "url": "https://flowlight.xinbetween.com/", "name": "Flowlight", "inLanguage": "en", "publisher": {"@id": "https://flowlight.xinbetween.com/#publisher"}}, {"@type": "Organization", "@id": "https://flowlight.xinbetween.com/#publisher", "name": "xinbetween", "url": "https://flowlight.xinbetween.com/", "logo": "https://flowlight.xinbetween.com/assets/icon.png", "sameAs": ["https://github.com/xinbetween/flowlight"]}, {"@type": "WebPage", "@id": "https://flowlight.xinbetween.com/docs/#webpage", "url": "https://flowlight.xinbetween.com/docs/", "name": "Flowlight documentation", "description": "Install Flowlight, name your traffic, read the views, tune the AI agent rules, and uninstall cleanly.", "inLanguage": "en", "isPartOf": {"@id": "https://flowlight.xinbetween.com/#website"}, "dateModified": "2026-11-28"}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Flowlight", "item": "https://flowlight.xinbetween.com/"}, {"@type": "ListItem", "position": 2, "name": "Flowlight documentation", "item": "https://flowlight.xinbetween.com/docs/"}]}, {"@type": "FAQPage", "@id": "https://flowlight.xinbetween.com/docs/#faq", "mainEntity": [{"@type": "Question", "name": "Why did macOS ask Flowlight for access to my Desktop or Documents?", "acceptedAnswer": {"@type": "Answer", "text": "Only because you pointed it at a project folder inside one of them. By default Flowlight reads agent configuration from the folders in your home folder and never touches those three."}}, {"@type": "Question", "name": "Does Flowlight see all my traffic, or does it miss some?", "acceptedAnswer": {"@type": "Answer", "text": "It depends which capture engine you use, and the difference is not subtle. The default sampler reads macOS's running byte counters once a second and records the change, so a long transfer is counted exactly — but a connection that opens and closes between two readings never appears at all. The Network Extension is called by macOS as each connection is made, so even a five-millisecond request is recorded. If you're watching an AI agent that fires many short requests, install the extension from Sources › Collector. The full comparison is above."}}, {"@type": "Question", "name": "I turned on the Network Extension and nothing appears. The sampler works fine.", "acceptedAnswer": {"@type": "Answer", "text": "Almost always because another content filter already has the slot. macOS runs one content filter at a time, and corporate security software usually claims it — Palo Alto Networks GlobalProtect, CrowdStrike Falcon and similar. Flowlight's filter still installs, activates and connects, so Sources › Collector says Connected to filter extension, but macOS never hands it a single connection and the screens stay empty. Sources › Collector lists the filters it finds and offers to switch you back to the sampler, which doesn't use a filter and works alongside them. You lose only the very short connections (the comparison); everything else is recorded the same way."}}, {"@type": "Question", "name": "The extension stopped working after Flowlight updated.", "acceptedAnswer": {"@type": "Answer", "text": "Versions before 0.2.5 had this: macOS keeps running whichever build of the extension was last activated, so after an update the extension was the old version and macOS refuses the connection between a mismatched pair. From 0.2.5 Flowlight checks at launch and re-activates the filter itself. On an older version, press Install & enable filter in Sources › Collector once."}}, {"@type": "Question", "name": "Something else is wrong with capture and I don't know what.", "acceptedAnswer": {"@type": "Answer", "text": "Run this and read what it prints — it reports state and counts only, never anything Flowlight recorded about your traffic: curl -fsSL https://raw.githubusercontent.com/xinbetween/flowlight/main/scripts/diagnose.sh | zshCopy It shows which extensions are installed, whether macOS actually started Flowlight's filter, and how recently anything was recorded. Paste it into an issue."}}, {"@type": "Question", "name": "Does Flowlight send anything about me anywhere?", "acceptedAnswer": {"@type": "Answer", "text": "Flowlight requires no account, collects no usage telemetry or product analytics, and does not automatically send app crash reports or upload the traffic database. Outbound requests include app and catalog updates, DNS lookups, and requests made when you use Ask with a hosted model. See what each request sends and when."}}, {"@type": "Question", "name": "Will it slow my Mac down or drain the battery?", "acceptedAnswer": {"@type": "Answer", "text": "With the window closed Flowlight does almost nothing: it keeps the menu bar rates and writes one row a second. The Network Extension costs less than the fallback sampler, which starts a short-lived nettop process every second."}}, {"@type": "Question", "name": "Can it block connections?", "acceptedAnswer": {"@type": "Answer", "text": "Yes, with the Network Extension. An agent's allowlist can refuse as well as warn, a rule can block an app, a destination or a URL for as long as you say, and a guardrail can take a tool away from an agent before its model is offered it. Nothing blocks until you ask it to, and every refusal carries its way out."}}, {"@type": "Question", "name": "Do I need the Network Extension?", "acceptedAnswer": {"@type": "Answer", "text": "No. The sampler needs no entitlement and covers most traffic. The extension adds flows shorter than a second, attribution by code signature, hostnames without the packet-capture setup, and is the only engine that can refuse a connection."}}, {"@type": "Question", "name": "What happens to my data if I uninstall?", "acceptedAnswer": {"@type": "Answer", "text": "Everything lives in ~/Library/Application Support/Flowlight. Delete that folder and it's gone; see Uninstall for the packet-capture helper and the inspection certificate."}}]}]}</script>
 </head>
 <body>
 <a class="skip" href="#main" style="position:absolute;left:-999px">Skip to content</a>
@@ -76,7 +76,7 @@
   <section class="page-head"><div class="wrap">
     <p class="eyebrow">Documentation</p>
     <h1>Using Flowlight</h1>
-    <p class="lede">Everything from the first launch to tuning the agent rules. Flowlight 0.18.12, macOS 15 or later.</p>
+    <p class="lede">Everything from the first launch to tuning the agent rules. Flowlight 0.18.13, macOS 15 or later.</p>
   </div></section>
   <div class="wrap prose-wrap">
     <nav class="toc" aria-label="On this page">
@@ -108,7 +108,7 @@
         </div>
         <div class="toc-group">
           <strong>Settings and data</strong>
-          <a href="#focus">Focus mode</a><a href="#background">Background</a><a href="#export">Export</a>
+          <a href="#focus">Focus mode</a><a href="#background">Background</a><a href="#export">CSV export</a>
           <a href="#data">Your data</a><a href="#updates">Updates</a>
           <a href="#demo">Demo mode</a><a href="#uninstall">Uninstall</a>
         </div>
@@ -260,7 +260,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
         with no name.</p>
       <p>Every flow now carries a <strong>channel</strong>: <em>Network</em>, <em>Peer-to-peer Wi-Fi</em>, <em>This Mac</em> (loopback,
         which never left the machine) or <em>Tunnel</em> (inside a VPN; where it went after that isn't visible here). Narrow a report to
-        one of them from the History toolbar, and it travels with CSV exports and with anything sent to a collector.</p>
+        one of them from the History toolbar, and the channel is included in CSV exports.</p>
       <p><strong>Peer-to-peer rows are named by the feature that opened them</strong> — <code>AirDrop and Handoff · nearby device</code>,
         <code>Continuity · nearby device</code> — because a link-local address tells you nothing and the device in the room has no name
         this Mac can learn. An app that uses the radio directly keeps its own name, which is the truthful answer for it.</p>
@@ -671,39 +671,9 @@ open build/Build/Products/Release/Flowlight.app</pre>
       <p>Quitting Flowlight stops the sampler. It does not stop the Network Extension: a system extension runs on its own, so the filter
         carries on inspecting connections until you disable or uninstall it in <strong>Sources › Collector</strong>.</p>
 
-      <h2 id="export">Export to OpenTelemetry or a SIEM</h2>
-      <p><strong>Off until you configure it, and there is no Flowlight service to send to.</strong> You name the endpoint — your own
-        collector, your own SIEM — and nothing leaves until you do. Settings › Export.</p>
-      <ul>
-        <li><strong>OTLP over HTTP</strong> with a JSON body: rollups go to <code>/v1/metrics</code>, alerts to <code>/v1/logs</code>,
-          because an alert is an event with a sentence attached and a metric would lose the sentence. Newline-delimited JSON is there
-          for collectors that just want lines.</li>
-        <li><strong>Exactly what leaves is listed in the panel</strong>, field by field, and a <em>preview</em> shows a real payload
-          built from your own data before anything is sent.</li>
-        <li><strong>Never anything from HTTPS inspection.</strong> No headers, no bodies, no tool calls — the export can only carry
-          rollups and alerts, so there is nowhere for them to go even by accident.</li>
-        <li>Auth headers are kept in your login Keychain, not in preferences. Only their names are ever displayed.</li>
-        <li><strong>What Flowlight sends shows up in Flowlight</strong>, in Live and History, like any other app's traffic — including
-          a collector on <code>127.0.0.1</code>.</li>
-      </ul>
-      <p>Two things to expect: rollups are folded about two minutes behind, so an interval under a minute polls more often without data
-        arriving sooner; and <strong>Test connection</strong> proves the endpoint answers, not that it validated your credentials —
-        the "last successful export" line is the honest signal.</p>
-
-      <p><strong>Before anything leaves this Mac.</strong> Flowlight asks every app on your Mac to say what it sends and where. The
-        export is the one place Flowlight itself sends anything substantial, so the same disclosure applies to it. Turning the switch
-        on does not start an export: it opens a page that names the collector, says in plain words whether the connection is
-        encrypted or whether everything crosses the network readable by anything on the path, lists exactly the fields your settings
-        will send with a sentence explaining each, and names any headers attached to the request. Header <em>values</em> are never
-        shown — they live in the Keychain, and a screen that printed a token to prove it was being sent would be the thing it warns
-        about.</p>
-      <p>Approval is tied to what was disclosed, not to the act of agreeing once. Change the destination, switch from HTTPS to plain HTTP,
-        change the format, switch the host name on, add a header, start sending alerts as well as rollups — and Flowlight stops
-        and asks again, because what leaves is no longer
-        what you agreed to. Rotating a token does not ask again: the value was never part of the disclosure. Switching the export off
-        withdraws the approval entirely, so turning it back on is a fresh decision against whatever the settings say by then.</p>
-      <p>The check sits at the point the bytes would leave, not only in the settings screen, so a future screen that forgets to ask
-        cannot send anyway.</p>
+      <h2 id="export">Export History to CSV</h2>
+      <p>In <strong>History</strong>, use the export control to save a CSV file to a location you choose. Flowlight saves the file without sending it to a collector.</p>
+      <p id="collector-export-retirement">Collector export is being removed in builds that ship the change, targeted for 0.18.13. Older builds that include it can still send traffic rollups and alerts to a configured collector if export is enabled.</p>
 
       <h2 id="data">Your data</h2>
       <p>Everything lives in <code>~/Library/Application Support/Flowlight/traffic.sqlite</code>. Per-second rows are kept 6 hours
@@ -765,9 +735,9 @@ open build/Build/Products/Release/Flowlight.app</pre>
           It shows which extensions are installed, whether macOS actually started Flowlight's filter, and how recently anything was recorded.
           Paste it into <a href="https://github.com/xinbetween/flowlight/issues">an issue</a>.</dd>
         <dt><strong>Does Flowlight send anything about me anywhere?</strong></dt>
-        <dd>No account, no telemetry, no analytics, and your traffic database is never uploaded. Four requests can leave the Mac, all listed on the
-          <a href="../privacy/">privacy page</a>: release and signed rule-pack checks plus the optional network-owner lookup, all with off
-          switches, and reverse DNS while Flowlight is on the sampler, which has none — without it the sampler could not name most connections.</dd>
+        <dd>Flowlight requires no account, collects no usage telemetry or product analytics, and does not automatically send app crash reports or upload the traffic database.
+          Outbound requests include app and catalog updates, DNS lookups, and requests made when you use Ask with a hosted model.
+          <a href="../privacy/#requests">See what each request sends and when.</a></dd>
         <dt><strong>Will it slow my Mac down or drain the battery?</strong></dt>
         <dd>With the window closed Flowlight does almost nothing: it keeps the menu bar rates and writes one row a second. The Network Extension
           costs less than the fallback sampler, which starts a short-lived <code>nettop</code> process every second.</dd>
@@ -828,7 +798,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
     <div class="legal">
       <span>© 2026 The Flowlight contributors. Flowlight is free software, released under the
         <a href="https://github.com/xinbetween/flowlight/blob/main/LICENSE">GNU General Public License v3.0</a>.</span>
-      <span>Version 0.18.12 · Not affiliated with Apple or any AI provider named on this site.</span>
+      <span>Version 0.18.13 · Not affiliated with Apple or any AI provider named on this site.</span>
     </div>
   </div>
 </footer>
@@ -853,6 +823,65 @@ open build/Build/Products/Release/Flowlight.app</pre>
     });
   });
 
+  // Without JavaScript, all five screenshots remain readable and the links jump to them.
+  document.querySelectorAll(".ui-showcase").forEach(function (showcase) {
+    var list = showcase.querySelector(".showcase-tabs");
+    var tabs = Array.from(list.querySelectorAll("a"));
+    var panels = tabs.map(function (tab) { return document.getElementById(tab.hash.slice(1)); });
+    if (!tabs.length || panels.some(function (panel) { return !panel || !showcase.contains(panel); })) return;
+
+    var desktop = matchMedia("(min-width: 761px)");
+    list.setAttribute("role", "tablist");
+    list.setAttribute("aria-labelledby", showcase.getAttribute("aria-labelledby"));
+    function setOrientation() {
+      list.setAttribute("aria-orientation", desktop.matches ? "vertical" : "horizontal");
+    }
+    setOrientation();
+    desktop.addEventListener("change", setOrientation);
+    showcase.setAttribute("data-enhanced", "");
+
+    function select(index, focus) {
+      tabs.forEach(function (tab, position) {
+        var active = position === index;
+        tab.setAttribute("aria-selected", String(active));
+        tab.tabIndex = active ? 0 : -1;
+        panels[position].hidden = !active;
+      });
+      if (focus) tabs[index].focus();
+    }
+
+    tabs.forEach(function (tab, index) {
+      var panel = panels[index];
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-controls", panel.id);
+      panel.setAttribute("role", "tabpanel");
+      panel.setAttribute("aria-labelledby", tab.id);
+      panel.tabIndex = 0;
+      tab.addEventListener("click", function (event) {
+        event.preventDefault();
+        select(index, false);
+      });
+      tab.addEventListener("keydown", function (event) {
+        var next;
+        if (event.key === "Home") next = 0;
+        if (event.key === "End") next = tabs.length - 1;
+        if (event.key === " ") next = index;
+        if (event.key === (desktop.matches ? "ArrowDown" : "ArrowRight")) next = (index + 1) % tabs.length;
+        if (event.key === (desktop.matches ? "ArrowUp" : "ArrowLeft")) next = (index + tabs.length - 1) % tabs.length;
+        if (next === undefined) return;
+        event.preventDefault();
+        select(next, true);
+      });
+    });
+
+    var initial = tabs.findIndex(function (tab) { return tab.hash === location.hash; });
+    select(Math.max(0, initial), false);
+    window.addEventListener("hashchange", function () {
+      var index = tabs.findIndex(function (tab) { return tab.hash === location.hash; });
+      if (index >= 0) select(index, false);
+    });
+  });
+
   // The table of contents starts collapsed on a phone. It is marked open in the markup so that without
   // JavaScript — or on a desktop, where the summary is hidden — it is simply a list.
   (function () {
@@ -865,7 +894,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
   // exactly the same.
   (function () {
     var reduced = matchMedia("(prefers-reduced-motion: reduce)");
-    if (reduced.matches || !("IntersectionObserver" in window)) return;
+    if (reduced.matches || document.querySelector(".ui-showcase") || !("IntersectionObserver" in window)) return;
     var targets = document.querySelectorAll("section.band > .wrap, .shot .wrap");
     if (!targets.length) return;
     var observer = new IntersectionObserver(function (entries) {

@@ -205,7 +205,7 @@
 "This build isn't signed for the Network Extension — sampling with nettop instead." = "這個版本沒有為網路延伸功能簽署 — 改用 nettop 取樣。";
 "macOS hasn't started Flowlight's filter. It runs one content filter at a time, and another one — a VPN or a security agent such as Palo Alto Networks GlobalProtect or CrowdStrike Falcon — already has that slot. The extension can't capture anything on this Mac until that changes." = "macOS 沒有啟動 Flowlight 的過濾器。它一次只執行一個內容過濾器，而另一個 — VPN，或像 Palo Alto Networks GlobalProtect、CrowdStrike Falcon 這類安全代理程式 — 已經占用了那個位置。在這個狀況改變之前，延伸功能無法在這台 Mac 上擷取任何東西。";
 "Starting %@…" = "正在啟動 %@…";
-"The installed filter extension is %@ and this app is %@ — macOS is replacing it. Capture resumes once it has." = "已安裝的過濾器延伸功能是 %@，而這個 App 是 %@ — macOS 正在替換它。替換完成後就會繼續擷取。";
+"The installed filter extension is %@ and the bundled filter is %@ — macOS is replacing it. Capture resumes once it has." = "已安裝的過濾器延伸功能是 %@，而隨附的過濾器是 %@ — macOS 正在替換它。替換完成後就會繼續擷取。";
 "Filter Update Needs Attention" = "過濾器更新需要處理";
 "The filter update needs attention" = "過濾器更新需要處理";
 "Open Capture Settings" = "開啟擷取設定";
@@ -220,7 +220,7 @@
 "Could not reinstall the filter: %@" = "無法重新安裝過濾器：%@";
 "Version %@ of the filter is installed, but macOS is still holding the previous version. Reinstall the filter or restart your Mac to finish the update." = "過濾器 %@ 版已安裝，但 macOS 仍保留著上一個版本。請重新安裝過濾器或重新啟動 Mac 以完成更新。";
 "A filter reinstall is already in progress." = "過濾器重新安裝已在進行中。";
-"The installed filter extension is %@ and this app is %@. Restart or reinstall the filter to finish the update." = "已安裝的過濾器延伸功能是 %@，而這個 App 是 %@。請重新啟動或重新安裝過濾器以完成更新。";
+"The installed filter extension is %@ and the bundled filter is %@. Restart or reinstall the filter to finish the update." = "已安裝的過濾器延伸功能是 %@，而隨附的過濾器是 %@。請重新啟動或重新安裝過濾器以完成更新。";
 "The proxy and certificate are ready, but trusted app attribution is unavailable. Enable Flowlight under Content filter, then press Check Setup. App-scoped policies fail open until attribution is available." = "代理伺服器和憑證已就緒，但可信任的 App 歸屬資訊無法使用。請在「內容過濾器」下啟用 Flowlight，然後按下「檢查設定」。在歸屬資訊可用之前，App 範圍的政策將維持放行。";
 "The app updated, but the selected Network Extension mode is not using the current filter." = "App 已更新，但所選的網路延伸功能模式並未使用目前的過濾器。";
 "Running %@ · expected %@" = "正在執行 %@ · 預期 %@";
@@ -371,128 +371,21 @@
 "Disconnected" = "已斷開連接";
 "Unpaired" = "已取消配對";
 
-/* Export/ExportController.swift */
-"The collector answered HTTP %lld." = "收集器回應 HTTP %lld。";
-"The collector answered HTTP %lld: %@" = "收集器回應 HTTP %lld：%@";
-"No endpoint. Type the address of your collector first." = "沒有端點。請先輸入你的收集器位址。";
-"Couldn't read the rollups to export: %@" = "無法讀取要匯出的彙總資料：%@";
-"Not sent: what would leave this Mac has changed since you approved it. Open Settings › Export to review it." = "未傳送：自你核准以來，將離開這台 Mac 的內容已經改變。請打開「設定」›「匯出」查看。";
-"Couldn't build the payload: %@" = "無法建立傳送內容：%@";
-"%@ accepted an empty OTLP request." = "%@ 接受了一個空的 OTLP 請求。";
-"%@ accepted one test line." = "%@ 接受了一行測試資料。";
-"Nothing has been recorded in the last %lld minutes, so there is no sample to show. Leave Flowlight running for a moment and try again." = "過去 %lld 分鐘內沒有記錄到任何東西，所以沒有範例可以顯示。讓 Flowlight 執行一會兒再試一次。";
-"Type the address of your collector first — the preview shows the request that would go to it." = "請先輸入你的收集器位址 — 預覽會顯示將送往該位址的請求。";
-"Couldn't build a sample: %@" = "無法建立範例：%@";
-"1 rollup and 1 alert" = "1 筆彙總資料和 1 則警示";
-"1 rollup and %lld alerts" = "1 筆彙總資料和 %lld 則警示";
-"%lld rollups and 1 alert" = "%lld 筆彙總資料和 1 則警示";
-"%lld rollups and %lld alerts" = "%lld 筆彙總資料和 %lld 則警示";
-"# A sample of %@ from your own data. Nothing here has been sent." = "# 取自你自己資料的 %@ 範例。這裡的內容都尚未送出。";
-
-/* Export/ExportDisclosure.swift */
-"%lld fields, encrypted to %@." = "%lld 個欄位，加密傳送到 %@。";
-"%lld fields, in cleartext to %@." = "%lld 個欄位，以明文傳送到 %@。";
-
-/* Export/ExportDisclosureSheet.swift */
-"Before anything leaves this Mac" = "在任何東西離開這台 Mac 之前";
-"Flowlight asks every app on this Mac to say what it sends and where. This is that, for Flowlight." = "Flowlight 要求這台 Mac 上的每個 App 說明它送出什麼、送到哪裡。這一頁就是 Flowlight 對自己的說明。";
-"Where it goes" = "送到哪裡";
+/* Sources › Collector */
 "Collector" = "收集器";
-"Encrypted in transit (HTTPS)." = "傳輸過程已加密（HTTPS）。";
-"Not encrypted. Everything below crosses the network in the clear, readable by anything on the path." = "未加密。下面的所有內容都會以明文經過網路，路徑上的任何東西都讀得到。";
-"What is attached to the request" = "隨請求一起附上的內容";
-"No headers." = "沒有標頭。";
-"value kept in the Keychain, not shown" = "值存放在鑰匙串裡，不會顯示";
-"once per request" = "每個請求一次";
-"Exactly these %lld fields" = "正好是這 %lld 個欄位";
-"Nothing that HTTPS inspection records can reach an export: no request or response headers, no bodies, no tool calls, no decrypted exchange. Some of the fields listed above travel inside the format's own envelope rather than as a named key, which changes where they appear in your collector, not whether they leave." = "HTTPS 檢查記錄的內容一概進不了匯出：沒有請求或回應的標頭，沒有內文，沒有工具呼叫，沒有解密後的交換。上面這些欄位中有一部分是裝在格式本身的信封裡傳送的，而不是作為一個具名的鍵，這改變的是它們在你收集器裡出現的位置，而不是它們會不會離開。";
-"Flowlight will ask again if any of this changes." = "這裡的任何一項有變動，Flowlight 都會再問一次。";
-"Send This" = "就傳送這些";
 
-/* Export/ExportModels.swift */
-"OpenTelemetry (OTLP/HTTP, JSON)" = "OpenTelemetry (OTLP/HTTP, JSON)";
-"Newline-delimited JSON" = "以換行分隔的 JSON";
-"The name you give this Flowlight in your collector." = "你在收集器中為這個 Flowlight 取的名稱。";
-"Flowlight's version." = "Flowlight 的版本。";
-"This Mac's local host name. Turn it off and nothing names the machine." = "這台 Mac 的本機主機名稱。關閉後就沒有任何欄位指出是哪台機器。";
-"The app's bundle identifier, e.g. com.apple.Safari." = "App 的 Bundle ID，例如 com.apple.Safari。";
-"The app's name, e.g. Safari." = "App 的名稱，例如 Safari。";
-"The hostname the app connected to, when one is known." = "App 連線的主機名稱（在已知的情況下）。";
-"The port, when the rollup covers exactly one." = "連接埠，在這筆彙總資料只涵蓋一個連接埠時。";
-"The destination IP address." = "目標 IP 位址。";
-"The protocol Flowlight classified, e.g. https, ssh — when the rollup covers exactly one." = "Flowlight 判定的協定，例如 https、ssh — 在這筆彙總資料只涵蓋一種協定時。";
-"receive or transmit, on each byte count." = "每個位元組計數上的 receive 或 transmit。";
-"Who owns the IP (e.g. Cloudflare, Inc.), for destinations with no hostname." = "IP 的擁有者（例如 Cloudflare, Inc.），用於沒有主機名稱的目標。";
-"That owner's autonomous system number." = "該擁有者的自治系統編號。";
-"The AI agent this process works for, when it's one of its tools." = "這個程序為哪個 AI 代理工作，在它是該代理的工具時。";
-"That agent's name, e.g. Claude Code." = "該代理的名稱，例如 Claude Code。";
-"The MCP server this process is, when Flowlight recognised it." = "這個程序是哪個 MCP 伺服器，在 Flowlight 認得它時。";
-"Which way the bytes left: the network, peer-to-peer Wi-Fi, this Mac, or a tunnel." = "位元組是從哪個出口離開的：網路、點對點 Wi-Fi、這台 Mac，或通道。";
-"flowlight.alert, so alerts can be told apart from everything else." = "flowlight.alert，用來把警示和其他內容區分開來。";
-"Which rule fired, e.g. Possible data exfiltration by agent." = "觸發的是哪條規則，例如「代理可能正在外傳資料」。";
-"The alert's row id in Flowlight's local database, so a duplicate can be spotted." = "警示在 Flowlight 本機資料庫中的列 id，用來辨識重複的項目。";
-"When the record covers, in ISO 8601." = "這筆記錄涵蓋的時間，格式為 ISO 8601。";
-"rollup, alert or test." = "rollup、alert 或 test。";
-"How many seconds of traffic a rollup adds up." = "一筆彙總資料累加了多少秒的流量。";
-"Bytes in over that interval." = "該區間內接收的位元組數。";
-"Bytes out over that interval." = "該區間內傳送的位元組數。";
-"How many connections over that interval." = "該區間內有多少條連線。";
-"info, warning or critical, for an alert." = "警示的 info、warning 或 critical。";
-"The alert's sentence, exactly as Flowlight's Alerts screen shows it." = "警示的敘述文字，與 Flowlight「警示」畫面顯示的完全相同。";
-
-/* Export/ExportSettingsView.swift */
-"What would leave this Mac has changed since you approved it. Nothing is being sent." = "自你核准以來，將離開這台 Mac 的內容已經改變。目前沒有在傳送任何東西。";
-"Review What Would Be Sent…" = "重新確認將傳送的內容…";
-"Send to my collector" = "傳送到我的收集器";
-"On. Flowlight is sending to the endpoint below." = "已開啟。Flowlight 正在傳送到下方的端點。";
-"Off. Nothing about your traffic leaves this Mac." = "已關閉。你的流量相關資料都不會離開這台 Mac。";
-"Export to OpenTelemetry / SIEM" = "匯出到 OpenTelemetry / SIEM";
-"Flowlight has no service of its own and never will: the endpoint below is yours. This is off until you fill it in and turn it on, and turning it on starts from that moment — what was recorded before the decision stays in the local database. Turning it off again discards whatever was waiting to be sent." = "Flowlight 沒有自己的服務，也永遠不會有：下方的端點是你自己的。在你填好並開啟之前，這項功能都是關閉的；開啟後從那一刻起才開始傳送 — 在這個決定之前記錄的內容會留在本機資料庫裡。再次關閉時，還在等待傳送的內容都會被丟棄。";
+/* Shared interface strings */
 "Endpoint" = "端點";
-"Format" = "格式";
-"https://collector.example.com:4318" = "https://collector.example.com:4318";
-"No endpoint yet." = "還沒有端點。";
-"That isn't an http:// or https:// address with a host in it." = "這不是一個含有主機的 http:// 或 https:// 位址。";
 "Name" = "名稱";
 "Authorization" = "Authorization";
 "Value" = "值";
-"Bearer …" = "Bearer …";
-"Remove this header" = "移除此標頭";
 "Add Header" = "加入標頭";
 "Headers" = "標頭";
-"Header values are kept in your login Keychain, not in Flowlight's preferences — a token for your collector shouldn't sit in a file every process running as you can read." = "標頭的值存放在你的登入鑰匙串裡，而不是 Flowlight 的偏好設定中 — 你收集器的權杖不該躺在一個任何以你的身分執行的程序都讀得到的檔案裡。";
-"Per-app and destination rollups" = "各 App 與目標的彙總資料";
-"Send every" = "傳送間隔";
 "%lld s" = "%lld 秒";
-"Service name" = "服務名稱";
-"flowlight" = "flowlight";
-"Include this Mac's host name" = "包含這台 Mac 的主機名稱";
-"What Flowlight sends" = "Flowlight 傳送的內容";
-"A rollup is one app, one hostname and one IP address added up over the window, at the same minute granularity History uses — never per connection and never per packet. Rollups go about two minutes behind, once the minute they belong to is complete; alerts go as they are raised. A collector that can't be reached is retried with a growing delay, and at most 10,000 records are held while it's down." = "一筆彙總資料是一個 App、一個主機名稱和一個 IP 位址在該時間範圍內的累加，精細度與「歷史記錄」相同，以分鐘為單位 — 絕不是逐條連線，也絕不是逐個封包。彙總資料大約延後兩分鐘送出，等它所屬的那一分鐘結束之後；警示則在發出時立即送出。連不上的收集器會以逐漸拉長的間隔重試，在它無法連線期間，最多保留 10,000 筆記錄。";
-"Every field that can leave this Mac (%lld)" = "所有可能離開這台 Mac 的欄位（%lld）";
-"That list is the whole of it — it is generated from the same declaration the payload is built from, so it can't fall behind the code. Never sent, in any format and whatever else is switched on: anything HTTPS inspection records. Request and response headers, bodies, tool calls and the contents of any decrypted exchange have no path into an export." = "這份清單就是全部 — 它是由建立傳送內容所用的同一份宣告產生的，所以不會落後於程式碼。無論格式為何、無論還開啟了什麼，以下內容一律不會送出：HTTPS 檢查記錄的任何東西。請求與回應的標頭、內文、工具呼叫，以及任何解密後交換的內容，都沒有任何管道進入匯出資料。";
-"Show What Would Be Sent…" = "顯示將傳送的內容…";
-"Test connection" = "測試連線";
-"Test" = "測試";
-"The preview is built from your own traffic and is never sent. Test connection sends the smallest thing the format allows — an OpenTelemetry request with no records in it, or one line marked as a test — and reports what the collector actually answered." = "預覽是用你自己的流量建立的，而且絕不會送出。「測試連線」會送出該格式允許的最小內容 — 一個沒有任何記錄的 OpenTelemetry 請求，或一行標示為測試的資料 — 然後回報收集器實際的回應。";
-"Last successful export" = "上次成功匯出";
-"%@ · %lld records" = "%@ · %lld 筆記錄";
-"Never" = "從未";
-"Last error" = "上次錯誤";
 "None" = "無";
-"Waiting to be sent" = "等待傳送";
-"%lld records" = "%lld 筆記錄";
-"Dropped" = "已丟棄";
-"Retrying" = "重試中";
 "Status" = "狀態";
-"Exports leave as Flowlight's own traffic, so you'll see them in Live and History like any other app's, and the first time they go somewhere new you'll get a first-contact alert about Flowlight." = "匯出是以 Flowlight 自己的流量送出的，所以你會像看其他 App 一樣，在「即時」和「歷史記錄」中看到它們；而第一次送到新的地方時，你會收到一則關於 Flowlight 的首次連線警示。";
-"What would be sent" = "將傳送的內容";
 "Copy" = "拷貝";
 "Done" = "完成";
-"Not tested" = "尚未測試";
-"Testing…" = "正在測試…";
-"Couldn't save to the Keychain: %@" = "無法儲存到鑰匙串：%@";
-"error %lld" = "錯誤 %lld";
 
 /* Inspection/HTTPStream.swift */
 "not kept (%lld characters)" = "未保留（%lld 個字元）";

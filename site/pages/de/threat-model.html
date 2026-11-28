@@ -115,7 +115,7 @@ nav: threat-model
         HTTPS-Inspektion außerdem Anfrage- und Antwort-Bodys für drei Tage – das Sensibelste, was es überhaupt aufbewahrt. Header mit Zugangsdaten
         werden nach Name und nach Wortbestandteil unlesbar gemacht, was eine Heuristik ist und keine Garantie; ein Header, der ein Geheimnis unter
         einem Namen trägt, den nichts erkennt, kann aufgezeichnet werden.</p>
-      <p>Die Datenbank mit dem Datenverkehr wird nie hochgeladen. Die <a href="{{link:privacy}}">Datenschutzseite</a> nennt jede ausgehende Anfrage: Release- und signierte Regelpaket-Prüfungen, die optionale Abfrage zum Netzinhaber und Reverse-DNS im Sampler. Die ersten drei haben Abschalter; Reverse-DNS nicht, weil der Sampler sonst die meisten Verbindungen nicht benennen könnte. Fragen mit einem gehosteten Modell senden weit mehr und bleiben aus, bis du sie einrichtest.</p>
+      <p>Flowlight lädt die Datenbank mit dem Datenverkehr nicht hoch, erhebt weder Nutzungstelemetrie noch Produktanalysedaten und sendet keine automatischen Absturzberichte. Flowlight kann nach App-Updates und signierten Katalogen suchen, Inhaber öffentlicher IP-Adressen ermitteln und im Sampler-Modus deinen DNS-Resolver für Reverse-DNS nutzen. Der Abgleich mit Sicherheitshinweisen bleibt lokal. Bei Fragen an ein gehostetes Modell werden deine Frage und begrenzte Abfrageergebnisse gesendet. Details und Einstellungen zu diesen Anfragen sowie zum Wegfall des Collector-Exports stehen auf der <a href="{{link:privacy}}#requests">Datenschutzseite</a>.</p>
 
       <h2 id="updates">Updates</h2>
       <p>Versionen sind mit einer Developer ID signiert und notarisiert. Die Updatefunktion verlangt eine veröffentlichte Prüfsumme und verweigert

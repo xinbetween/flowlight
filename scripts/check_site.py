@@ -57,7 +57,6 @@ WH = re.compile(r'\b(width|height)="(\d+)"')
 HELP_ANCHOR = re.compile(r'case \.(\w+): return "([\w-]+)"')
 SIDEBAR_GROUP = re.compile(r"case \.\w+: order = \[([^\]]*)\]")
 ROW = re.compile(r"<tr><td>(?:<a[^>]*>)?([^<]+)(?:</a>)?</td><td>⌘(.)")
-HOME_CARD = re.compile(r'<div class="view-card"><span class="glyph ([\w-]+)".*?<span class="keys">⌘(.)', re.S)
 H1 = re.compile(r"<h1[ >]")
 TITLE = re.compile(r"<title>([^<]+)</title>", re.I)
 META = re.compile(r'<meta\s+(?:name|property)="([^"]+)"\s+content="([^"]*)"', re.I)
@@ -587,51 +586,19 @@ def problems():
             for missing in missing_shortcuts(cell_match.group(1), requirements[screen]):
                 found.append(f"{label}: the {label_name} row never lists {missing}")
 
-    # 14. The homepage repeats the same shortcut badges and a compact Sources promise. Keep Collector, Devices,
-    #     and Coverage together, and keep both product-specific shortcut maps truthful.
-    glyphs = {"ai-agents": "agents"}
+    # The homepage tabs must work as ordinary links to screenshots before JavaScript enhances them.
     home_paths = [OUT / "index.html"] + [OUT / lang / "index.html" for lang in LANGS]
-    source_terms = {
-        "en": ["Collector", "Devices", "Coverage"],
-        "de": ["Collector", "Ger\u00e4te", "Abdeckung"],
-        "es": ["Colector", "Dispositivos", "Cobertura"],
-        "fr": ["Collecteur", "Appareils", "Couverture"],
-        "it": ["Collector", "Dispositivi", "Copertura"],
-        "ja": ["\u30b3\u30ec\u30af\u30bf\u30fc", "\u30c7\u30d0\u30a4\u30b9", "\u30ab\u30d0\u30fc\u7bc4\u56f2"],
-        "ko": ["\uceec\ub809\ud130", "\uae30\uae30", "\ud3ec\ucc29 \ubc94\uc704"],
-        "pt-PT": ["Coletor", "Dispositivos", "Cobertura"],
-        "zh-Hans": ["\u6536\u96c6\u5668", "\u8bbe\u5907", "\u8986\u76d6\u8303\u56f4"],
-        "zh-Hant": ["\u6536\u96c6\u5668", "\u88dd\u7f6e", "\u6db5\u84cb\u7bc4\u570d"],
-    }
-    expected_glyphs = {
-        next((name for name, mapped in glyphs.items() if mapped == screen), screen): (screen, index)
-        for index, screen in enumerate(order[:8])
-    }
+    expected_previews = {"agents": "agents", "inspect": "inspect", "connections": "visualize",
+                         "alerts": "alerts", "history": "reports"}
     for home_path in home_paths:
         home_text = home_path.read_text()
-        cards = dict(HOME_CARD.findall(home_text))
         label = str(home_path.relative_to(ROOT))
-        for glyph, (screen, index) in expected_glyphs.items():
-            key = "0" if index == 9 else str(index + 1)
-            if glyph not in cards:
-                found.append(f"{label}: the {screen} card is missing or has no readable shortcut")
-            elif cards[glyph] != key:
-                found.append(f"{label}: the {screen} card gives \u2318{cards[glyph]}, "
-                             f"but the sidebar puts it at \u2318{key}")
-        lang = home_path.parent.name if home_path.parent != OUT else "en"
-        source_card = re.search(r'<span class="glyph sources".*?</div>', home_text, re.S)
-        if source_card is None:
-            found.append(f"{label}: the Sources card is missing")
-            continue
-        for term in source_terms[lang]:
-            if term.casefold() not in source_card.group(0).casefold():
-                found.append(f"{label}: the Sources card never mentions {term}")
-        for glyph, screen in (("inspect", "inspect"), ("rules", "rules"), ("sources", "sources")):
-            card = re.search(rf'<span class="glyph {glyph}".*?</div>', home_text, re.S)
-            if card is None:
-                continue
-            for missing in missing_shortcuts(card.group(0), requirements[screen]):
-                found.append(f"{label}: the {screen} card never lists {missing}")
+        for tab, image in expected_previews.items():
+            if f'id="tab-{tab}" href="#showcase-{tab}"' not in home_text:
+                found.append(f"{label}: missing screenshot tab {tab}")
+            panel = re.search(rf'<figure id="showcase-{tab}">(.*?)</figure>', home_text, re.S)
+            if panel is None or not re.search(rf'/screenshots/{image}\.png(?:\?[^" ]+)?"', panel[1]) or '<figcaption>' not in panel[1]:
+                found.append(f"{label}: missing screenshot or caption in {tab} panel")
 
     # 10. A screenshot nothing shows, or a screenshot that isn't there. Both happen while rearranging a page:
     #     the file outlives the <img> that referenced it, and nobody notices a megabyte being served for nothing.

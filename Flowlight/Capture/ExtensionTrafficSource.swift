@@ -218,7 +218,7 @@ final class ExtensionTrafficSource: NSObject, TrafficSource, FlowlightAppXPC, @u
                 // version/build is running. Registration reset the old filter to fail-open before this check.
                 let expected = ExtensionManager.expectedExtensionVersion
                 guard Self.acceptsRegisteredVersion(version, expected: expected) else {
-                    self.status?(L("The installed filter extension is %@ and this app is %@. Restart or reinstall the filter to finish the update.",
+                    self.status?(L("The installed filter extension is %@ and the bundled filter is %@. Restart or reinstall the filter to finish the update.",
                                    version, expected))
                     self.recovery.identityMismatchDetected()
                     self.onIdentityMismatch?(ExtensionIdentityMismatch(actual: version, expected: expected))

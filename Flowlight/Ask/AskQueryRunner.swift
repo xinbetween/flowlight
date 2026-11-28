@@ -98,7 +98,6 @@ enum AskQueryRunner {
             "networkExtension": environment.extensionState,
             "canRefuseConnections": environment.canBlock ? "yes" : "no",
             "httpsInspection": environment.inspecting ? "on (\(environment.inspectionScope))" : "off",
-            "export": environment.exportEnabled ? "on" : (environment.exportConfigured ? "configured but off" : "not set up"),
             "focus": environment.focus.isEmpty ? "off" : environment.focus,
             "runsInBackground": environment.backgroundOnly ? "yes" : "no",
             "watchingBluetooth": environment.watchingBluetooth ? "yes" : "no",

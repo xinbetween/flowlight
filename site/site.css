@@ -290,6 +290,39 @@
   .log li.enter { animation: slide .5s ease both; }
   @keyframes slide { from { opacity: 0; transform: translateY(-8px); } }
 
+  /* Homepage modes and screenshot showcase */
+  .operating-modes { border-block: 1px solid var(--line); background: var(--surface); }
+  .operating-modes dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-block: 0; }
+  .operating-modes dl > div { padding: 22px 24px; border-inline-start: 1px solid var(--line); }
+  .operating-modes dl > div:first-child { padding-inline-start: 0; border: 0; }
+  .operating-modes dt { font: 700 21px var(--display); color: var(--ink); }
+  .operating-modes dt span { margin-inline-start: 6px; font: 500 13px var(--body); color: var(--muted); }
+  .operating-modes dd { margin: 6px 0 0; color: var(--muted); font-size: 15px; }
+  .showcase-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+  .showcase-tabs a { display: grid; align-content: center; min-height: 44px; box-sizing: border-box;
+                     padding: 9px 12px; border: 1px solid transparent; border-radius: 8px;
+                     text-decoration: none; color: var(--ink); }
+  .showcase-tabs a:hover { background: var(--surface-2); }
+  .showcase-tabs a[aria-selected="true"] { background: var(--surface-2); border-color: var(--line);
+                                          box-shadow: inset 3px 0 var(--accent); }
+  .showcase-tabs a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .showcase-tabs span { display: none; color: var(--muted); font-size: 13px; }
+  .showcase-panels { min-width: 0; }
+  .showcase-panels figure { margin: 0 0 22px; scroll-margin-top: 90px; }
+  .showcase-panels .frame { aspect-ratio: 1600 / 994; }
+  .showcase-panels img { height: 100%; object-fit: contain; }
+  .showcase-panels figcaption { margin-top: 12px; color: var(--muted); max-width: 76ch; }
+  .showcase-links { display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: 14px; }
+  @media (min-width: 761px) {
+    .ui-showcase[data-enhanced] { display: grid; grid-template-columns: minmax(150px, .9fr) minmax(0, 3fr); gap: 20px; }
+    .ui-showcase[data-enhanced] .showcase-tabs { flex-direction: column; flex-wrap: nowrap; }
+    .ui-showcase[data-enhanced] .showcase-tabs span { display: block; }
+  }
+  @media (max-width: 760px) {
+    .operating-modes dl { grid-template-columns: minmax(0, 1fr); }
+    .operating-modes dl > div { padding: 16px 0; border-inline-start: 0; border-top: 1px solid var(--line); }
+  }
+
   /* Shot */
   .shot { padding-block: 16px 88px; }
   .frame { border-radius: 14px; overflow: hidden; box-shadow: var(--shadow); border: 1px solid var(--line); background: var(--surface); }
@@ -323,7 +356,7 @@
   .sev.info { color: var(--muted); background: var(--surface-2); }
   .rule h3 { font-size: 17px; }
   .rule p { color: var(--muted); font-size: 14.5px; margin-top: 4px; }
-  .rule .example { margin-top: 8px; font: 12.5px/1.5 var(--mono); color: var(--faint); }
+  .rule .example { margin-top: 8px; font: 12.5px/1.5 var(--mono); color: var(--faint); overflow-wrap: anywhere; }
 
   /* Protocols */
   .families { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
@@ -470,16 +503,9 @@
 
   /* ---- Multi-page additions ---- */
   .nav-links a[aria-current="page"] { color: var(--ink); font-weight: 600; }
-  .hero .eyebrow { white-space: nowrap; text-wrap: nowrap; }
-  .meta-row { display: flex; flex-wrap: nowrap; gap: 8px 14px; margin-top: 18px; font: 500 12.5px/1 var(--mono); color: var(--faint); white-space: nowrap; text-wrap: nowrap; }
-  .meta-row span { display: inline-flex; align-items: center; gap: 6px; flex: none; }
-  .meta-row span + span::before { content: "·"; color: var(--line); margin-right: 8px; }
-  @media (max-width: 640px) {
-    .hero .eyebrow { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-    .hero .eyebrow::-webkit-scrollbar { display: none; }
-    .meta-row { max-width: 100%; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; gap: 6px 12px; font-size: 11.5px; }
-    .meta-row::-webkit-scrollbar { display: none; }
-  }
+  .hero .eyebrow { line-height: 1.6; text-wrap: balance; }
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 18px; font: 500 12.5px/1 var(--mono); color: var(--faint); }
+  .meta-row span { display: inline-flex; align-items: center; gap: 6px; }
 
   /* Compact Homebrew access: the visible command may truncate, while Copy always retains the complete command. */
   .brew { display: inline-flex; align-items: center; gap: 10px; margin: 0; padding: 8px 9px 8px 12px;

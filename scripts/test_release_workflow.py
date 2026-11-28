@@ -80,6 +80,19 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         self.assertIn("if-no-files-found: error", self.prepare)
         self.assertIn("retention-days: 90", self.prepare)
 
+    def test_filter_versions_are_checked_fresh_and_again_before_signing(self):
+        gate = job_block(self.ci_workflow, "gate")
+        filter_release = job_block(self.ci_workflow, "filter-release", "project-drift-execute")
+        self.assertIn("check_filter_release.py compare --pr", filter_release)
+        self.assertNotIn("needs.evidence", filter_release)
+        self.assertIn("      - filter-release\n", gate)
+        self.assertIn('[[ "$FILTER_RELEASE_RESULT" == success ]]', gate)
+        self.assertLess(self.prepare.index("check_filter_release.py settings"),
+                        self.prepare.index("Import the signing certificates"))
+        self.assertIn('pkgutil --expand-full "$PKG"', self.prepare)
+        self.assertIn('for app in "$DMG_APP" "$PKG_APP"', self.prepare)
+        self.assertIn('check_filter_release.py bundle "$app"', self.prepare)
+
     def test_preparation_stages_only_release_files(self):
         self.assertIn('BUNDLE="$RUNNER_TEMP/prepared-release"', self.prepare)
         self.assertIn('mkdir "$BUNDLE"', self.prepare)

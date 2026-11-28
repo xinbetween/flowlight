@@ -205,7 +205,7 @@
 "This build isn't signed for the Network Extension — sampling with nettop instead." = "Questa build non è firmata per l'estensione di rete: campionamento con nettop.";
 "macOS hasn't started Flowlight's filter. It runs one content filter at a time, and another one — a VPN or a security agent such as Palo Alto Networks GlobalProtect or CrowdStrike Falcon — already has that slot. The extension can't capture anything on this Mac until that changes." = "macOS non ha avviato il filtro di Flowlight. Esegue un solo filtro contenuti alla volta e un altro — una VPN o un agente di sicurezza come Palo Alto Networks GlobalProtect o CrowdStrike Falcon — occupa già quel posto. Finché la situazione non cambia, l'estensione non può acquisire nulla su questo Mac.";
 "Starting %@…" = "Avvio di %@…";
-"The installed filter extension is %@ and this app is %@ — macOS is replacing it. Capture resumes once it has." = "L'estensione filtro installata è %@ e questa app è %@: macOS la sta sostituendo. L'acquisizione riprende al termine.";
+"The installed filter extension is %@ and the bundled filter is %@ — macOS is replacing it. Capture resumes once it has." = "L'estensione filtro installata è %@ e il filtro incluso è %@: macOS la sta sostituendo. L'acquisizione riprende al termine.";
 "Filter Update Needs Attention" = "L'aggiornamento del filtro richiede attenzione";
 "The filter update needs attention" = "L'aggiornamento del filtro richiede attenzione";
 "Open Capture Settings" = "Apri impostazioni di acquisizione";
@@ -220,7 +220,7 @@
 "Could not reinstall the filter: %@" = "Impossibile reinstallare il filtro: %@";
 "Version %@ of the filter is installed, but macOS is still holding the previous version. Reinstall the filter or restart your Mac to finish the update." = "La versione %@ del filtro è installata, ma macOS trattiene ancora la versione precedente. Reinstalla il filtro o riavvia il Mac per completare l'aggiornamento.";
 "A filter reinstall is already in progress." = "È già in corso una reinstallazione del filtro.";
-"The installed filter extension is %@ and this app is %@. Restart or reinstall the filter to finish the update." = "L'estensione filtro installata è %@ e questa app è %@. Riavvia o reinstalla il filtro per completare l'aggiornamento.";
+"The installed filter extension is %@ and the bundled filter is %@. Restart or reinstall the filter to finish the update." = "L'estensione filtro installata è %@ e il filtro incluso è %@. Riavvia o reinstalla il filtro per completare l'aggiornamento.";
 "The proxy and certificate are ready, but trusted app attribution is unavailable. Enable Flowlight under Content filter, then press Check Setup. App-scoped policies fail open until attribution is available." = "Il proxy e il certificato sono pronti, ma l'attribuzione attendibile delle app non è disponibile. Abilita Flowlight in Filtro contenuti, quindi premi Verifica configurazione. Le regole specifiche per app restano aperte finché l'attribuzione non è disponibile.";
 "The app updated, but the selected Network Extension mode is not using the current filter." = "L'app è stata aggiornata, ma la modalità Estensione di rete selezionata non usa il filtro corrente.";
 "Running %@ · expected %@" = "In esecuzione %@ · previsto %@";
@@ -371,105 +371,18 @@
 "Disconnected" = "Disconnesso";
 "Unpaired" = "Non abbinato";
 
-/* Export/ExportController.swift */
-"The collector answered HTTP %lld." = "Il collector ha risposto HTTP %lld.";
-"The collector answered HTTP %lld: %@" = "Il collector ha risposto HTTP %lld: %@";
-"No endpoint. Type the address of your collector first." = "Nessun endpoint. Digita prima l'indirizzo del tuo collector.";
-"Couldn't read the rollups to export: %@" = "Impossibile leggere le aggregazioni da esportare: %@";
-"Couldn't build the payload: %@" = "Impossibile costruire il payload: %@";
-"%@ accepted an empty OTLP request." = "%@ ha accettato una richiesta OTLP vuota.";
-"%@ accepted one test line." = "%@ ha accettato una riga di prova.";
-"Nothing has been recorded in the last %lld minutes, so there is no sample to show. Leave Flowlight running for a moment and try again." = "Non è stato registrato nulla negli ultimi %lld minuti, quindi non c'è alcun campione da mostrare. Lascia Flowlight in esecuzione per un momento e riprova.";
-"Type the address of your collector first — the preview shows the request that would go to it." = "Digita prima l'indirizzo del tuo collector: l'anteprima mostra la richiesta che gli verrebbe inviata.";
-"Couldn't build a sample: %@" = "Impossibile costruire un campione: %@";
-"1 rollup and 1 alert" = "1 aggregazione e 1 avviso";
-"1 rollup and %lld alerts" = "1 aggregazione e %lld avvisi";
-"%lld rollups and 1 alert" = "%lld aggregazioni e 1 avviso";
-"%lld rollups and %lld alerts" = "%lld aggregazioni e %lld avvisi";
-"# A sample of %@ from your own data. Nothing here has been sent." = "# Un campione di %@ dai tuoi dati. Nulla di quanto è qui è stato inviato.";
-
-/* Export/ExportModels.swift */
-"OpenTelemetry (OTLP/HTTP, JSON)" = "OpenTelemetry (OTLP/HTTP, JSON)";
-"Newline-delimited JSON" = "JSON delimitato da righe";
-"The name you give this Flowlight in your collector." = "Il nome che dai a questo Flowlight nel tuo collector.";
-"Flowlight's version." = "La versione di Flowlight.";
-"This Mac's local host name. Turn it off and nothing names the machine." = "Il nome host locale di questo Mac. Disattivalo e nulla identificherà la macchina.";
-"The app's bundle identifier, e.g. com.apple.Safari." = "L'ID bundle dell'app, ad es. com.apple.Safari.";
-"The app's name, e.g. Safari." = "Il nome dell'app, ad es. Safari.";
-"The hostname the app connected to, when one is known." = "Il nome host a cui l'app si è connessa, quando è noto.";
-"The port, when the rollup covers exactly one." = "La porta, quando l'aggregazione ne comprende esattamente una.";
-"The destination IP address." = "L'indirizzo IP di destinazione.";
-"The protocol Flowlight classified, e.g. https, ssh — when the rollup covers exactly one." = "Il protocollo classificato da Flowlight, ad es. https, ssh — quando l'aggregazione ne comprende esattamente uno.";
-"receive or transmit, on each byte count." = "receive o transmit, su ogni conteggio di byte.";
-"Who owns the IP (e.g. Cloudflare, Inc.), for destinations with no hostname." = "Chi possiede l'IP (ad es. Cloudflare, Inc.), per le destinazioni senza nome host.";
-"That owner's autonomous system number." = "Il numero di sistema autonomo di quel proprietario.";
-"The AI agent this process works for, when it's one of its tools." = "L'agente IA per cui lavora questo processo, quando ne è uno degli strumenti.";
-"That agent's name, e.g. Claude Code." = "Il nome di quell'agente, ad es. Claude Code.";
-"The MCP server this process is, when Flowlight recognised it." = "Il server MCP che questo processo rappresenta, quando Flowlight lo ha riconosciuto.";
-"Which way the bytes left: the network, peer-to-peer Wi-Fi, this Mac, or a tunnel." = "La via da cui sono usciti i byte: la rete, il Wi-Fi peer-to-peer, questo Mac o un tunnel.";
-"flowlight.alert, so alerts can be told apart from everything else." = "flowlight.alert, così gli avvisi si distinguono da tutto il resto.";
-"Which rule fired, e.g. Possible data exfiltration by agent." = "Quale regola è scattata, ad es. Possibile esfiltrazione di dati da parte dell'agente.";
-"The alert's row id in Flowlight's local database, so a duplicate can be spotted." = "L'ID di riga dell'avviso nel database locale di Flowlight, così da individuare un duplicato.";
-"When the record covers, in ISO 8601." = "Il periodo coperto dal record, in ISO 8601.";
-"rollup, alert or test." = "rollup, alert o test.";
-"How many seconds of traffic a rollup adds up." = "Quanti secondi di traffico somma un'aggregazione.";
-"Bytes in over that interval." = "Byte in entrata in quell'intervallo.";
-"Bytes out over that interval." = "Byte in uscita in quell'intervallo.";
-"How many connections over that interval." = "Quante connessioni in quell'intervallo.";
-"info, warning or critical, for an alert." = "info, warning o critical, per un avviso.";
-"The alert's sentence, exactly as Flowlight's Alerts screen shows it." = "La frase dell'avviso, esattamente come la mostra la schermata Avvisi di Flowlight.";
-
-/* Export/ExportSettingsView.swift */
-"Send to my collector" = "Invia al mio collector";
-"On. Flowlight is sending to the endpoint below." = "Attivo. Flowlight sta inviando all'endpoint qui sotto.";
-"Off. Nothing about your traffic leaves this Mac." = "Disattivato. Nessuna informazione sul tuo traffico lascia questo Mac.";
-"Export to OpenTelemetry / SIEM" = "Esporta in OpenTelemetry / SIEM";
-"Flowlight has no service of its own and never will: the endpoint below is yours. This is off until you fill it in and turn it on, and turning it on starts from that moment — what was recorded before the decision stays in the local database. Turning it off again discards whatever was waiting to be sent." = "Flowlight non ha un servizio proprio e non lo avrà mai: l'endpoint qui sotto è il tuo. Questa funzione resta disattivata finché non lo compili e non la attivi, e l'attivazione vale da quel momento: ciò che è stato registrato prima della decisione resta nel database locale. Disattivandola di nuovo, tutto ciò che era in attesa di invio viene scartato.";
+/* Shared interface strings */
 "Endpoint" = "Endpoint";
-"Format" = "Formato";
-"https://collector.example.com:4318" = "https://collector.example.com:4318";
-"No endpoint yet." = "Nessun endpoint impostato.";
-"That isn't an http:// or https:// address with a host in it." = "Non è un indirizzo http:// o https:// con un host.";
 "Name" = "Nome";
 "Authorization" = "Authorization";
 "Value" = "Valore";
-"Bearer …" = "Bearer …";
-"Remove this header" = "Rimuovi questa intestazione";
 "Add Header" = "Aggiungi intestazione";
 "Headers" = "Intestazioni";
-"Header values are kept in your login Keychain, not in Flowlight's preferences — a token for your collector shouldn't sit in a file every process running as you can read." = "I valori delle intestazioni sono conservati nel portachiavi di accesso, non nelle preferenze di Flowlight: un token per il tuo collector non dovrebbe stare in un file leggibile da qualsiasi processo in esecuzione con il tuo account.";
-"Per-app and destination rollups" = "Aggregazioni per app e per destinazione";
-"Send every" = "Invia ogni";
 "%lld s" = "%lld s";
-"Service name" = "Nome del servizio";
-"flowlight" = "flowlight";
-"Include this Mac's host name" = "Includi il nome host di questo Mac";
-"What Flowlight sends" = "Cosa invia Flowlight";
-"A rollup is one app, one hostname and one IP address added up over the window, at the same minute granularity History uses — never per connection and never per packet. Rollups go about two minutes behind, once the minute they belong to is complete; alerts go as they are raised. A collector that can't be reached is retried with a growing delay, and at most 10,000 records are held while it's down." = "Un'aggregazione è una sola app, un solo nome host e un solo indirizzo IP sommati sull'intervallo, con la stessa granularità al minuto usata da Cronologia: mai per connessione e mai per pacchetto. Le aggregazioni partono con circa due minuti di ritardo, una volta completato il minuto a cui appartengono; gli avvisi partono appena vengono generati. Se un collector non è raggiungibile, i tentativi si ripetono con un ritardo crescente e durante l'interruzione vengono conservati al massimo 10.000 record.";
-"Every field that can leave this Mac (%lld)" = "Tutti i campi che possono lasciare questo Mac (%lld)";
-"That list is the whole of it — it is generated from the same declaration the payload is built from, so it can't fall behind the code. Never sent, in any format and whatever else is switched on: anything HTTPS inspection records. Request and response headers, bodies, tool calls and the contents of any decrypted exchange have no path into an export." = "Quell'elenco è completo: è generato dalla stessa dichiarazione da cui si costruisce il payload, quindi non può restare indietro rispetto al codice. Mai inviato, in nessun formato e qualunque altra opzione sia attiva: tutto ciò che registra l'ispezione HTTPS. Intestazioni di richiesta e risposta, corpi, chiamate agli strumenti e contenuti di qualsiasi scambio decifrato non hanno alcuna via d'accesso a un'esportazione.";
-"Show What Would Be Sent…" = "Mostra cosa verrebbe inviato…";
-"Test connection" = "Prova la connessione";
-"Test" = "Prova";
-"The preview is built from your own traffic and is never sent. Test connection sends the smallest thing the format allows — an OpenTelemetry request with no records in it, or one line marked as a test — and reports what the collector actually answered." = "L'anteprima è costruita dal tuo traffico e non viene mai inviata. «Prova la connessione» invia la cosa più piccola che il formato consente — una richiesta OpenTelemetry senza record oppure una sola riga contrassegnata come prova — e riferisce cosa ha effettivamente risposto il collector.";
-"Last successful export" = "Ultima esportazione riuscita";
-"%@ · %lld records" = "%@ · %lld record";
-"Never" = "Mai";
-"Last error" = "Ultimo errore";
 "None" = "Nessuno";
-"Waiting to be sent" = "In attesa di invio";
-"%lld records" = "%lld record";
-"Dropped" = "Scartati";
-"Retrying" = "Nuovo tentativo";
 "Status" = "Stato";
-"Exports leave as Flowlight's own traffic, so you'll see them in Live and History like any other app's, and the first time they go somewhere new you'll get a first-contact alert about Flowlight." = "Le esportazioni escono come traffico di Flowlight, quindi le vedrai in In diretta e in Cronologia come quelle di qualsiasi altra app, e la prima volta che raggiungono una nuova destinazione riceverai un avviso di primo contatto su Flowlight.";
-"What would be sent" = "Cosa verrebbe inviato";
 "Copy" = "Copia";
 "Done" = "Fine";
-"Not tested" = "Non provata";
-"Testing…" = "Prova in corso…";
-"Couldn't save to the Keychain: %@" = "Impossibile salvare nel portachiavi: %@";
-"error %lld" = "errore %lld";
 
 /* Inspection/HTTPStream.swift */
 "not kept (%lld characters)" = "non conservato (%lld caratteri)";
@@ -1551,28 +1464,8 @@
 /* Common words kept for menus macOS builds itself. */
 
 
-/* 0.9.5 export disclosure */
-"Not sent: what would leave this Mac has changed since you approved it. Open Settings › Export to review it." = "Non inviato: ciò che lascerebbe questo Mac è cambiato da quando l'hai approvato. Apri Impostazioni › Esportazione per rivederlo.";
-"Before anything leaves this Mac" = "Prima che qualcosa lasci questo Mac";
-"Flowlight asks every app on this Mac to say what it sends and where. This is that, for Flowlight." = "Flowlight chiede a ogni app di questo Mac di dire che cosa invia e dove. Questo è proprio quello, per Flowlight.";
-"Where it goes" = "Dove va";
+/* Sources › Collector */
 "Collector" = "Collector";
-"Encrypted in transit (HTTPS)." = "Cifrato in transito (HTTPS).";
-"Not encrypted. Everything below crosses the network in the clear, readable by anything on the path." = "Non cifrato. Tutto ciò che segue attraversa la rete in chiaro, leggibile da qualsiasi cosa si trovi sul percorso.";
-"What is attached to the request" = "Che cosa è allegato alla richiesta";
-"No headers." = "Nessuna intestazione.";
-"value kept in the Keychain, not shown" = "valore conservato nel portachiavi, non mostrato";
-"once per request" = "una volta per richiesta";
-"Exactly these %lld fields" = "Esattamente questi %lld campi";
-"Send This" = "Invia questo";
-"What would leave this Mac has changed since you approved it. Nothing is being sent." = "Ciò che lascerebbe questo Mac è cambiato da quando l'hai approvato. Non viene inviato nulla.";
-"Review What Would Be Sent…" = "Rivedi cosa verrebbe inviato…";
-
-"%lld fields, encrypted to %@." = "%lld campi, cifrati verso %@.";
-"%lld fields, in cleartext to %@." = "%lld campi, in chiaro verso %@.";
-"Nothing that HTTPS inspection records can reach an export: no request or response headers, no bodies, no tool calls, no decrypted exchange. Some of the fields listed above travel inside the format's own envelope rather than as a named key, which changes where they appear in your collector, not whether they leave." = "Nulla di ciò che registra l'ispezione HTTPS può arrivare a un'esportazione: nessuna intestazione di richiesta o risposta, nessun corpo, nessuna chiamata agli strumenti, nessuno scambio decifrato. Alcuni dei campi elencati sopra viaggiano nella busta del formato stesso invece che come chiave con un nome, il che cambia dove compaiono nel tuo collector, non se escono.";
-"Flowlight will ask again if any of this changes." = "Flowlight lo chiederà di nuovo se cambia qualcosa di tutto questo.";
-
 
 /* 0.9.6 MCP domains */
 "in a config file" = "in un file di config";

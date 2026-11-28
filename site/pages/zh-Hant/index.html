@@ -7,10 +7,9 @@ nav: home
   <section class="hero">
     <div class="wrap">
       <div>
-        <p class="eyebrow">App 層級網路監控 · macOS 15+</p>
-        <h1 style="margin-top:16px">看見每個 App 的網路活動。<br><span class="flow">看懂你的 AI 代理。</span></h1>
-        <p class="lede">Flowlight 會顯示哪些 App 建立了連線、連到哪裡、搬了多少資料。對 AI 代理，它還會追蹤工具、
-          MCP 伺服器和目標 — 陌生的主機、敏感的通道和異常的上傳因此一眼就看得出來。</p>
+        <p class="eyebrow">開放原始碼網路監測 · macOS 15+ · GPL-3.0 · 無使用遙測</p>
+        <h1 style="margin-top:16px">看看你的 AI 代理程式把資料傳到哪裡。</h1>
+        <p class="lede">程式開發代理程式會讀取檔案、執行 Shell 指令並啟動 MCP 伺服器。Flowlight 顯示 App 與代理程式的連線目標，盡可能將支援的請求與工具呼叫關聯，並讓你透過已啟用的規則阻擋連線。</p>
         <div class="cta">
           <div class="install-choices">
           <a class="btn btn-primary install-choice direct-download" href="{{dmg}}">
@@ -25,7 +24,7 @@ nav: home
           </a>
           <p class="brew"><code>brew install --cask xinbetween/tap/flowlight</code><button type="button" class="copy" data-copy="brew install --cask xinbetween/tap/flowlight">拷貝</button></p>
           </div>
-          <p class="meta-row"><span>v{{version}}</span><span>macOS 15+</span><span>通用架構</span><span>GPL-3.0</span><span>無遙測</span></p>
+          <p class="meta-row"><span>經 Apple 公證</span><span>本機 SQLite</span><span>通用架構</span><span>v{{version}}</span></p>
         </div>
       </div>
 
@@ -53,21 +52,14 @@ nav: home
     </div>
   </section>
 
-  <section class="shot" aria-label="螢幕截圖">
-    <div class="wrap">
-      <div class="frame"><img src="{{root}}assets/screenshots/visualize.png" width="1600" height="994"
-        alt="Flowlight 的 AI 活動圖。代理卡片經過已歸屬工具和已設定閘道；觀測到的 magpie 至 Flowlight 路由隨後分支至 LLM 服務和網域。帶狀線寬度表示所選時段的流量。"></div>
-      <p class="caption">查看真實 AI 路由：代理、已歸屬工具、已設定閘道、Flowlight 觀測到的代理階段和精確目的地。帶狀線寬度表示所選時段接收與傳送流量的總和。圖中為示範資料。</p>
-    </div>
+  <section class="operating-modes" aria-label="Flowlight 使用模式">
+    <dl class="wrap">
+      <div><dt>觀察 <span>預設</span></dt><dd>無須 HTTPS 代理伺服器，就能查看 App、代理程式與關聯工具的觀測目標和傳輸位元組數。</dd></div>
+      <div><dt>執行規則 <span>選用</span></dt><dd>啟用網路延伸功能，以阻擋符合政策條件的連線，包括代理程式允許清單以外的目標流量。</dd></div>
+      <div><dt>檢查 <span>選用</span></dt><dd>讓選定的 App 經由本機 HTTPS 代理伺服器連線，檢視支援的請求與關聯的工具呼叫，並對相容的服務供應商套用工具防護規則。</dd></div>
+    </dl>
   </section>
 
-  <section class="shot" aria-label="螢幕截圖">
-    <div class="wrap">
-      <div class="frame"><img src="{{root}}assets/screenshots/agents.png" width="1600" height="1075"
-        alt="Flowlight 的「AI 代理」畫面。Claude Code、Cursor、Codex 和一個 Python 指令碼列在其中，顯示各自的 AI 供應商、傳往其他地方的流量，以及 SMTP、SSH、FTP、大量上傳和裸 IP 的風險標記。"></div>
-      <p class="caption">「AI 代理」畫面：每個代理的模型供應商，以及它連線過的其他所有目標。圖中為示範資料。</p>
-    </div>
-  </section>
   <section class="band" id="use-cases">
     <div class="wrap">
       <div class="section-head">
@@ -95,28 +87,40 @@ nav: home
     <div class="wrap">
       <div class="section-head">
         <p class="eyebrow">App 裡面有什麼</p>
-        <h2>九個畫面，各回答一個問題</h2>
+        <h2 id="showcase-title">在 Flowlight 中追蹤一條連線</h2>
       </div>
-      <div class="views">
-        <div class="view-card"><span class="glyph live"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>
-          <h3>即時</h3><p>現在有什麼在傳？各 App 的速率、最近兩分鐘，還有最忙的目標。</p><span class="keys">⌘1</span></div>
-        <div class="view-card"><span class="glyph ai-agents"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 4.5l1.7 4.8L17 11l-4.8 1.7-1.7 4.8-1.7-4.8L4 11l4.8-1.7z"/><path d="M18 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg></span>
-          <h3>AI 代理</h3><p>我的代理除了呼叫模型，還在做什麼？供應商、其他主機、風險標記。</p><span class="keys">⌘2</span></div>
-        <div class="view-card"><span class="glyph reports"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>
-          <h3>歷史</h3><p>流量都到哪去了？從秒到年，依 App、目標或 IP 分組，附圖表與 CSV。</p><span class="keys">⌘3</span></div>
-        <div class="view-card"><span class="glyph alerts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17.5v.01"/></svg></span>
-          <h3>警示</h3><p>哪裡看起來不對？每個 App 都有說得清楚的警示，附上目標和閾值。</p><span class="keys">⌘5</span></div>
-        <div class="view-card"><span class="glyph rules"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11V6a2 2 0 0 1 4 0v5M9 11V4a2 2 0 0 1 4 0v7M13 11V6a2 2 0 0 1 4 0v8"/><path d="M17 11v3a5 5 0 0 1-5 5h-1a6 6 0 0 1-6-6v-2"/></svg></span>
-          <h3>政策</h3><p>有哪些管控，又是否真的生效？每項政策、實際狀態，以及整合後的活動記錄。</p><span class="keys">⌘8</span></div>
-        <div class="view-card"><span class="glyph ask"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-5.5A8 8 0 1 1 21 12z"/></svg></span>
-          <h3>提問</h3><p>用日常語言提問，從歷史記錄裡得到答案 — 下方還列出它跑過的每一條查詢。</p><span class="keys">⌘6</span></div>
-        <div class="view-card"><span class="glyph sources"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9a10 10 0 0 1 14 0M8 12.5a6 6 0 0 1 8 0M11 16h2"/></svg></span>
-          <h3>來源</h3><p>資料是否正在到達、哪些裝置通道正在使用、Flowlight 能交代多少？透過收集器、裝置和涵蓋範圍三個聚焦分段查看。</p><span class="keys">⌘9</span></div>
-        <div class="view-card"><span class="glyph inspect"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M10 10a2 2 0 1 1 4 0v1"/></svg></span>
-          <h3>檢查</h3><p>選用功能。代理實際送出了什麼，又是哪一次工具呼叫造成的？解密後的請求、工具呼叫、結果。</p><span class="keys">⌘7</span></div>
-        <div class="view-card"><span class="glyph visualize"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="6" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 6c5 0 6-1 10-1M7 7c5 1 6 9 10 11"/></svg></span>
-          <h3>連線</h3><p>誰在通訊？用可縮放的 Sankey 圖顯示 App 流量和已證實的 AI 代理路徑，並提供內容完全一致的列表。</p><span class="keys">⌘4</span></div>
+      <div class="ui-showcase" aria-labelledby="showcase-title">
+        <div class="showcase-tabs">
+          <a id="tab-agents" href="#showcase-agents"><strong>AI 代理</strong><span>查看代理程式連線到哪些目標。</span></a>
+          <a id="tab-inspect" href="#showcase-inspect"><strong>檢查</strong><span>檢視支援的 HTTPS 請求。</span></a>
+          <a id="tab-connections" href="#showcase-connections"><strong>連線</strong><span>追蹤經過工具與閘道的流量。</span></a>
+          <a id="tab-alerts" href="#showcase-alerts"><strong>警示</strong><span>瞭解哪些事件觸發了警示。</span></a>
+          <a id="tab-history" href="#showcase-history"><strong>歷史</strong><span>調查流量趨勢並儲存為 CSV。</span></a>
+        </div>
+        <div class="showcase-panels">
+          <figure id="showcase-agents">
+            <div class="frame"><img src="{{root}}assets/screenshots/agents.png" width="1600" height="1075" loading="lazy" alt="依模型供應商和其他目標分組的代理程式流量，並標示異常活動。"></div>
+            <figcaption>查看 Flowlight 為每個代理程式觀測到的模型供應商及其他目標。風險標記會指出大量上傳或直接連線至 IP 位址等活動。</figcaption>
+          </figure>
+          <figure id="showcase-inspect">
+            <div class="frame"><img src="{{root}}assets/screenshots/inspect.png" width="1600" height="1075" loading="lazy" alt="檢查畫面顯示通過本機代理伺服器的 App 所發出的已記錄請求。"></div>
+            <figcaption>檢視經過本機 HTTPS 代理伺服器的 App 請求。如果 Flowlight 能將請求與工具呼叫關聯，就能直接開啟該工具呼叫。</figcaption>
+          </figure>
+          <figure id="showcase-connections">
+            <div class="frame"><img src="{{root}}assets/screenshots/visualize.png" width="1600" height="994" loading="lazy" alt="連線圖呈現從代理程式及工具出發，經過閘道，到達供應商與其他目標的觀測流量。"></div>
+            <figcaption>追蹤經過代理程式、工具與閘道的觀測路徑。帶狀線越寬，代表選定期間內傳輸的位元組越多。</figcaption>
+          </figure>
+          <figure id="showcase-alerts">
+            <div class="frame"><img src="{{root}}assets/screenshots/alerts.png" width="1600" height="1075" loading="lazy" alt="警示畫面顯示異常流量及相關的 App 和目標。"></div>
+            <figcaption>查看觸發警示的 App、目標與門檻。檢視異常上傳、SMTP 活動與符合警示設定的其他流量。</figcaption>
+          </figure>
+          <figure id="showcase-history">
+            <div class="frame"><img src="{{root}}assets/screenshots/reports.png" width="1600" height="1075" loading="lazy" alt="歷史畫面顯示選定期間的流量時間軸與明細。"></div>
+            <figcaption>依 App、目標或 IP 將已保留的流量分組。選擇時間範圍、查看流量高峰，或將明細儲存為本機 CSV 檔案。</figcaption>
+          </figure>
+        </div>
       </div>
+      <p class="showcase-links"><a href="{{link:docs}}">瀏覽所有畫面</a><a href="{{link:claude-code}}" lang="en">Monitor Claude Code traffic</a><a href="{{link:little-snitch}}" lang="en">Compare with Little Snitch</a></p>
     </div>
   </section>
 
@@ -376,7 +380,7 @@ nav: home
         <h2>一個不用你盯著的監控工具</h2>
       </div>
       <div class="privacy">
-        <div><strong>只留在你的 Mac 上</strong><p>一個本機 SQLite 檔案。不用帳號、沒有雲端同步、沒有遙測。</p></div>
+        <div><strong>只留在你的 Mac 上</strong><p>一個本機 SQLite 檔案。不用帳號、不做雲端同步、不收集使用遙測，也不會自動傳送 App 當機報告。</p></div>
         <div><strong>預設只看後設資料</strong><p>主機名稱、連接埠和位元組計數。解密 HTTPS 是另一個必須由你開啟的模式，而且一切都留在你的 Mac 上。</p></div>
         <div><strong>在核心層就先過濾</strong><p>擷取只放行 DNS 回應和 TLS ClientHello。其他所有內容在 Flowlight 看到之前就被丟掉了。</p></div>
         <div><strong>查詢由你作主</strong><p>要辨識某個位址屬於誰，只會把沒有主機名稱的公開 IP 傳給 Team Cymru。版本與已簽署規則套件檢查會傳送不含流量或套件設定的標準 HTTPS 請求。兩者都有各自的關閉開關。</p></div>

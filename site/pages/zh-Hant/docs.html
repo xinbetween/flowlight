@@ -39,7 +39,7 @@ nav: docs
         </div>
         <div class="toc-group">
           <strong>設定與資料</strong>
-          <a href="#focus">焦點模式</a><a href="#background">背景執行</a><a href="#export">匯出</a>
+          <a href="#focus">焦點模式</a><a href="#background">背景執行</a><a href="#export">CSV 匯出</a>
           <a href="#data">你的資料</a><a href="#updates">更新</a>
           <a href="#demo">示範模式</a><a href="#uninstall">解除安裝</a>
         </div>
@@ -182,7 +182,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
         一個沒有名稱的位址。</p>
       <p>現在每一筆流量都帶著一個<strong>出口</strong>：<em>「網路」</em>、<em>「點對點 Wi-Fi」</em>、<em>「這台 Mac」</em>（回路，
         從未離開這台機器）或<em>「通道」</em>（在 VPN 內部；之後去了哪裡在這裡看不到）。你可以從「歷史」工具列把歷史限定到
-        其中一種，這項資訊也會隨 CSV 匯出，以及傳送給收集器的資料一起帶走。</p>
+        其中一種，這項資訊也會保留在匯出的 CSV 檔案中。</p>
       <p><strong>點對點的列是以開啟它的功能命名</strong> — <code>AirDrop and Handoff · nearby device</code>、
         <code>Continuity · nearby device</code> — 因為連結本地位址什麼也說明不了，而同一空間裡的那台裝置沒有這台 Mac
         學得到的名稱。直接使用無線電的 App 則保留自己的名稱，對它來說那才是誠實的答案。</p>
@@ -504,34 +504,9 @@ open build/Build/Products/Release/Flowlight.app</pre>
       <p>結束 Flowlight 會停止取樣器，但不會停止網路延伸功能：系統延伸功能是獨立運作的，所以在你到
         <strong>「來源 › 收集器」</strong>停用或解除安裝它之前，過濾器會繼續檢查連線。</p>
 
-      <h2 id="export">匯出到 OpenTelemetry 或 SIEM</h2>
-      <p><strong>在你設定之前都是關閉的，而且沒有什麼 Flowlight 服務可以傳送。</strong>端點由你指定 — 你自己的
-        收集器、你自己的 SIEM — 在你指定之前，什麼都不會送出去。位置在「設定」› 「匯出」。</p>
-      <ul>
-        <li><strong>OTLP over HTTP</strong>，內文是 JSON：彙總資料送到 <code>/v1/metrics</code>，警示送到 <code>/v1/logs</code>，
-          因為警示是一個附帶一句說明的事件，而指標會把那句話丟掉。另外也提供以換行分隔的 JSON，
-          給只想要一行一筆的收集器。</li>
-        <li><strong>究竟有什麼會送出去，面板上都逐欄列出</strong>，而且在送出任何東西之前，<em>預覽</em>會用你
-          自己的資料組出一份真實的內容給你看。</li>
-        <li><strong>絕不包含 HTTPS 檢查的任何內容。</strong>沒有標頭、沒有內文、沒有工具呼叫 — 匯出只能承載
-          彙總資料和警示，所以就算出錯，它們也無處可去。</li>
-        <li>驗證標頭存放在你的登入鑰匙串，而不是偏好設定中。畫面上只會顯示它們的名稱。</li>
-        <li><strong>Flowlight 送出的東西會出現在 Flowlight 裡</strong>，在「即時」和「歷史」中，和其他 App 的流量一樣 — 包含
-          位於 <code>127.0.0.1</code> 的收集器。</li>
-      </ul>
-      <p>有兩點要有心理準備：彙總資料大約落後兩分鐘才折算完成，所以間隔設得比一分鐘還短，只是查詢得
-        更頻繁，資料並不會更早到；另外，<strong>「測試連線」</strong>證明的是端點有回應，不是它驗證過你的憑證 —
-        「上次成功匯出」那一行才是誠實的訊號。</p>
-
-      <p><strong>在任何東西離開這台 Mac 之前。</strong>Flowlight 要求你 Mac 上的每個 App 說明它送出什麼、送到哪裡。
-        匯出是 Flowlight 自己唯一會送出實質內容的地方，所以同一套揭露也適用於它。把開關打開並不會開始匯出，它打開的是一頁說明：
-        寫明收集器是誰，用直白的話講清連線是否加密，還是所有內容都會以路徑上任何東西都讀得到的狀態經過網路，
-        把你的設定將要送出的欄位逐個列出、每個都附上一句解釋，並寫出附加在請求上的標頭名稱。
-        標頭的<em>值</em>永遠不會顯示 — 它們存放在鑰匙串裡，而一個為了證明權杖正在被送出就把它印出來的畫面，正是它所警告的那種東西。</p>
-      <p>核准綁定的是被揭露的內容，而不是曾經同意過這件事。改掉目標、把 HTTPS 換成不加密的 HTTP、改掉格式、把主機名稱打開、加入一個標頭、
-        在彙總資料之外也開始送出警示 — Flowlight 就會停下來再問一次，因為送出去的東西已經不是你同意過的了。更換權杖不會再問：
-        那個值從來就不是揭露的一部分。把匯出關掉會完全撤回核准，所以再次打開是一次新的決定，對照的是那時設定裡寫著的內容。</p>
-      <p>這道檢查位在位元組將要離開的那個點上，而不是只在設定畫面裡 — 所以就算將來有個畫面忘了詢問，它也照樣送不出去。</p>
+      <h2 id="export">將歷史記錄匯出為 CSV</h2>
+      <p>在<strong>歷史</strong>中使用匯出按鈕，將 CSV 檔案儲存到你選擇的位置。Flowlight 儲存檔案時不會將它傳送到收集器。</p>
+      <p id="collector-export-retirement">包含這項變更的組建會移除收集器匯出功能，預計版本為 0.18.13。仍有此功能的舊版如果啟用了匯出，仍可將流量彙總資料和警示傳送到已設定的收集器。</p>
 
       <h2 id="data">你的資料</h2>
       <p>所有資料都在 <code>~/Library/Application Support/Flowlight/traffic.sqlite</code>。每秒的資料列保留 6 小時
@@ -592,7 +567,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
           它會顯示安裝了哪些延伸功能、macOS 是否真的啟動了 Flowlight 的過濾器，以及最近一次記錄是多久以前。
           把結果貼到<a href="https://github.com/{{repo}}/issues">問題回報</a>裡。</dd>
         <dt><strong>Flowlight 會把關於我的任何東西送到別處嗎？</strong></dt>
-        <dd>沒有帳號、沒有遙測、也沒有分析，而且你的流量資料庫從不上傳。<a href="{{link:privacy}}">隱私頁面</a>列出每項要求：版本與簽署規則套件檢查，以及選用的網路擁有者查詢都有關閉開關；反向 DNS 只在取樣器模式執行且沒有開關，因為少了它，大多數連線將無法命名。</dd>
+        <dd>Flowlight 不需要帳號。 Flowlight 不會上傳流量資料庫，不收集使用遙測或產品分析資料，也不會自動傳送 App 當機報告。 對外請求包括 App 與目錄更新、DNS 查詢，以及透過託管模型提問時送出的請求。 <a href="{{link:privacy}}#requests">查看每項請求會在何時送出哪些資料</a>。</dd>
         <dt><strong>它會讓我的 Mac 變慢或耗電嗎？</strong></dt>
         <dd>視窗關著時，Flowlight 幾乎什麼都不做：只維持選單列上的速率，並每秒寫入一列資料。網路延伸功能
           比備用的取樣器更省，後者每秒都會啟動一個短命的 <code>nettop</code> 程序。</dd>

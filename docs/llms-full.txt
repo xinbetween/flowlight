@@ -33,7 +33,7 @@ About
 
  Metadata by default. Standard monitoring records hostnames, ports and byte counts while payloads remain encrypted. Optional HTTPS inspection is explicit, scoped and locally stored.
 
- Local first. Your history is a file on your Mac. No account, no cloud, no telemetry.
+ Local first. Your history is a file on your Mac. No account, no cloud sync, no usage telemetry, and no automatic app crash reports.
 
  Explainable alerts. Alerts include the app, relevant destination and evidence that triggered the rule. Flowlight does not use an opaque risk model.
 
@@ -55,6 +55,51 @@ About
 
 ---
 
+# Monitor Claude Code Network Activity on macOS | Flowlight
+URL: https://flowlight.xinbetween.com/for/claude-code/
+
+Monitor Claude Code network activity on macOS
+
+ See where Claude Code connects, how much data it moves, and which tool or MCP server was involved when the evidence supports it.
+
+ On this page
+ What you can see
+ Inspect requests
+ Set network rules
+ Install Flowlight
+
+ See what Claude Code connects to
+
+ Open AI Agents and select Claude Code to review observed model-provider traffic and other destinations. If Claude Code runs git, for example, Flowlight can show the remote host and byte counts under the tool when it can trace the process back to Claude Code. Open History to review what was recorded over a particular time range.
+
+ The default sampler reads network counters once a second. Short connections can begin and end between readings. The optional Network Extension sees flows macOS passes to it, including brief ones. A configured MCP endpoint indicates where a server can connect. Observed traffic is separate evidence, and connections made by your model provider stay outside your Mac’s capture scope.
+
+ How Flowlight identifies tools and MCP servers · Capture coverage
+
+ Inspect supported requests when you need more detail
+
+ Use Inspect to view request and response details that Flowlight can decrypt. HTTPS inspection is off by default and applies only to supported traffic routed through Flowlight’s local proxy. On the direct-download build, Open Inspected Terminal sets up that routing for a new Claude Code session. A request is linked to a tool call only when Flowlight can correlate them. Attribution can remain unknown.
+
+ Inspection can retain sensitive request and response bodies locally. Review its recording settings and coverage before enabling it.
+
+ HTTPS inspection setup · Privacy details
+
+ Set rules for destinations you want to restrict
+
+ Ordinary monitoring can show where Claude Code went. For direct connections, blocking requires an active Network Extension and a matching policy you configure. The sampler cannot enforce connection rules. Enforcement depends on the available app and destination evidence.
+
+ Connection rules · Blocking limits · Compare Flowlight with Little Snitch
+
+ Install Flowlight
+
+ Flowlight is free and GPL-3.0 licensed. It runs on macOS 15 or later.
+
+ brew install --cask xinbetween/tap/flowlight
+
+ Download Flowlight.dmg · Installation guide
+
+---
+
 # Flowlight documentation
 URL: https://flowlight.xinbetween.com/docs/
 
@@ -62,7 +107,7 @@ Documentation
 
  Using Flowlight
 
- Everything from the first launch to tuning the agent rules. Flowlight 0.18.12, macOS 15 or later.
+ Everything from the first launch to tuning the agent rules. Flowlight 0.18.13, macOS 15 or later.
 
  On this page
 
@@ -86,7 +131,7 @@ Documentation
  CollectorCoverageDevices
 
  Settings and data
- Focus modeBackgroundExport
+ Focus modeBackgroundCSV export
  Your dataUpdates
  Demo modeUninstall
 
@@ -275,7 +320,7 @@ open build/Build/Products/Release/Flowlight.app
 
  Every flow now carries a channel: Network, Peer-to-peer Wi-Fi, This Mac (loopback,
  which never left the machine) or Tunnel (inside a VPN; where it went after that isn't visible here). Narrow a report to
- one of them from the History toolbar, and it travels with CSV exports and with anything sent to a collector.
+ one of them from the History toolbar, and the channel is included in CSV exports.
 
  Peer-to-peer rows are named by the feature that opened them — AirDrop and Handoff · nearby device,
  Continuity · nearby device — because a link-local address tells you nothing and the device in the room has no name
@@ -780,46 +825,11 @@ open build/Build/Products/Release/Flowlight.app
  Quitting Flowlight stops the sampler. It does not stop the Network Extension: a system extension runs on its own, so the filter
  carries on inspecting connections until you disable or uninstall it in Sources › Collector.
 
- Export to OpenTelemetry or a SIEM
+ Export History to CSV
 
- Off until you configure it, and there is no Flowlight service to send to. You name the endpoint — your own
- collector, your own SIEM — and nothing leaves until you do. Settings › Export.
+ In History, use the export control to save a CSV file to a location you choose. Flowlight saves the file without sending it to a collector.
 
- OTLP over HTTP with a JSON body: rollups go to /v1/metrics, alerts to /v1/logs,
- because an alert is an event with a sentence attached and a metric would lose the sentence. Newline-delimited JSON is there
- for collectors that just want lines.
-
- Exactly what leaves is listed in the panel, field by field, and a preview shows a real payload
- built from your own data before anything is sent.
-
- Never anything from HTTPS inspection. No headers, no bodies, no tool calls — the export can only carry
- rollups and alerts, so there is nowhere for them to go even by accident.
-
- Auth headers are kept in your login Keychain, not in preferences. Only their names are ever displayed.
-
- What Flowlight sends shows up in Flowlight, in Live and History, like any other app's traffic — including
- a collector on 127.0.0.1.
-
- Two things to expect: rollups are folded about two minutes behind, so an interval under a minute polls more often without data
- arriving sooner; and Test connection proves the endpoint answers, not that it validated your credentials —
- the "last successful export" line is the honest signal.
-
- Before anything leaves this Mac. Flowlight asks every app on your Mac to say what it sends and where. The
- export is the one place Flowlight itself sends anything substantial, so the same disclosure applies to it. Turning the switch
- on does not start an export: it opens a page that names the collector, says in plain words whether the connection is
- encrypted or whether everything crosses the network readable by anything on the path, lists exactly the fields your settings
- will send with a sentence explaining each, and names any headers attached to the request. Header values are never
- shown — they live in the Keychain, and a screen that printed a token to prove it was being sent would be the thing it warns
- about.
-
- Approval is tied to what was disclosed, not to the act of agreeing once. Change the destination, switch from HTTPS to plain HTTP,
- change the format, switch the host name on, add a header, start sending alerts as well as rollups — and Flowlight stops
- and asks again, because what leaves is no longer
- what you agreed to. Rotating a token does not ask again: the value was never part of the disclosure. Switching the export off
- withdraws the approval entirely, so turning it back on is a fresh decision against whatever the settings say by then.
-
- The check sits at the point the bytes would leave, not only in the settings screen, so a future screen that forgets to ask
- cannot send anyway.
+ Collector export is being removed in builds that ship the change, targeted for 0.18.13. Older builds that include it can still send traffic rollups and alerts to a configured collector if export is enabled.
 
  Your data
 
@@ -888,9 +898,9 @@ open build/Build/Products/Release/Flowlight.app
  It shows which extensions are installed, whether macOS actually started Flowlight's filter, and how recently anything was recorded.
  Paste it into an issue.
  Does Flowlight send anything about me anywhere?
- No account, no telemetry, no analytics, and your traffic database is never uploaded. Four requests can leave the Mac, all listed on the
- privacy page: release and signed rule-pack checks plus the optional network-owner lookup, all with off
- switches, and reverse DNS while Flowlight is on the sampler, which has none — without it the sampler could not name most connections.
+ Flowlight requires no account, collects no usage telemetry or product analytics, and does not automatically send app crash reports or upload the traffic database.
+ Outbound requests include app and catalog updates, DNS lookups, and requests made when you use Ask with a hosted model.
+ See what each request sends and when.
  Will it slow my Mac down or drain the battery?
  With the window closed Flowlight does almost nothing: it keeps the menu bar rates and writes one row a second. The Network Extension
  costs less than the fallback sampler, which starts a short-lived nettop process every second.
@@ -923,13 +933,11 @@ open build/Build/Products/Release/Flowlight.app
 # Flowlight for macOS
 URL: https://flowlight.xinbetween.com/
 
-Application-aware network intelligence · macOS 15+
+Open-source network intelligence · macOS 15+ · GPL-3.0 · No usage telemetry
 
- See your apps' network activity.
-Understand your AI agents.
+ See where your AI agents send your data.
 
- Flowlight shows which applications connect, where they go and how much data they move. For AI agents, it traces tools,
- MCP servers and destinations—so unfamiliar hosts, sensitive channels and unusual uploads stand out.
+ Coding agents read files, run shell commands, and launch MCP servers. Flowlight shows where your apps and agents connect, links supported requests to tool calls when it can, and lets you refuse connections with rules you enable.
 
  Download for macOS
 
@@ -937,7 +945,7 @@ Understand your AI agents.
 
  brew install --cask xinbetween/tap/flowlightCopy
 
- v0.18.12macOS 15+UniversalGPL-3.0No telemetry
+ Apple notarizedLocal SQLiteUniversalv0.18.13
 
  connectionslive
 
@@ -966,9 +974,11 @@ Understand your AI agents.
  Cursorapi2.cursor.sh · POST /v1/chat503
  ✎ answered by Flowlight, never sent upstream
 
- See the real AI route: agents, attributed tools, configured gateways, Flowlight's observed proxy stage, and exact destinations. Ribbon width shows total received plus sent traffic for the selected period. Shown with demo data.
+ Watch DefaultSee observed destinations and byte counts for apps, agents, and their attributed tools without an HTTPS proxy.
 
- The AI Agents view: each agent's model provider, and everything else it talked to. Shown with demo data.
+ Enforce OptionalEnable the Network Extension to refuse connections that match your policies, including traffic outside an agent’s allowlist.
+
+ Inspect OptionalRoute selected apps through a local HTTPS proxy. Review supported requests and linked tool calls, and apply tool guardrails to compatible providers.
 
  Always monitor an agent: Flowlight writes the proxy into the agent's own settings so it routes through on every launch, and says what it's keeping — stop any of it in a click. Shown with demo data.
 
@@ -1002,43 +1012,25 @@ Understand your AI agents.
 
  Inside the app
 
- Nine views, one question each
+ Follow a connection through Flowlight
 
- Live
-What's moving right now? Per-app rates, the last two minutes, the busiest destination.
-⌘1
+ AI AgentsSee where an agent connects.
+ InspectReview supported HTTPS requests.
+ ConnectionsFollow traffic through tools and gateways.
+ AlertsUnderstand what triggered a warning.
+ HistoryInvestigate trends and save a CSV.
 
- AI Agents
-What are my agents doing besides calling their model? Providers, other hosts, risk badges.
-⌘2
+ See the providers and other destinations Flowlight observed for each agent. Risk badges flag activity such as a large upload or a connection to a raw IP.
 
- History
-Where did it all go? From 15 minutes through all history, grouped by app, destination or IP, with charts and CSV.
-⌘3
+ Review requests from apps you route through the local HTTPS proxy. When Flowlight can link a request to a tool call, you can follow that link.
 
- Alerts
-What looked wrong? Explainable, per-app alerts with the destination and the threshold.
-⌘5
+ Trace observed paths through agents, tools, and gateways. Wider ribbons represent more bytes in the selected period.
 
- Policies
-What controls exist, and are they effective? Every policy, its real state, and a unified activity trail.
-⌘8
+ See which app, destination, and threshold triggered an alert. Review unusual uploads, SMTP activity, and other traffic that matches your alert settings.
 
- Ask
-Questions in plain language, answered from the history — with every query it ran listed underneath.
-⌘6
+ Group retained traffic by app, destination, or IP. Set a time range, inspect a spike, or save the breakdown to a local CSV.
 
- Sources
-Is data arriving, which device channels are active, and what can Flowlight account for? Focused Collector, Devices, and Coverage segments.
-⌘9
-
- Inspect
-Optional. What did the agent actually send, and which tool call made it? Decrypted requests, tool calls, results.
-⌘7
-
- Connections
-What is communicating? A zoomable Sankey map for app traffic and proved AI-agent paths, with exact list parity.
-⌘4
+ Explore all viewsMonitor Claude Code trafficCompare with Little Snitch
 
  Capture
 
@@ -1310,7 +1302,7 @@ e.g. Wireshark
 
  A monitor you don't have to monitor
 
- Stays on your MacOne local SQLite file. No account, no cloud sync, no telemetry.
+ Stays on your MacOne local SQLite file. No account, no cloud sync, no usage telemetry, and no automatic app crash reports.
 
  Metadata by defaultHostnames, ports and byte counts. Decrypting HTTPS is a separate mode you have to turn on, and it stays on your Mac.
 
@@ -1399,6 +1391,42 @@ Questions
  Is it really free?
 
  Yes. It's free software under the GPL-3.0: no paid tier, no data collection.
+
+---
+
+# Flowlight vs. Little Snitch for macOS
+URL: https://flowlight.xinbetween.com/compare/little-snitch/
+
+Flowlight vs. Little Snitch
+
+ Choose Little Snitch if your priority is deciding which connections to allow. Choose Flowlight if you want to investigate where apps and AI agents sent data, with optional rules for traffic you want to restrict.
+
+ On this page
+ Connection decisions
+ Traffic investigation
+ Capture and enforcement
+
+ If you want to approve or deny connections
+
+ Little Snitch is a commercial macOS firewall with a network monitor. Its interactive alerts help you decide whether to allow or deny a connection and save that decision as a rule. Flowlight starts with monitoring. You can add rules for traffic you want to restrict after reviewing it in Live, History, or AI Agents.
+
+ Little Snitch product page · Flowlight policies
+
+ If you want to investigate apps and AI agents
+
+ Flowlight keeps a local history of observed destinations and byte counts by app. Use History to find the app behind an upload spike, then use AI Agents to separate a coding agent’s model-provider traffic from other destinations. Flowlight can attribute traffic to a tool or MCP server when process or request evidence supports it. Attribution can remain unknown.
+
+ Optional HTTPS inspection shows details for supported traffic routed through Flowlight’s local proxy. Linking a request to a specific tool call depends on whether Flowlight can correlate them.
+
+ Monitor Claude Code with Flowlight · HTTPS inspection
+
+ What Flowlight can capture and block
+
+ Flowlight’s default sampler can miss short flows and cannot block traffic. Use the optional Network Extension to see flows macOS delivers to it and enforce matching configured policies. If another content filter occupies the macOS filter slot, Flowlight can still monitor with the sampler.
+
+ Flowlight is free, GPL-3.0 licensed, and runs on macOS 15 or later.
+
+ Install Flowlight · Capture coverage · Privacy · Threat model
 
 ---
 
@@ -1577,9 +1605,9 @@ Privacy
 
  It never records packet contents and never decrypts traffic, unless you turn on the optional HTTPS inspection for apps you route through it.
 
- Flowlight does not upload its traffic database and includes no telemetry, crash reporting or product analytics.
+ Flowlight does not upload its traffic database, collect usage telemetry or product analytics, or automatically send app crash reports.
 
- The app's own external requests and user-configured export paths are documented below.
+ The table below shows which external services the app contacts and when.
 
  What it records
 
@@ -1627,21 +1655,23 @@ Privacy
 
  RequestSent toWhat it containsWhen
 
- Update checkapi.github.comA standard HTTPS request for the latest release; GitHub sees your IP address and the Flowlight/<version> user agentAfter a clean quit and relaunch, and daily. Off switch in Settings › General
+ Update checkapi.github.comA standard HTTPS request for the latest release; GitHub sees your IP address and the Flowlight/<version> user agentDeveloper ID builds only. At launch when due or after a clean relaunch, daily, or when you check manually. Automatic checks can be turned off in Settings › General
 
- Update downloadgithub.comThe disk image and its checksum fileOnly when you click Download & Open
+ Update downloadGitHub release assetsHTTPS requests for the disk image and its checksum file. GitHub sees your IP address and the Flowlight/<version> user agentDeveloper ID builds only, when you choose to download an update
 
  Official rule-pack updateflowlight.xinbetween.comA standard HTTPS request to the fixed official feed for a publisher-signed catalog. The server sees your IP address, the Flowlight/<version> user agent, and conditional cache validators; it receives no traffic, pack settings, or device identifierAfter startup when due and then at most daily while healthy. On by default; off switch and manual Check Now under Policies › Managed packs
 
+ Software advisory catalog refreshflowlight.xinbetween.comAn HTTPS GET for the signed catalog at /advisories/v1/catalog.json. The server sees your IP address and any conditional cache validators. Software inventory and matches stay on your MacOnly when you refresh manually or opt in to automatic refresh in Settings › Data & Privacy
+
  Reverse DNSYour configured DNS resolverA lookup of an IP address's registered name, when no hostname was seenAs needed, in the sampler capture mode, which is the default until the Network Extension is running. No off switch: without it the sampler cannot name most connections. The Network Extension names them from the traffic itself and does not do this
 
- Network owner lookupTeam Cymru, over DNSPublic IP addresses with no known hostname. Private and reserved addresses never leave your MacOn by default. Off switch in Sources › Collector › Identify network owners
+ Network owner lookupTeam Cymru, over DNSPublic IP addresses with no known hostname. This lookup skips private and reserved addressesOn by default. Turn it off in Sources › Collector › Identify network owners
 
  Ask with a hosted modelThe provider you select: Anthropic, OpenAI, Google Gemini or a compatible endpointYour question and the results returned by the read-only Flowlight queries selected by the model. The traffic database itself is not uploadedOnly when you select a hosted provider and submit a question. The Ask screen shows the transmitted requests
 
- Collector exportThe OpenTelemetry or HTTP endpoint you configureThe fields shown in Settings › Export, such as traffic rollups and alerts. Authentication headers are stored in KeychainOnly after you configure an endpoint and enable export
-
  Inspected application trafficThe original destination requested by the inspected applicationThe application's request, forwarded through Flowlight's local proxy after decryptionOnly while HTTPS inspection is enabled and the application is explicitly routed through the proxy; the Store product does not change system proxy settings
+
+ Collector export is being removed in builds that ship the change, targeted for 0.18.13. Older builds that include it can still send traffic rollups and alerts to a configured collector if export is enabled. History CSV export is a local file save.
 
  Permissions
 
@@ -1681,8 +1711,15 @@ Releases
 
  Downloads, checksums and full notes for each version are on GitHub Releases.
 
+ 0.18.13
+November 28, 2026Latest
+
+ Keep the approved Developer ID filter across app-only updates. The filter’s version and build advance only when its shipped inputs change. Flowlight verifies that the active filter has the version and build it expects.
+
+ Remove Settings › Export. This build stops sending traffic rollups and alerts to configured OpenTelemetry or HTTP collectors, including after upgrades with export previously enabled. You can still save CSV files manually from History. Collector export across versions →
+
  0.18.12
-November 27, 2026Latest
+November 27, 2026
 
  Review local agent settings in Advisories. The new default Agent tab checks supported settings for permissions, instructions, hooks, plugins, skills, MCP servers, gateways, and provider configuration. Software contains the package inventory and signed advisory matching.
 
@@ -3167,7 +3204,7 @@ September 24, 2026
  from your own data. Nothing from HTTPS inspection can be exported — the payload types have nowhere to put a header or body.
 
  Auth headers live in the Keychain, and what Flowlight sends appears in Live and Reports like any other app's traffic.
- How it works →
+ What changed in later builds →
 
  Downloads and checksums →
 
@@ -3568,12 +3605,10 @@ Threat model
  response bodies for three days — the most sensitive thing it ever keeps. Credential headers are redacted by name and by word,
  which is a heuristic and not a guarantee; a header carrying a secret under a name nothing recognises can be recorded.
 
- The traffic database is never uploaded. Four smaller things do leave the Mac without being asked for, all of them named on
- the privacy page: the release update check; the fixed official rule-pack feed, which receives
- no traffic or pack settings; the network-owner lookup, which asks Team Cymru about public addresses with no hostname; and,
- while Flowlight is reading counters instead of running its extension, reverse DNS through the Mac's configured resolver.
- The first three have off switches. Reverse DNS does not, because on the sampler it is most of how a connection gets a name;
- it stops once the extension takes over. Ask with a hosted model sends far more than any of them, and stays off until configured.
+ Flowlight does not upload the traffic database, collect usage telemetry or product analytics, or automatically send app crash reports.
+ It can check for app updates and signed catalogs, look up public network owners, and use your DNS resolver for reverse DNS in sampler mode.
+ Software advisory matching stays local. Ask sends your question and bounded query results when you use a hosted model.
+ For request details, controls, and the scope of collector export removal, see the privacy page.
 
  Updates
 

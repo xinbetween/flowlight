@@ -111,12 +111,10 @@ nav: threat-model
       <p>Traffic metadata in a local SQLite database, with published retention. With HTTPS inspection on it also holds request and
         response bodies for three days — the most sensitive thing it ever keeps. Credential headers are redacted by name and by word,
         which is a heuristic and not a guarantee; a header carrying a secret under a name nothing recognises can be recorded.</p>
-      <p>The traffic database is never uploaded. Four smaller things do leave the Mac without being asked for, all of them named on
-        the <a href="{{link:privacy}}">privacy page</a>: the release update check; the fixed official rule-pack feed, which receives
-        no traffic or pack settings; the network-owner lookup, which asks Team Cymru about public addresses with no hostname; and,
-        while Flowlight is reading counters instead of running its extension, reverse DNS through the Mac's configured resolver.
-        The first three have off switches. Reverse DNS does not, because on the sampler it is most of how a connection gets a name;
-        it stops once the extension takes over. Ask with a hosted model sends far more than any of them, and stays off until configured.</p>
+      <p>Flowlight does not upload the traffic database, collect usage telemetry or product analytics, or automatically send app crash reports.
+        It can check for app updates and signed catalogs, look up public network owners, and use your DNS resolver for reverse DNS in sampler mode.
+        Software advisory matching stays local. Ask sends your question and bounded query results when you use a hosted model.
+        For request details, controls, and the scope of collector export removal, see the <a href="{{link:privacy}}#requests">privacy page</a>.</p>
 
       <h2 id="updates">Updates</h2>
       <p>Releases are signed with a Developer ID and notarized. The updater requires a published checksum and refuses a download

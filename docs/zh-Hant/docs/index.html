@@ -47,8 +47,8 @@
 <link rel="icon" href="../../assets/icon.png">
 <link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
 
-<link rel="stylesheet" href="../../assets/site.css?v=869ddb75">
-<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://flowlight.xinbetween.com/#website-zh-Hant", "url": "https://flowlight.xinbetween.com/zh-Hant/", "name": "Flowlight", "inLanguage": "zh-Hant", "publisher": {"@id": "https://flowlight.xinbetween.com/#publisher"}}, {"@type": "Organization", "@id": "https://flowlight.xinbetween.com/#publisher", "name": "xinbetween", "url": "https://flowlight.xinbetween.com/", "logo": "https://flowlight.xinbetween.com/assets/icon.png", "sameAs": ["https://github.com/xinbetween/flowlight"]}, {"@type": "WebPage", "@id": "https://flowlight.xinbetween.com/zh-Hant/docs/#webpage", "url": "https://flowlight.xinbetween.com/zh-Hant/docs/", "name": "Flowlight 說明文件", "description": "安裝 Flowlight、讓流量有名字、看懂各個畫面、調整 AI 代理規則，以及乾淨地解除安裝。", "inLanguage": "zh-Hant", "isPartOf": {"@id": "https://flowlight.xinbetween.com/#website-zh-Hant"}, "dateModified": "2026-11-27"}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Flowlight", "item": "https://flowlight.xinbetween.com/zh-Hant/"}, {"@type": "ListItem", "position": 2, "name": "Flowlight 說明文件", "item": "https://flowlight.xinbetween.com/zh-Hant/docs/"}]}, {"@type": "FAQPage", "@id": "https://flowlight.xinbetween.com/zh-Hant/docs/#faq", "mainEntity": [{"@type": "Question", "name": "macOS 為什麼向 Flowlight 要求存取我的「桌面」或「文件」？", "acceptedAnswer": {"@type": "Answer", "text": "只因為你把它指向了其中一個裡面的專案檔案夾。預設情況下，Flowlight 只從你個人專屬檔案夾中的那些檔案夾 讀取代理設定，絕不會碰那三個檔案夾。"}}, {"@type": "Question", "name": "Flowlight 看得到我的全部流量，還是會漏掉一些？", "acceptedAnswer": {"@type": "Answer", "text": "這取決於你用哪個擷取引擎，而差別並不細微。預設的取樣器每秒讀取一次 macOS 的位元組 累計計數器並記錄變化量，所以長時間的傳輸計得很精確 — 但在兩次讀取之間開啟又關閉的連線， 完全不會出現。網路延伸功能則是每建立一條連線 macOS 就會呼叫它，所以連五毫秒的請求也會被記錄。 如果你要監看一個會發出大量短請求的 AI 代理，請從「來源 › 收集器」安裝 延伸功能。完整的比較就在上面。"}}, {"@type": "Question", "name": "我開啟了網路延伸功能，卻什麼都沒出現。取樣器倒是很正常。", "acceptedAnswer": {"@type": "Answer", "text": "幾乎都是因為那個位置已經被另一個內容過濾器佔住了。macOS 一次只執行一個內容過濾器，而 企業安全軟體通常會把它拿下 — Palo Alto Networks GlobalProtect、CrowdStrike Falcon 之類。Flowlight 的 過濾器照樣會安裝、啟用並連接，所以「來源 › 收集器」會說已連接過濾器延伸功能，但 macOS 從來不會交給它 任何一條連線，畫面也就一直空著。「來源 › 收集器」會列出它找到的過濾器，並提議把你切回 取樣器：取樣器不使用過濾器，也能和它們並存。你只會損失非常短的連線 （見比較表），其他一切的記錄方式都相同。"}}, {"@type": "Question", "name": "Flowlight 更新之後，延伸功能就不動了。", "acceptedAnswer": {"@type": "Answer", "text": "0.2.5 之前的版本有這個問題：macOS 會一直執行最後一次啟用的那個延伸功能建置版本，所以更新之後 延伸功能還是舊版，而 macOS 會拒絕版本不一致的兩者之間的連接。從 0.2.5 起，Flowlight 會在啟動時檢查 並自行重新啟用過濾器。如果你用的是更舊的版本，請在「來源 › 收集器」中按一次「安裝並啟用過濾器」。"}}, {"@type": "Question", "name": "「來源 › 收集器」還有別的問題，而我不知道是什麼。", "acceptedAnswer": {"@type": "Answer", "text": "執行這個指令，然後讀它印出的內容 — 它只回報狀態和計數，絕不包含 Flowlight 記錄下來的任何流量內容： curl -fsSL https://raw.githubusercontent.com/xinbetween/flowlight/main/scripts/diagnose.sh | zsh拷貝 它會顯示安裝了哪些延伸功能、macOS 是否真的啟動了 Flowlight 的過濾器，以及最近一次記錄是多久以前。 把結果貼到問題回報裡。"}}, {"@type": "Question", "name": "Flowlight 會把關於我的任何東西送到別處嗎？", "acceptedAnswer": {"@type": "Answer", "text": "沒有帳號、沒有遙測、也沒有分析，而且你的流量資料庫從不上傳。隱私頁面列出每項要求：版本與簽署規則套件檢查，以及選用的網路擁有者查詢都有關閉開關；反向 DNS 只在取樣器模式執行且沒有開關，因為少了它，大多數連線將無法命名。"}}, {"@type": "Question", "name": "它會讓我的 Mac 變慢或耗電嗎？", "acceptedAnswer": {"@type": "Answer", "text": "視窗關著時，Flowlight 幾乎什麼都不做：只維持選單列上的速率，並每秒寫入一列資料。網路延伸功能 比備用的取樣器更省，後者每秒都會啟動一個短命的 nettop 程序。"}}, {"@type": "Question", "name": "它能封鎖連線嗎？", "acceptedAnswer": {"@type": "Answer", "text": "可以，搭配網路延伸功能。代理的允許清單除了警示也能拒絕，規則可以封鎖一個 App、 一個目標或一個 URL，時間長短由你決定，而防護機制可以在工具送到模型面前之前， 先把它從代理手上拿走。在你要求之前不會封鎖任何東西，而每一次拒絕都帶著它的退路。"}}, {"@type": "Question", "name": "我一定要用網路延伸功能嗎？", "acceptedAnswer": {"@type": "Answer", "text": "不用。取樣器不需要任何權限授權，也涵蓋了大部分流量。延伸功能額外提供短於一秒的流量、以程式碼 簽章歸屬、不需封包擷取設定也能取得主機名稱，而且它是唯一能拒絕連線的引擎。"}}, {"@type": "Question", "name": "如果我解除安裝，我的資料會怎樣？", "acceptedAnswer": {"@type": "Answer", "text": "所有資料都在 ~/Library/Application Support/Flowlight。刪掉那個檔案夾就沒了；封包擷取輔助程式和 檢查用的憑證請見解除安裝。"}}]}]}</script>
+<link rel="stylesheet" href="../../assets/site.css?v=67838b65">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://flowlight.xinbetween.com/#website-zh-Hant", "url": "https://flowlight.xinbetween.com/zh-Hant/", "name": "Flowlight", "inLanguage": "zh-Hant", "publisher": {"@id": "https://flowlight.xinbetween.com/#publisher"}}, {"@type": "Organization", "@id": "https://flowlight.xinbetween.com/#publisher", "name": "xinbetween", "url": "https://flowlight.xinbetween.com/", "logo": "https://flowlight.xinbetween.com/assets/icon.png", "sameAs": ["https://github.com/xinbetween/flowlight"]}, {"@type": "WebPage", "@id": "https://flowlight.xinbetween.com/zh-Hant/docs/#webpage", "url": "https://flowlight.xinbetween.com/zh-Hant/docs/", "name": "Flowlight 說明文件", "description": "安裝 Flowlight、讓流量有名字、看懂各個畫面、調整 AI 代理規則，以及乾淨地解除安裝。", "inLanguage": "zh-Hant", "isPartOf": {"@id": "https://flowlight.xinbetween.com/#website-zh-Hant"}, "dateModified": "2026-11-28"}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Flowlight", "item": "https://flowlight.xinbetween.com/zh-Hant/"}, {"@type": "ListItem", "position": 2, "name": "Flowlight 說明文件", "item": "https://flowlight.xinbetween.com/zh-Hant/docs/"}]}, {"@type": "FAQPage", "@id": "https://flowlight.xinbetween.com/zh-Hant/docs/#faq", "mainEntity": [{"@type": "Question", "name": "macOS 為什麼向 Flowlight 要求存取我的「桌面」或「文件」？", "acceptedAnswer": {"@type": "Answer", "text": "只因為你把它指向了其中一個裡面的專案檔案夾。預設情況下，Flowlight 只從你個人專屬檔案夾中的那些檔案夾 讀取代理設定，絕不會碰那三個檔案夾。"}}, {"@type": "Question", "name": "Flowlight 看得到我的全部流量，還是會漏掉一些？", "acceptedAnswer": {"@type": "Answer", "text": "這取決於你用哪個擷取引擎，而差別並不細微。預設的取樣器每秒讀取一次 macOS 的位元組 累計計數器並記錄變化量，所以長時間的傳輸計得很精確 — 但在兩次讀取之間開啟又關閉的連線， 完全不會出現。網路延伸功能則是每建立一條連線 macOS 就會呼叫它，所以連五毫秒的請求也會被記錄。 如果你要監看一個會發出大量短請求的 AI 代理，請從「來源 › 收集器」安裝 延伸功能。完整的比較就在上面。"}}, {"@type": "Question", "name": "我開啟了網路延伸功能，卻什麼都沒出現。取樣器倒是很正常。", "acceptedAnswer": {"@type": "Answer", "text": "幾乎都是因為那個位置已經被另一個內容過濾器佔住了。macOS 一次只執行一個內容過濾器，而 企業安全軟體通常會把它拿下 — Palo Alto Networks GlobalProtect、CrowdStrike Falcon 之類。Flowlight 的 過濾器照樣會安裝、啟用並連接，所以「來源 › 收集器」會說已連接過濾器延伸功能，但 macOS 從來不會交給它 任何一條連線，畫面也就一直空著。「來源 › 收集器」會列出它找到的過濾器，並提議把你切回 取樣器：取樣器不使用過濾器，也能和它們並存。你只會損失非常短的連線 （見比較表），其他一切的記錄方式都相同。"}}, {"@type": "Question", "name": "Flowlight 更新之後，延伸功能就不動了。", "acceptedAnswer": {"@type": "Answer", "text": "0.2.5 之前的版本有這個問題：macOS 會一直執行最後一次啟用的那個延伸功能建置版本，所以更新之後 延伸功能還是舊版，而 macOS 會拒絕版本不一致的兩者之間的連接。從 0.2.5 起，Flowlight 會在啟動時檢查 並自行重新啟用過濾器。如果你用的是更舊的版本，請在「來源 › 收集器」中按一次「安裝並啟用過濾器」。"}}, {"@type": "Question", "name": "「來源 › 收集器」還有別的問題，而我不知道是什麼。", "acceptedAnswer": {"@type": "Answer", "text": "執行這個指令，然後讀它印出的內容 — 它只回報狀態和計數，絕不包含 Flowlight 記錄下來的任何流量內容： curl -fsSL https://raw.githubusercontent.com/xinbetween/flowlight/main/scripts/diagnose.sh | zsh拷貝 它會顯示安裝了哪些延伸功能、macOS 是否真的啟動了 Flowlight 的過濾器，以及最近一次記錄是多久以前。 把結果貼到問題回報裡。"}}, {"@type": "Question", "name": "Flowlight 會把關於我的任何東西送到別處嗎？", "acceptedAnswer": {"@type": "Answer", "text": "Flowlight 不需要帳號。 Flowlight 不會上傳流量資料庫，不收集使用遙測或產品分析資料，也不會自動傳送 App 當機報告。 對外請求包括 App 與目錄更新、DNS 查詢，以及透過託管模型提問時送出的請求。 查看每項請求會在何時送出哪些資料。"}}, {"@type": "Question", "name": "它會讓我的 Mac 變慢或耗電嗎？", "acceptedAnswer": {"@type": "Answer", "text": "視窗關著時，Flowlight 幾乎什麼都不做：只維持選單列上的速率，並每秒寫入一列資料。網路延伸功能 比備用的取樣器更省，後者每秒都會啟動一個短命的 nettop 程序。"}}, {"@type": "Question", "name": "它能封鎖連線嗎？", "acceptedAnswer": {"@type": "Answer", "text": "可以，搭配網路延伸功能。代理的允許清單除了警示也能拒絕，規則可以封鎖一個 App、 一個目標或一個 URL，時間長短由你決定，而防護機制可以在工具送到模型面前之前， 先把它從代理手上拿走。在你要求之前不會封鎖任何東西，而每一次拒絕都帶著它的退路。"}}, {"@type": "Question", "name": "我一定要用網路延伸功能嗎？", "acceptedAnswer": {"@type": "Answer", "text": "不用。取樣器不需要任何權限授權，也涵蓋了大部分流量。延伸功能額外提供短於一秒的流量、以程式碼 簽章歸屬、不需封包擷取設定也能取得主機名稱，而且它是唯一能拒絕連線的引擎。"}}, {"@type": "Question", "name": "如果我解除安裝，我的資料會怎樣？", "acceptedAnswer": {"@type": "Answer", "text": "所有資料都在 ~/Library/Application Support/Flowlight。刪掉那個檔案夾就沒了；封包擷取輔助程式和 檢查用的憑證請見解除安裝。"}}]}]}</script>
 </head>
 <body>
 <a class="skip" href="#main" style="position:absolute;left:-999px">跳至內容</a>
@@ -76,7 +76,7 @@
   <section class="page-head"><div class="wrap">
     <p class="eyebrow">說明文件</p>
     <h1>使用 Flowlight</h1>
-    <p class="lede">從第一次啟動到調整代理規則，全都在這裡。Flowlight 0.18.12，macOS 15 或以上版本。</p>
+    <p class="lede">從第一次啟動到調整代理規則，全都在這裡。Flowlight 0.18.13，macOS 15 或以上版本。</p>
   </div></section>
   <div class="wrap prose-wrap">
     <nav class="toc" aria-label="本頁內容">
@@ -108,7 +108,7 @@
         </div>
         <div class="toc-group">
           <strong>設定與資料</strong>
-          <a href="#focus">焦點模式</a><a href="#background">背景執行</a><a href="#export">匯出</a>
+          <a href="#focus">焦點模式</a><a href="#background">背景執行</a><a href="#export">CSV 匯出</a>
           <a href="#data">你的資料</a><a href="#updates">更新</a>
           <a href="#demo">示範模式</a><a href="#uninstall">解除安裝</a>
         </div>
@@ -251,7 +251,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
         一個沒有名稱的位址。</p>
       <p>現在每一筆流量都帶著一個<strong>出口</strong>：<em>「網路」</em>、<em>「點對點 Wi-Fi」</em>、<em>「這台 Mac」</em>（回路，
         從未離開這台機器）或<em>「通道」</em>（在 VPN 內部；之後去了哪裡在這裡看不到）。你可以從「歷史」工具列把歷史限定到
-        其中一種，這項資訊也會隨 CSV 匯出，以及傳送給收集器的資料一起帶走。</p>
+        其中一種，這項資訊也會保留在匯出的 CSV 檔案中。</p>
       <p><strong>點對點的列是以開啟它的功能命名</strong> — <code>AirDrop and Handoff · nearby device</code>、
         <code>Continuity · nearby device</code> — 因為連結本地位址什麼也說明不了，而同一空間裡的那台裝置沒有這台 Mac
         學得到的名稱。直接使用無線電的 App 則保留自己的名稱，對它來說那才是誠實的答案。</p>
@@ -573,34 +573,9 @@ open build/Build/Products/Release/Flowlight.app</pre>
       <p>結束 Flowlight 會停止取樣器，但不會停止網路延伸功能：系統延伸功能是獨立運作的，所以在你到
         <strong>「來源 › 收集器」</strong>停用或解除安裝它之前，過濾器會繼續檢查連線。</p>
 
-      <h2 id="export">匯出到 OpenTelemetry 或 SIEM</h2>
-      <p><strong>在你設定之前都是關閉的，而且沒有什麼 Flowlight 服務可以傳送。</strong>端點由你指定 — 你自己的
-        收集器、你自己的 SIEM — 在你指定之前，什麼都不會送出去。位置在「設定」› 「匯出」。</p>
-      <ul>
-        <li><strong>OTLP over HTTP</strong>，內文是 JSON：彙總資料送到 <code>/v1/metrics</code>，警示送到 <code>/v1/logs</code>，
-          因為警示是一個附帶一句說明的事件，而指標會把那句話丟掉。另外也提供以換行分隔的 JSON，
-          給只想要一行一筆的收集器。</li>
-        <li><strong>究竟有什麼會送出去，面板上都逐欄列出</strong>，而且在送出任何東西之前，<em>預覽</em>會用你
-          自己的資料組出一份真實的內容給你看。</li>
-        <li><strong>絕不包含 HTTPS 檢查的任何內容。</strong>沒有標頭、沒有內文、沒有工具呼叫 — 匯出只能承載
-          彙總資料和警示，所以就算出錯，它們也無處可去。</li>
-        <li>驗證標頭存放在你的登入鑰匙串，而不是偏好設定中。畫面上只會顯示它們的名稱。</li>
-        <li><strong>Flowlight 送出的東西會出現在 Flowlight 裡</strong>，在「即時」和「歷史」中，和其他 App 的流量一樣 — 包含
-          位於 <code>127.0.0.1</code> 的收集器。</li>
-      </ul>
-      <p>有兩點要有心理準備：彙總資料大約落後兩分鐘才折算完成，所以間隔設得比一分鐘還短，只是查詢得
-        更頻繁，資料並不會更早到；另外，<strong>「測試連線」</strong>證明的是端點有回應，不是它驗證過你的憑證 —
-        「上次成功匯出」那一行才是誠實的訊號。</p>
-
-      <p><strong>在任何東西離開這台 Mac 之前。</strong>Flowlight 要求你 Mac 上的每個 App 說明它送出什麼、送到哪裡。
-        匯出是 Flowlight 自己唯一會送出實質內容的地方，所以同一套揭露也適用於它。把開關打開並不會開始匯出，它打開的是一頁說明：
-        寫明收集器是誰，用直白的話講清連線是否加密，還是所有內容都會以路徑上任何東西都讀得到的狀態經過網路，
-        把你的設定將要送出的欄位逐個列出、每個都附上一句解釋，並寫出附加在請求上的標頭名稱。
-        標頭的<em>值</em>永遠不會顯示 — 它們存放在鑰匙串裡，而一個為了證明權杖正在被送出就把它印出來的畫面，正是它所警告的那種東西。</p>
-      <p>核准綁定的是被揭露的內容，而不是曾經同意過這件事。改掉目標、把 HTTPS 換成不加密的 HTTP、改掉格式、把主機名稱打開、加入一個標頭、
-        在彙總資料之外也開始送出警示 — Flowlight 就會停下來再問一次，因為送出去的東西已經不是你同意過的了。更換權杖不會再問：
-        那個值從來就不是揭露的一部分。把匯出關掉會完全撤回核准，所以再次打開是一次新的決定，對照的是那時設定裡寫著的內容。</p>
-      <p>這道檢查位在位元組將要離開的那個點上，而不是只在設定畫面裡 — 所以就算將來有個畫面忘了詢問，它也照樣送不出去。</p>
+      <h2 id="export">將歷史記錄匯出為 CSV</h2>
+      <p>在<strong>歷史</strong>中使用匯出按鈕，將 CSV 檔案儲存到你選擇的位置。Flowlight 儲存檔案時不會將它傳送到收集器。</p>
+      <p id="collector-export-retirement">包含這項變更的組建會移除收集器匯出功能，預計版本為 0.18.13。仍有此功能的舊版如果啟用了匯出，仍可將流量彙總資料和警示傳送到已設定的收集器。</p>
 
       <h2 id="data">你的資料</h2>
       <p>所有資料都在 <code>~/Library/Application Support/Flowlight/traffic.sqlite</code>。每秒的資料列保留 6 小時
@@ -661,7 +636,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
           它會顯示安裝了哪些延伸功能、macOS 是否真的啟動了 Flowlight 的過濾器，以及最近一次記錄是多久以前。
           把結果貼到<a href="https://github.com/xinbetween/flowlight/issues">問題回報</a>裡。</dd>
         <dt><strong>Flowlight 會把關於我的任何東西送到別處嗎？</strong></dt>
-        <dd>沒有帳號、沒有遙測、也沒有分析，而且你的流量資料庫從不上傳。<a href="../../zh-Hant/privacy/">隱私頁面</a>列出每項要求：版本與簽署規則套件檢查，以及選用的網路擁有者查詢都有關閉開關；反向 DNS 只在取樣器模式執行且沒有開關，因為少了它，大多數連線將無法命名。</dd>
+        <dd>Flowlight 不需要帳號。 Flowlight 不會上傳流量資料庫，不收集使用遙測或產品分析資料，也不會自動傳送 App 當機報告。 對外請求包括 App 與目錄更新、DNS 查詢，以及透過託管模型提問時送出的請求。 <a href="../../zh-Hant/privacy/#requests">查看每項請求會在何時送出哪些資料</a>。</dd>
         <dt><strong>它會讓我的 Mac 變慢或耗電嗎？</strong></dt>
         <dd>視窗關著時，Flowlight 幾乎什麼都不做：只維持選單列上的速率，並每秒寫入一列資料。網路延伸功能
           比備用的取樣器更省，後者每秒都會啟動一個短命的 <code>nettop</code> 程序。</dd>
@@ -721,7 +696,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
     </div>
     <div class="legal">
       <span>© 2026 Flowlight 貢獻者。Flowlight 是自由軟體，依 <a href="https://github.com/xinbetween/flowlight/blob/main/LICENSE">GNU General Public License v3.0</a> 發布。</span>
-      <span>版本 0.18.12 · 與 Apple 及本站提及的任何 AI 供應商均無關聯。</span>
+      <span>版本 0.18.13 · 與 Apple 及本站提及的任何 AI 供應商均無關聯。</span>
     </div>
   </div>
 </footer>
@@ -746,6 +721,65 @@ open build/Build/Products/Release/Flowlight.app</pre>
     });
   });
 
+  // Without JavaScript, all five screenshots remain readable and the links jump to them.
+  document.querySelectorAll(".ui-showcase").forEach(function (showcase) {
+    var list = showcase.querySelector(".showcase-tabs");
+    var tabs = Array.from(list.querySelectorAll("a"));
+    var panels = tabs.map(function (tab) { return document.getElementById(tab.hash.slice(1)); });
+    if (!tabs.length || panels.some(function (panel) { return !panel || !showcase.contains(panel); })) return;
+
+    var desktop = matchMedia("(min-width: 761px)");
+    list.setAttribute("role", "tablist");
+    list.setAttribute("aria-labelledby", showcase.getAttribute("aria-labelledby"));
+    function setOrientation() {
+      list.setAttribute("aria-orientation", desktop.matches ? "vertical" : "horizontal");
+    }
+    setOrientation();
+    desktop.addEventListener("change", setOrientation);
+    showcase.setAttribute("data-enhanced", "");
+
+    function select(index, focus) {
+      tabs.forEach(function (tab, position) {
+        var active = position === index;
+        tab.setAttribute("aria-selected", String(active));
+        tab.tabIndex = active ? 0 : -1;
+        panels[position].hidden = !active;
+      });
+      if (focus) tabs[index].focus();
+    }
+
+    tabs.forEach(function (tab, index) {
+      var panel = panels[index];
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-controls", panel.id);
+      panel.setAttribute("role", "tabpanel");
+      panel.setAttribute("aria-labelledby", tab.id);
+      panel.tabIndex = 0;
+      tab.addEventListener("click", function (event) {
+        event.preventDefault();
+        select(index, false);
+      });
+      tab.addEventListener("keydown", function (event) {
+        var next;
+        if (event.key === "Home") next = 0;
+        if (event.key === "End") next = tabs.length - 1;
+        if (event.key === " ") next = index;
+        if (event.key === (desktop.matches ? "ArrowDown" : "ArrowRight")) next = (index + 1) % tabs.length;
+        if (event.key === (desktop.matches ? "ArrowUp" : "ArrowLeft")) next = (index + tabs.length - 1) % tabs.length;
+        if (next === undefined) return;
+        event.preventDefault();
+        select(next, true);
+      });
+    });
+
+    var initial = tabs.findIndex(function (tab) { return tab.hash === location.hash; });
+    select(Math.max(0, initial), false);
+    window.addEventListener("hashchange", function () {
+      var index = tabs.findIndex(function (tab) { return tab.hash === location.hash; });
+      if (index >= 0) select(index, false);
+    });
+  });
+
   // The table of contents starts collapsed on a phone. It is marked open in the markup so that without
   // JavaScript — or on a desktop, where the summary is hidden — it is simply a list.
   (function () {
@@ -758,7 +792,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
   // exactly the same.
   (function () {
     var reduced = matchMedia("(prefers-reduced-motion: reduce)");
-    if (reduced.matches || !("IntersectionObserver" in window)) return;
+    if (reduced.matches || document.querySelector(".ui-showcase") || !("IntersectionObserver" in window)) return;
     var targets = document.querySelectorAll("section.band > .wrap, .shot .wrap");
     if (!targets.length) return;
     var observer = new IntersectionObserver(function (entries) {

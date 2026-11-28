@@ -143,8 +143,6 @@ final class TrafficMonitor: ObservableObject {
     let db: TrafficDatabase
     /// Opt-in HTTPS inspection (off by default).
     let inspection = InspectionController()
-    /// Opt-in export to a collector the user chooses (off by default, and there is no default endpoint).
-    let exporter = ExportController()
     /// Everything Flowlight has been told to block or allow, and what those rules have done.
     let rules = RuleStore()
     /// Official managed destination lists, kept separate from human-authored rules and disabled by default.
@@ -346,10 +344,7 @@ final class TrafficMonitor: ObservableObject {
         }
         engine.onAlert = { [weak self] alerts in
             Notifier.post(alerts)
-            Task { @MainActor in
-                self?.exporter.record(alerts)
-                self?.refreshAlertCount()
-            }
+            Task { @MainActor in self?.refreshAlertCount() }
         }
     }
 
@@ -539,16 +534,6 @@ final class TrafficMonitor: ObservableObject {
         inspection.onGuardrailHit = { [weak self] event in
             Task { @MainActor in self?.guardrails.record([event]) }
         }
-        // Export reads ordinary traffic from the same minute rollups as Reports, but lineage metadata crosses an
-        // external trust boundary and therefore comes from the provenance-aware projection.
-        exporter.start(rollups: { [weak self] from, to in
-            guard let self else { return [] }
-            return try await self.read { try $0.exportRows(.minute, from: from, to: to) }
-                .map { ExportRollup($0, from: from, to: to) }
-        }, recentAlerts: { [weak self] limit in
-            guard let self else { return [] }
-            return try await self.read { try $0.alerts(limit: limit) }.map(ExportAlert.init)
-        })
         Notifier.configure()
         // Either kind of notification needs permission: anomaly alerts, or "a new version is available".
         let defaults = UserDefaults.standard
@@ -1112,11 +1097,10 @@ final class TrafficMonitor: ObservableObject {
         extensionVersionRepairing(check)
     }
 
-    /// macOS found the installed extension is a different version from this app — which is what an upgrade
-    /// always leaves behind for a moment. Replacing it takes longer than the redial ladder's patience, so the
-    /// ladder is reset and the status says what is happening rather than reporting silence.
+    /// macOS found the installed extension differs from the bundled filter. Replacement can outlast the
+    /// reconnect attempts, so reset them and report the replacement in progress.
     func extensionVersionRepairing(_ check: ExtensionManager.VersionCheck) {
-        status = L("The installed filter extension is %@ and this app is %@ — macOS is replacing it. Capture resumes once it has.",
+        status = L("The installed filter extension is %@ and the bundled filter is %@ — macOS is replacing it. Capture resumes once it has.",
                    check.installedDescription, check.expectedVersion)
         if let extensionSource = source as? ExtensionTrafficSource {
             extensionSource.versionRepairStarted()
@@ -1232,7 +1216,6 @@ final class TrafficMonitor: ObservableObject {
                 reply(true)
                 Notifier.post(alerts)
                 await MainActor.run {
-                    self.exporter.record(alerts)
                     self.refreshAlertCount()
                     self.dataVersion += 1
                 }
@@ -1543,11 +1526,6 @@ final class TrafficMonitor: ObservableObject {
         }
     }
 
-    /// How Flowlight is set up, for the Ask panel to answer questions about the app rather than about traffic.
-    ///
-    /// Read on the main actor and handed to the query that needs it, so nothing reaches across threads for it.
-    /// Settings only: no keys, no export headers, no endpoint. Those live in the Keychain and have no business
-    /// travelling to a model to answer "is export on?".
     private var askCaptureSource: String {
         #if APP_STORE
         return extensionFellBack ? "Network Extension unavailable" : "Network Extension"
@@ -1556,6 +1534,7 @@ final class TrafficMonitor: ObservableObject {
         #endif
     }
 
+    /// Snapshot settings on the main actor so Ask queries can run without reading live state or credentials.
     func askEnvironment() -> AskEnvironment {
         AskEnvironment(
             appVersion: ExtensionManager.appVersion,
@@ -1573,8 +1552,6 @@ final class TrafficMonitor: ObservableObject {
             canBlock: canBlock,
             inspecting: inspection.enabled && inspection.running,
             inspectionScope: inspection.scope.title,
-            exportEnabled: exporter.configuration.isReady,
-            exportConfigured: exporter.configuration.endpointURL != nil,
             focus: focus.isEmpty ? "" : "\(focus.bundleIDs.count) apps, \(focus.hosts.count) destinations",
             backgroundOnly: UserDefaults.standard.bool(forKey: AnomalySettings.Keys.backgroundOnly),
             watchingBluetooth: devices.watchingBluetooth,

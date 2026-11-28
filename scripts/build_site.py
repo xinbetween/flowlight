@@ -429,8 +429,10 @@ def structured_data(meta, body, lang="en", docs_url=f"{DOMAIN}/docs/#install"):
     graph = [site, publisher, page]
 
     if path == localized("/", lang):
+        app_id = f"{DOMAIN}/#app{tag}"
+        page["mainEntity"] = {"@id": app_id}
         graph.append({
-            "@type": "SoftwareApplication", "@id": f"{DOMAIN}/#app{tag}", "name": "Flowlight",
+            "@type": "SoftwareApplication", "@id": app_id, "name": "Flowlight",
             "description": desc, "url": home, "applicationCategory": "SecurityApplication",
             "applicationSubCategory": "Network monitor", "operatingSystem": "macOS 15 or later",
             "softwareVersion": VERSION, "downloadUrl": DMG, "installUrl": docs_url,
@@ -647,15 +649,30 @@ def build():
         markup = html.unescape(fill(markup, {"root": DOMAIN + "/", "nav": "", "strings": nf,
                                              "links": {s: DOMAIN + english[s][0]["path"] for s in english} | {"home": DOMAIN + "/"}}))
         return re.sub(r"\n\s*\n+", "\n\n", re.sub(r"[ \t]+", " ", markup)).strip()
-    llms = [f"# Flowlight\n\n> Free, open-source (GPL-3.0) application-aware network monitor for macOS, with focused visibility into"
-            f" AI agents. It attributes observed TCP and UDP activity to the application that made it and records the destination, protocol and"
-            f" byte counts, keeping local history from second to year. Recognized AI agents are listed by name along with the tools and MCP"
-            f" servers they start, under per-agent allowlists. It can also refuse, once asked: a rule blocks an application, a destination or a"
-            f" URL for as long as you specify, and a guardrail withholds a tool from an agent before its model is offered it. Runs on macOS 15"
-            f" or later; capture is by a sampler or a Network Extension. Current version: {VERSION}.\n",
-            f"- [Download Flowlight.dmg]({DMG})", f"- [Source code](https://github.com/{REPO})"]
-    llms += [f"- [{m['title']}]({DOMAIN}{m['path']}): {m['description']}" for m, _ in english_pages]
-    llms += [f"- [Full text for LLMs]({DOMAIN}/llms-full.txt)"]
+    llms = [
+        "# Flowlight\n",
+        "> Flowlight is a free, GPL-3.0-licensed network monitor for macOS 15 or later that records observed app traffic locally."
+        " It shows destinations and data volumes and can attribute network activity to AI agents, their tools, and MCP servers when evidence is available.\n",
+        f"Install Flowlight {VERSION} with `brew install --cask xinbetween/tap/flowlight`.\n",
+        "## Documentation\n",
+    ]
+    for stem, label in (
+        ("docs", "Documentation and installation"),
+        ("privacy", "Privacy policy"),
+        ("threat-model", "Threat model"),
+        ("claude-code", "Monitor Claude Code network activity"),
+        ("little-snitch", "Flowlight vs. Little Snitch"),
+        ("plugins", "Plugins"),
+        ("releases", "Release notes"),
+    ):
+        llms.append(f"- [{label}]({DOMAIN}{where(stem, 'en')})")
+    llms.extend([
+        "\n## Optional\n",
+        f"- [Download Flowlight.dmg]({DMG})",
+        f"- [Source code](https://github.com/{REPO})",
+        f"- [About Flowlight]({DOMAIN}{where('about', 'en')})",
+        f"- [Full text for LLMs]({DOMAIN}/llms-full.txt)",
+    ])
     (OUT / "llms.txt").write_text("\n".join(llms) + "\n")
     (OUT / "llms-full.txt").write_text("\n\n---\n\n".join(f"# {m['title']}\nURL: {DOMAIN}{m['path']}\n\n{text_of(b)}" for m, b in english_pages) + "\n")
     print(f"  + 404.html, sitemap.xml, robots.txt, llms.txt, llms-full.txt · version {VERSION} · "

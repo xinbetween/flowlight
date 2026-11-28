@@ -42,9 +42,6 @@ struct SettingsView: View {
 
             DataPrivacySettingsTab()
                 .tabItem { Label(L("Data & Privacy"), systemImage: "hand.raised.square") }
-
-            ExportSettingsTab()
-                .tabItem { Label(L("Export"), systemImage: "arrow.up.forward.square") }
         }
         .frame(width: 540)
     }

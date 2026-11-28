@@ -7,10 +7,9 @@ nav: home
   <section class="hero">
     <div class="wrap">
       <div>
-        <p class="eyebrow">Inteligência de rede por aplicação · macOS 15+</p>
-        <h1 style="margin-top:16px">Veja a atividade de rede das suas apps.<br><span class="flow">Compreenda os seus agentes de IA.</span></h1>
-        <p class="lede">O Flowlight mostra que aplicações se ligam, para onde vão e quantos dados movem. Nos agentes de IA, segue o rasto das ferramentas,
-          dos servidores MCP e dos destinos — para que anfitriões desconhecidos, canais sensíveis e envios fora do normal saltem à vista.</p>
+        <p class="eyebrow">Monitorização de rede de código aberto · macOS 15+ · GPL-3.0 · Sem telemetria de utilização</p>
+        <h1 style="margin-top:16px">Veja para onde os seus agentes de IA enviam os seus dados.</h1>
+        <p class="lede">Os agentes de programação leem ficheiros, executam comandos da shell e iniciam servidores MCP. O Flowlight mostra os destinos a que as suas apps e agentes se ligam, associa os pedidos compatíveis às chamadas de ferramentas quando possível e permite recusar ligações com as regras que ativar.</p>
         <div class="cta">
           <div class="install-choices">
           <a class="btn btn-primary install-choice direct-download" href="{{dmg}}">
@@ -25,7 +24,7 @@ nav: home
           </a>
           <p class="brew"><code>brew install --cask xinbetween/tap/flowlight</code><button type="button" class="copy" data-copy="brew install --cask xinbetween/tap/flowlight">Copiar</button></p>
           </div>
-          <p class="meta-row"><span>v{{version}}</span><span>macOS 15+</span><span>Universal</span><span>GPL-3.0</span><span>Sem telemetria</span></p>
+          <p class="meta-row"><span>Validado pela Apple</span><span>SQLite local</span><span>Universal</span><span>v{{version}}</span></p>
         </div>
       </div>
 
@@ -53,21 +52,14 @@ nav: home
     </div>
   </section>
 
-  <section class="shot" aria-label="Captura de ecrã">
-    <div class="wrap">
-      <div class="frame"><img src="{{root}}assets/screenshots/visualize.png" width="1600" height="994"
-        alt="O mapa de atividade de IA do Flowlight. Os cartões de agentes passam por ferramentas atribuídas e gateways configurados; a rota observada do magpie para o Flowlight ramifica-se depois para serviços LLM e domínios. A largura das faixas mostra o tráfego do período."></div>
-      <p class="caption">Veja a rota de IA real: agentes, ferramentas atribuídas, gateways configurados, a etapa de proxy observada pelo Flowlight e destinos exatos. A largura mostra o total recebido e enviado no período selecionado. Com dados de demonstração.</p>
-    </div>
+  <section class="operating-modes" aria-label="Como usar o Flowlight">
+    <dl class="wrap">
+      <div><dt>Observar <span>Predefinição</span></dt><dd>Veja os destinos observados e os volumes em bytes das apps, dos agentes e das ferramentas que lhes são atribuídas, sem usar um proxy HTTPS.</dd></div>
+      <div><dt>Aplicar regras <span>Opcional</span></dt><dd>Ative a extensão de rede para recusar ligações que correspondam às suas políticas, incluindo tráfego para destinos fora da lista de permissões de um agente.</dd></div>
+      <div><dt>Inspecionar <span>Opcional</span></dt><dd>Encaminhe as apps escolhidas por um proxy HTTPS local. Analise os pedidos compatíveis e as chamadas de ferramentas associadas e aplique restrições a ferramentas de fornecedores compatíveis.</dd></div>
+    </dl>
   </section>
 
-  <section class="shot" aria-label="Captura de ecrã">
-    <div class="wrap">
-      <div class="frame"><img src="{{root}}assets/screenshots/agents.png" width="1600" height="1075"
-        alt="A vista Agentes de IA do Flowlight. O Claude Code, o Cursor, o Codex e um script de Python aparecem com os respetivos fornecedores de IA, o tráfego enviado para outros sítios e indicadores de risco para SMTP, SSH, FTP, um envio grande e um IP direto."></div>
-      <p class="caption">A vista Agentes de IA: o fornecedor do modelo de cada agente e tudo o mais com que falou. Mostrada com dados de demonstração.</p>
-    </div>
-  </section>
   <section class="band" id="use-cases">
     <div class="wrap">
       <div class="section-head">
@@ -95,28 +87,40 @@ nav: home
     <div class="wrap">
       <div class="section-head">
         <p class="eyebrow">Dentro da app</p>
-        <h2>Nove vistas, uma pergunta cada</h2>
+        <h2 id="showcase-title">Siga uma ligação no Flowlight</h2>
       </div>
-      <div class="views">
-        <div class="view-card"><span class="glyph live"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>
-          <h3>Em direto</h3><p>O que se move agora? Taxas por app, os últimos dois minutos, o destino mais ativo.</p><span class="keys">⌘1</span></div>
-        <div class="view-card"><span class="glyph ai-agents"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 4.5l1.7 4.8L17 11l-4.8 1.7-1.7 4.8-1.7-4.8L4 11l4.8-1.7z"/><path d="M18 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg></span>
-          <h3>Agentes de IA</h3><p>O que fazem os meus agentes além de chamar o modelo? Fornecedores, outros anfitriões, indicadores de risco.</p><span class="keys">⌘2</span></div>
-        <div class="view-card"><span class="glyph reports"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>
-          <h3>Histórico</h3><p>Para onde foi tudo? Do segundo ao ano, agrupado por app, destino ou IP, com gráficos e CSV.</p><span class="keys">⌘3</span></div>
-        <div class="view-card"><span class="glyph alerts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17.5v.01"/></svg></span>
-          <h3>Alertas</h3><p>O que pareceu errado? Alertas por app, explicáveis, com o destino e o limiar.</p><span class="keys">⌘5</span></div>
-        <div class="view-card"><span class="glyph rules"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11V6a2 2 0 0 1 4 0v5M9 11V4a2 2 0 0 1 4 0v7M13 11V6a2 2 0 0 1 4 0v8"/><path d="M17 11v3a5 5 0 0 1-5 5h-1a6 6 0 0 1-6-6v-2"/></svg></span>
-          <h3>Políticas</h3><p>Que controlos existem e estão em vigor? Todas as políticas, o seu estado real e um histórico unificado de atividade.</p><span class="keys">⌘8</span></div>
-        <div class="view-card"><span class="glyph ask"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-5.5A8 8 0 1 1 21 12z"/></svg></span>
-          <h3>Perguntar</h3><p>Perguntas em linguagem comum, respondidas a partir do histórico — com todas as consultas que fez listadas abaixo.</p><span class="keys">⌘6</span></div>
-        <div class="view-card"><span class="glyph sources"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9a10 10 0 0 1 14 0M8 12.5a6 6 0 0 1 8 0M11 16h2"/></svg></span>
-          <h3>Origens</h3><p>Os dados estão a chegar, que canais de dispositivos estão ativos e o que consegue o Flowlight contabilizar? Segmentos dedicados a Coletor, Dispositivos e Cobertura.</p><span class="keys">⌘9</span></div>
-        <div class="view-card"><span class="glyph inspect"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M10 10a2 2 0 1 1 4 0v1"/></svg></span>
-          <h3>Inspecionar</h3><p>Opcional. O que é que o agente enviou de facto, e que chamada de ferramenta o fez? Pedidos desencriptados, chamadas de ferramentas, resultados.</p><span class="keys">⌘7</span></div>
-        <div class="view-card"><span class="glyph visualize"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="6" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 6c5 0 6-1 10-1M7 7c5 1 6 9 10 11"/></svg></span>
-          <h3>Ligações</h3><p>O que está a comunicar? Um mapa Sankey ampliável do tráfego das apps e dos percursos comprovados dos agentes de IA, com uma lista exata equivalente.</p><span class="keys">⌘4</span></div>
+      <div class="ui-showcase" aria-labelledby="showcase-title">
+        <div class="showcase-tabs">
+          <a id="tab-agents" href="#showcase-agents"><strong>Agentes de IA</strong><span>Veja a que destinos um agente se liga.</span></a>
+          <a id="tab-inspect" href="#showcase-inspect"><strong>Inspecionar</strong><span>Analise os pedidos HTTPS compatíveis.</span></a>
+          <a id="tab-connections" href="#showcase-connections"><strong>Ligações</strong><span>Siga o tráfego através de ferramentas e gateways.</span></a>
+          <a id="tab-alerts" href="#showcase-alerts"><strong>Alertas</strong><span>Saiba o que desencadeou um alerta.</span></a>
+          <a id="tab-history" href="#showcase-history"><strong>Histórico</strong><span>Investigue tendências e guarde um CSV.</span></a>
+        </div>
+        <div class="showcase-panels">
+          <figure id="showcase-agents">
+            <div class="frame"><img src="{{root}}assets/screenshots/agents.png" width="1600" height="1075" loading="lazy" alt="Tráfego dos agentes agrupado por fornecedor de modelos e outros destinos, com indicadores de atividade invulgar."></div>
+            <figcaption>Veja os fornecedores e os outros destinos que o Flowlight observou para cada agente. Os indicadores de risco assinalam atividades como um envio de grande volume ou uma ligação direta a um endereço IP.</figcaption>
+          </figure>
+          <figure id="showcase-inspect">
+            <div class="frame"><img src="{{root}}assets/screenshots/inspect.png" width="1600" height="1075" loading="lazy" alt="A vista de inspeção mostra os pedidos registados das apps encaminhadas pelo proxy local."></div>
+            <figcaption>Analise os pedidos das apps que encaminha pelo proxy HTTPS local. Quando o Flowlight associa um pedido a uma chamada de ferramenta, pode abrir a chamada a partir da ligação.</figcaption>
+          </figure>
+          <figure id="showcase-connections">
+            <div class="frame"><img src="{{root}}assets/screenshots/visualize.png" width="1600" height="994" loading="lazy" alt="Um mapa de ligações mostra o tráfego observado de agentes e ferramentas até aos fornecedores e outros destinos, passando pelos gateways."></div>
+            <figcaption>Siga os percursos observados através de agentes, ferramentas e gateways. As faixas mais largas representam um maior volume de bytes transferidos no período selecionado.</figcaption>
+          </figure>
+          <figure id="showcase-alerts">
+            <div class="frame"><img src="{{root}}assets/screenshots/alerts.png" width="1600" height="1075" loading="lazy" alt="Alertas mostra o tráfego invulgar e as apps e os destinos envolvidos."></div>
+            <figcaption>Identifique a app, o destino e o limiar que desencadearam um alerta. Analise envios invulgares, atividade SMTP e outro tráfego que corresponda às suas definições de alertas.</figcaption>
+          </figure>
+          <figure id="showcase-history">
+            <div class="frame"><img src="{{root}}assets/screenshots/reports.png" width="1600" height="1075" loading="lazy" alt="O Histórico mostra uma cronologia e uma discriminação do tráfego no intervalo selecionado."></div>
+            <figcaption>Agrupe o tráfego guardado por app, destino ou IP. Escolha um intervalo, analise um pico ou guarde a discriminação num ficheiro CSV local.</figcaption>
+          </figure>
+        </div>
       </div>
+      <p class="showcase-links"><a href="{{link:docs}}">Explorar todas as vistas</a><a href="{{link:claude-code}}" lang="en">Monitor Claude Code traffic</a><a href="{{link:little-snitch}}" lang="en">Compare with Little Snitch</a></p>
     </div>
   </section>
 
@@ -378,7 +382,7 @@ nav: home
         <h2>Um monitor que não tem de monitorizar</h2>
       </div>
       <div class="privacy">
-        <div><strong>Fica no seu Mac</strong><p>Um único ficheiro SQLite local. Sem conta, sem sincronização na nuvem, sem telemetria.</p></div>
+        <div><strong>Fica no seu Mac</strong><p>Um único ficheiro SQLite local. Sem conta, sem sincronização na nuvem, sem telemetria de utilização nem envio automático de relatórios de falhas da app.</p></div>
         <div><strong>Metadados por predefinição</strong><p>Nomes de anfitrião, portas e contagens de bytes. Desencriptar HTTPS é um modo separado que tem de ativar, e fica tudo no seu Mac.</p></div>
         <div><strong>Filtrado no núcleo</strong><p>A captura só deixa passar as respostas de DNS e os ClientHello de TLS. Todo o resto é descartado antes de o Flowlight o ver.</p></div>
         <div><strong>Consultas sob o seu controlo</strong><p>Saber quem é o proprietário de um endereço envia à Team Cymru apenas IPs públicos sem nome de anfitrião. As verificações de versões e de pacotes de regras assinados enviam pedidos HTTPS normais, sem tráfego nem definições dos pacotes. Cada uma tem o seu próprio interruptor.</p></div>

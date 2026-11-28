@@ -47,8 +47,8 @@
 <link rel="icon" href="../../assets/icon.png">
 <link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
 
-<link rel="stylesheet" href="../../assets/site.css?v=869ddb75">
-<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://flowlight.xinbetween.com/#website-it", "url": "https://flowlight.xinbetween.com/it/", "name": "Flowlight", "inLanguage": "it", "publisher": {"@id": "https://flowlight.xinbetween.com/#publisher"}}, {"@type": "Organization", "@id": "https://flowlight.xinbetween.com/#publisher", "name": "xinbetween", "url": "https://flowlight.xinbetween.com/", "logo": "https://flowlight.xinbetween.com/assets/icon.png", "sameAs": ["https://github.com/xinbetween/flowlight"]}, {"@type": "WebPage", "@id": "https://flowlight.xinbetween.com/it/docs/#webpage", "url": "https://flowlight.xinbetween.com/it/docs/", "name": "Documentazione di Flowlight", "description": "Installa Flowlight, dai un nome al traffico, leggi le viste, regola le regole per gli agenti IA e disinstalla senza lasciare tracce.", "inLanguage": "it", "isPartOf": {"@id": "https://flowlight.xinbetween.com/#website-it"}, "dateModified": "2026-11-27"}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Flowlight", "item": "https://flowlight.xinbetween.com/it/"}, {"@type": "ListItem", "position": 2, "name": "Documentazione di Flowlight", "item": "https://flowlight.xinbetween.com/it/docs/"}]}, {"@type": "FAQPage", "@id": "https://flowlight.xinbetween.com/it/docs/#faq", "mainEntity": [{"@type": "Question", "name": "Perché macOS ha chiesto a Flowlight l'accesso alla Scrivania o ai Documenti?", "acceptedAnswer": {"@type": "Answer", "text": "Solo perché gli hai indicato una cartella di progetto dentro una delle due. Per impostazione predefinita Flowlight legge la configurazione degli agenti dalle cartelle nella tua cartella Inizio e non tocca mai quelle tre."}}, {"@type": "Question", "name": "Flowlight vede tutto il mio traffico o qualcosa gli sfugge?", "acceptedAnswer": {"@type": "Answer", "text": "Dipende da quale motore di acquisizione usi, e la differenza non è sottile. Il campionatore predefinito legge i contatori di byte di macOS una volta al secondo e registra la variazione, quindi un trasferimento lungo è conteggiato con esattezza — ma una connessione che si apre e si chiude tra due letture non compare affatto. L'estensione di rete viene chiamata da macOS a ogni connessione stabilita, quindi anche una richiesta di cinque millisecondi viene registrata. Se stai osservando un agente IA che scatena molte richieste brevi, installa l'estensione da Origini › Collector. Il confronto completo è qui sopra."}}, {"@type": "Question", "name": "Ho attivato l'estensione di rete e non compare nulla. Il campionatore funziona bene.", "acceptedAnswer": {"@type": "Answer", "text": "Quasi sempre perché un altro filtro di contenuto occupa già il posto. macOS esegue un solo filtro di contenuto alla volta, e di solito lo rivendica il software di sicurezza aziendale — Palo Alto Networks GlobalProtect, CrowdStrike Falcon e simili. Il filtro di Flowlight si installa, si attiva e si connette comunque, quindi Origini › Collector dice Connesso all'estensione filtro, ma macOS non gli consegna mai una sola connessione e le schermate restano vuote. Origini › Collector elenca i filtri che trova e propone di riportarti al campionatore, che non usa un filtro e convive con loro. Perdi solo le connessioni molto brevi (il confronto); tutto il resto viene registrato allo stesso modo."}}, {"@type": "Question", "name": "L'estensione ha smesso di funzionare dopo l'aggiornamento di Flowlight.", "acceptedAnswer": {"@type": "Answer", "text": "Le versioni prima della 0.2.5 avevano questo problema: macOS continua a eseguire la build dell'estensione attivata per ultima, quindi dopo un aggiornamento l'estensione era la versione vecchia e macOS rifiuta la connessione tra una coppia non corrispondente. Dalla 0.2.5 Flowlight controlla all'avvio e riattiva il filtro da sé. Su una versione più vecchia, premi una volta Installa e attiva il filtro in Origini › Collector."}}, {"@type": "Question", "name": "C'è qualcos'altro che non va nell'acquisizione e non so cosa.", "acceptedAnswer": {"@type": "Answer", "text": "Esegui questo e leggi cosa stampa — riporta solo stato e conteggi, mai nulla di ciò che Flowlight ha registrato sul tuo traffico: curl -fsSL https://raw.githubusercontent.com/xinbetween/flowlight/main/scripts/diagnose.sh | zshCopia Mostra quali estensioni sono installate, se macOS ha davvero avviato il filtro di Flowlight e quanto di recente è stato registrato qualcosa. Incollalo in una segnalazione."}}, {"@type": "Question", "name": "Flowlight invia da qualche parte informazioni su di me?", "acceptedAnswer": {"@type": "Answer", "text": "Nessun account, nessuna telemetria, nessuna analisi, e il tuo database del traffico non viene mai caricato. La pagina sulla privacy elenca ogni richiesta: i controlli della versione e dei pacchetti di regole firmati, insieme alla ricerca facoltativa del proprietario della rete, hanno interruttori; il DNS inverso funziona solo con il campionatore e non ne ha uno, perché senza di esso non potrebbe nominare la maggior parte delle connessioni."}}, {"@type": "Question", "name": "Rallenta il Mac o consuma la batteria?", "acceptedAnswer": {"@type": "Answer", "text": "Con la finestra chiusa Flowlight fa quasi nulla: mantiene le velocità nella barra dei menu e scrive una riga al secondo. L'estensione di rete costa meno del campionatore di riserva, che avvia un breve processo nettop ogni secondo."}}, {"@type": "Question", "name": "Può bloccare le connessioni?", "acceptedAnswer": {"@type": "Answer", "text": "Sì, con l'estensione di rete. L'elenco consentiti di un agente può rifiutare oltre che avvisare, una regola può bloccare un'app, una destinazione o un URL per il tempo che dici tu, e una protezione può togliere uno strumento a un agente prima che venga offerto al suo modello. Nulla blocca finché non glielo chiedi, e ogni rifiuto porta con sé la sua via d'uscita."}}, {"@type": "Question", "name": "Mi serve l'estensione di rete?", "acceptedAnswer": {"@type": "Answer", "text": "No. Il campionatore non richiede alcun entitlement e copre la maggior parte del traffico. L'estensione aggiunge i flussi più brevi di un secondo, l'attribuzione tramite firma del codice, i nomi host senza la configurazione per l'acquisizione dei pacchetti, ed è il solo motore che può rifiutare una connessione."}}, {"@type": "Question", "name": "Cosa succede ai miei dati se disinstallo?", "acceptedAnswer": {"@type": "Answer", "text": "Tutto si trova in ~/Library/Application Support/Flowlight. Elimina quella cartella e non c'è più; vedi Disinstallazione per l'helper di acquisizione dei pacchetti e il certificato dell'ispezione."}}]}]}</script>
+<link rel="stylesheet" href="../../assets/site.css?v=67838b65">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://flowlight.xinbetween.com/#website-it", "url": "https://flowlight.xinbetween.com/it/", "name": "Flowlight", "inLanguage": "it", "publisher": {"@id": "https://flowlight.xinbetween.com/#publisher"}}, {"@type": "Organization", "@id": "https://flowlight.xinbetween.com/#publisher", "name": "xinbetween", "url": "https://flowlight.xinbetween.com/", "logo": "https://flowlight.xinbetween.com/assets/icon.png", "sameAs": ["https://github.com/xinbetween/flowlight"]}, {"@type": "WebPage", "@id": "https://flowlight.xinbetween.com/it/docs/#webpage", "url": "https://flowlight.xinbetween.com/it/docs/", "name": "Documentazione di Flowlight", "description": "Installa Flowlight, dai un nome al traffico, leggi le viste, regola le regole per gli agenti IA e disinstalla senza lasciare tracce.", "inLanguage": "it", "isPartOf": {"@id": "https://flowlight.xinbetween.com/#website-it"}, "dateModified": "2026-11-28"}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Flowlight", "item": "https://flowlight.xinbetween.com/it/"}, {"@type": "ListItem", "position": 2, "name": "Documentazione di Flowlight", "item": "https://flowlight.xinbetween.com/it/docs/"}]}, {"@type": "FAQPage", "@id": "https://flowlight.xinbetween.com/it/docs/#faq", "mainEntity": [{"@type": "Question", "name": "Perché macOS ha chiesto a Flowlight l'accesso alla Scrivania o ai Documenti?", "acceptedAnswer": {"@type": "Answer", "text": "Solo perché gli hai indicato una cartella di progetto dentro una delle due. Per impostazione predefinita Flowlight legge la configurazione degli agenti dalle cartelle nella tua cartella Inizio e non tocca mai quelle tre."}}, {"@type": "Question", "name": "Flowlight vede tutto il mio traffico o qualcosa gli sfugge?", "acceptedAnswer": {"@type": "Answer", "text": "Dipende da quale motore di acquisizione usi, e la differenza non è sottile. Il campionatore predefinito legge i contatori di byte di macOS una volta al secondo e registra la variazione, quindi un trasferimento lungo è conteggiato con esattezza — ma una connessione che si apre e si chiude tra due letture non compare affatto. L'estensione di rete viene chiamata da macOS a ogni connessione stabilita, quindi anche una richiesta di cinque millisecondi viene registrata. Se stai osservando un agente IA che scatena molte richieste brevi, installa l'estensione da Origini › Collector. Il confronto completo è qui sopra."}}, {"@type": "Question", "name": "Ho attivato l'estensione di rete e non compare nulla. Il campionatore funziona bene.", "acceptedAnswer": {"@type": "Answer", "text": "Quasi sempre perché un altro filtro di contenuto occupa già il posto. macOS esegue un solo filtro di contenuto alla volta, e di solito lo rivendica il software di sicurezza aziendale — Palo Alto Networks GlobalProtect, CrowdStrike Falcon e simili. Il filtro di Flowlight si installa, si attiva e si connette comunque, quindi Origini › Collector dice Connesso all'estensione filtro, ma macOS non gli consegna mai una sola connessione e le schermate restano vuote. Origini › Collector elenca i filtri che trova e propone di riportarti al campionatore, che non usa un filtro e convive con loro. Perdi solo le connessioni molto brevi (il confronto); tutto il resto viene registrato allo stesso modo."}}, {"@type": "Question", "name": "L'estensione ha smesso di funzionare dopo l'aggiornamento di Flowlight.", "acceptedAnswer": {"@type": "Answer", "text": "Le versioni prima della 0.2.5 avevano questo problema: macOS continua a eseguire la build dell'estensione attivata per ultima, quindi dopo un aggiornamento l'estensione era la versione vecchia e macOS rifiuta la connessione tra una coppia non corrispondente. Dalla 0.2.5 Flowlight controlla all'avvio e riattiva il filtro da sé. Su una versione più vecchia, premi una volta Installa e attiva il filtro in Origini › Collector."}}, {"@type": "Question", "name": "C'è qualcos'altro che non va nell'acquisizione e non so cosa.", "acceptedAnswer": {"@type": "Answer", "text": "Esegui questo e leggi cosa stampa — riporta solo stato e conteggi, mai nulla di ciò che Flowlight ha registrato sul tuo traffico: curl -fsSL https://raw.githubusercontent.com/xinbetween/flowlight/main/scripts/diagnose.sh | zshCopia Mostra quali estensioni sono installate, se macOS ha davvero avviato il filtro di Flowlight e quanto di recente è stato registrato qualcosa. Incollalo in una segnalazione."}}, {"@type": "Question", "name": "Flowlight invia da qualche parte informazioni su di me?", "acceptedAnswer": {"@type": "Answer", "text": "Flowlight non richiede un account. Flowlight non carica il database del traffico, non raccoglie telemetria d’uso o dati di analisi del prodotto e non invia automaticamente segnalazioni di arresto anomalo dell’app. Le richieste in uscita includono aggiornamenti dell’app e dei cataloghi, ricerche DNS e richieste inviate quando usi Chiedi con un modello ospitato. Quali dati vengono inviati con ogni richiesta e quando."}}, {"@type": "Question", "name": "Rallenta il Mac o consuma la batteria?", "acceptedAnswer": {"@type": "Answer", "text": "Con la finestra chiusa Flowlight fa quasi nulla: mantiene le velocità nella barra dei menu e scrive una riga al secondo. L'estensione di rete costa meno del campionatore di riserva, che avvia un breve processo nettop ogni secondo."}}, {"@type": "Question", "name": "Può bloccare le connessioni?", "acceptedAnswer": {"@type": "Answer", "text": "Sì, con l'estensione di rete. L'elenco consentiti di un agente può rifiutare oltre che avvisare, una regola può bloccare un'app, una destinazione o un URL per il tempo che dici tu, e una protezione può togliere uno strumento a un agente prima che venga offerto al suo modello. Nulla blocca finché non glielo chiedi, e ogni rifiuto porta con sé la sua via d'uscita."}}, {"@type": "Question", "name": "Mi serve l'estensione di rete?", "acceptedAnswer": {"@type": "Answer", "text": "No. Il campionatore non richiede alcun entitlement e copre la maggior parte del traffico. L'estensione aggiunge i flussi più brevi di un secondo, l'attribuzione tramite firma del codice, i nomi host senza la configurazione per l'acquisizione dei pacchetti, ed è il solo motore che può rifiutare una connessione."}}, {"@type": "Question", "name": "Cosa succede ai miei dati se disinstallo?", "acceptedAnswer": {"@type": "Answer", "text": "Tutto si trova in ~/Library/Application Support/Flowlight. Elimina quella cartella e non c'è più; vedi Disinstallazione per l'helper di acquisizione dei pacchetti e il certificato dell'ispezione."}}]}]}</script>
 </head>
 <body>
 <a class="skip" href="#main" style="position:absolute;left:-999px">Vai al contenuto</a>
@@ -76,7 +76,7 @@
   <section class="page-head"><div class="wrap">
     <p class="eyebrow">Documentazione</p>
     <h1>Usare Flowlight</h1>
-    <p class="lede">Tutto, dal primo avvio alla messa a punto delle regole per gli agenti. Flowlight 0.18.12, macOS 15 o successivo.</p>
+    <p class="lede">Tutto, dal primo avvio alla messa a punto delle regole per gli agenti. Flowlight 0.18.13, macOS 15 o successivo.</p>
   </div></section>
   <div class="wrap prose-wrap">
     <nav class="toc" aria-label="In questa pagina">
@@ -108,7 +108,7 @@
         </div>
         <div class="toc-group">
           <strong>Impostazioni e dati</strong>
-          <a href="#focus">Modalità Focus</a><a href="#background">In background</a><a href="#export">Esportazione</a>
+          <a href="#focus">Modalità Focus</a><a href="#background">In background</a><a href="#export">Esportazione in CSV</a>
           <a href="#data">I tuoi dati</a><a href="#updates">Aggiornamenti</a>
           <a href="#demo">Modalità demo</a><a href="#uninstall">Disinstallazione</a>
         </div>
@@ -257,7 +257,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
         senza nome.</p>
       <p>Ogni flusso ora porta un <strong>canale</strong>: <em>Rete</em>, <em>Wi-Fi peer-to-peer</em>, <em>Questo Mac</em> (loopback,
         che non ha mai lasciato la macchina) o <em>Tunnel</em> (dentro una VPN; dove sia andato dopo non è visibile qui). Limita un rapporto a
-        uno di essi dalla barra strumenti di Cronologia; il canale viaggia con le esportazioni CSV e con tutto ciò che viene inviato a un collector.</p>
+        uno di essi dalla barra strumenti di Cronologia. Il canale è incluso nei file CSV esportati.</p>
       <p><strong>Le righe peer-to-peer prendono il nome dalla funzione che le ha aperte</strong> — <code>AirDrop and Handoff · nearby device</code>,
         <code>Continuity · nearby device</code> — perché un indirizzo link-local non dice nulla e il dispositivo nella stanza non ha un nome
         che questo Mac possa apprendere. Un'app che usa la radio direttamente mantiene il proprio nome, che per lei è la risposta veritiera.</p>
@@ -618,40 +618,9 @@ open build/Build/Products/Release/Flowlight.app</pre>
       <p>Chiudere Flowlight ferma il campionatore. Non ferma l'estensione di rete: un'estensione di sistema funziona per conto proprio, quindi il filtro
         continua a ispezionare le connessioni finché non lo disattivi o lo disinstalli in <strong>Origini › Collector</strong>.</p>
 
-      <h2 id="export">Esportazione verso OpenTelemetry o un SIEM</h2>
-      <p><strong>Disattivata finché non la configuri, e non esiste alcun servizio Flowlight a cui inviare.</strong> Indichi tu l'endpoint — il tuo
-        collector, il tuo SIEM — e nulla parte finché non lo fai. Impostazioni › Esportazione.</p>
-      <ul>
-        <li><strong>OTLP su HTTP</strong> con corpo JSON: le aggregazioni vanno a <code>/v1/metrics</code>, gli avvisi a <code>/v1/logs</code>,
-          perché un avviso è un evento con una frase attaccata e una metrica perderebbe la frase. Per i collector che vogliono solo righe c'è
-          il JSON delimitato da righe.</li>
-        <li><strong>Ciò che esce è elencato per intero nel pannello</strong>, campo per campo, e un'<em>anteprima</em> mostra un payload reale
-          costruito dai tuoi dati prima che venga inviato qualcosa.</li>
-        <li><strong>Mai nulla dall'ispezione HTTPS.</strong> Nessuna intestazione, nessun corpo, nessuna chiamata agli strumenti: l'esportazione può trasportare solo
-          aggregazioni e avvisi, quindi non c'è nessun posto dove possano finire, nemmeno per sbaglio.</li>
-        <li>Le intestazioni di autenticazione sono conservate nel portachiavi di accesso, non nelle preferenze. Di esse vengono mostrati solo i nomi.</li>
-        <li><strong>Ciò che Flowlight invia compare in Flowlight</strong>, in In diretta e Cronologia, come il traffico di qualsiasi altra app — compreso
-          un collector su <code>127.0.0.1</code>.</li>
-      </ul>
-      <p>Due cose da aspettarsi: le aggregazioni vengono consolidate con circa due minuti di ritardo, quindi un intervallo inferiore al minuto interroga più
-        spesso senza che i dati arrivino prima; e <strong>Prova connessione</strong> dimostra che l'endpoint risponde, non che ha convalidato le tue credenziali:
-        la riga «ultima esportazione riuscita» è il segnale onesto.</p>
-
-      <p><strong>Prima che qualcosa lasci questo Mac.</strong> Flowlight chiede a ogni app del tuo Mac di dire che cosa invia e dove.
-        L'esportazione è l'unico punto in cui Flowlight stesso invia qualcosa di sostanziale, quindi le si applica la stessa
-        dichiarazione. Attivare l'interruttore non avvia un'esportazione: apre una pagina che indica il collector, dice a parole chiare
-        se la connessione è cifrata o se tutto attraversa la rete in chiaro, leggibile da qualsiasi cosa si trovi sul percorso, elenca
-        esattamente i campi che le tue impostazioni invieranno con una frase che spiega ciascuno, e indica il nome di ogni intestazione
-        allegata alla richiesta. I <em>valori</em> delle intestazioni non vengono mai mostrati: stanno nel portachiavi, e una schermata
-        che stampasse un token per dimostrare che viene inviato sarebbe proprio ciò da cui mette in guardia.</p>
-      <p>L'approvazione è legata a ciò che è stato dichiarato, non al fatto di aver acconsentito una volta. Cambia la destinazione,
-        passa da HTTPS a HTTP non cifrato, cambia il formato, attiva il nome host, aggiungi un'intestazione, comincia a inviare gli
-        avvisi oltre alle aggregazioni — e Flowlight si ferma e chiede di nuovo, perché ciò che esce non è più ciò che hai accettato.
-        Ruotare un token non fa chiedere di nuovo: il valore non è mai stato parte della dichiarazione. Disattivare l'esportazione
-        ritira completamente l'approvazione, quindi riattivarla è una decisione nuova, rispetto a quello che dicono le impostazioni in
-        quel momento.</p>
-      <p>Il controllo si trova nel punto in cui i byte uscirebbero, non solo nella schermata delle impostazioni, così una schermata
-        futura che si dimenticasse di chiedere non può comunque inviare nulla.</p>
+      <h2 id="export">Esportare la cronologia in CSV</h2>
+      <p>Usa il comando di esportazione in <strong>Cronologia</strong> per salvare un file CSV nella posizione che preferisci. Flowlight salva il file senza inviarlo a un collector.</p>
+      <p id="collector-export-retirement">L’esportazione verso un collector viene rimossa nelle build che includono la modifica, prevista per la versione 0.18.13. Le build precedenti che includono questa funzione possono ancora inviare aggregazioni di traffico e avvisi al collector configurato se l’esportazione è attiva.</p>
 
       <h2 id="data">I tuoi dati</h2>
       <p>Tutto si trova in <code>~/Library/Application Support/Flowlight/traffic.sqlite</code>. Le righe al secondo vengono conservate 6 ore
@@ -712,7 +681,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
           Mostra quali estensioni sono installate, se macOS ha davvero avviato il filtro di Flowlight e quanto di recente è stato registrato qualcosa.
           Incollalo in <a href="https://github.com/xinbetween/flowlight/issues">una segnalazione</a>.</dd>
         <dt><strong>Flowlight invia da qualche parte informazioni su di me?</strong></dt>
-        <dd>Nessun account, nessuna telemetria, nessuna analisi, e il tuo database del traffico non viene mai caricato. La <a href="../../it/privacy/">pagina sulla privacy</a> elenca ogni richiesta: i controlli della versione e dei pacchetti di regole firmati, insieme alla ricerca facoltativa del proprietario della rete, hanno interruttori; il DNS inverso funziona solo con il campionatore e non ne ha uno, perché senza di esso non potrebbe nominare la maggior parte delle connessioni.</dd>
+        <dd>Flowlight non richiede un account. Flowlight non carica il database del traffico, non raccoglie telemetria d’uso o dati di analisi del prodotto e non invia automaticamente segnalazioni di arresto anomalo dell’app. Le richieste in uscita includono aggiornamenti dell’app e dei cataloghi, ricerche DNS e richieste inviate quando usi Chiedi con un modello ospitato. <a href="../../it/privacy/#requests">Quali dati vengono inviati con ogni richiesta e quando</a>.</dd>
         <dt><strong>Rallenta il Mac o consuma la batteria?</strong></dt>
         <dd>Con la finestra chiusa Flowlight fa quasi nulla: mantiene le velocità nella barra dei menu e scrive una riga al secondo. L'estensione di rete
           costa meno del campionatore di riserva, che avvia un breve processo <code>nettop</code> ogni secondo.</dd>
@@ -772,7 +741,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
     </div>
     <div class="legal">
       <span>© 2026 Chi contribuisce a Flowlight. Flowlight è software libero, distribuito sotto la <a href="https://github.com/xinbetween/flowlight/blob/main/LICENSE">GNU General Public License v3.0</a>.</span>
-      <span>Versione 0.18.12 · Non affiliato ad Apple né ad alcun fornitore di IA citato in questo sito.</span>
+      <span>Versione 0.18.13 · Non affiliato ad Apple né ad alcun fornitore di IA citato in questo sito.</span>
     </div>
   </div>
 </footer>
@@ -797,6 +766,65 @@ open build/Build/Products/Release/Flowlight.app</pre>
     });
   });
 
+  // Without JavaScript, all five screenshots remain readable and the links jump to them.
+  document.querySelectorAll(".ui-showcase").forEach(function (showcase) {
+    var list = showcase.querySelector(".showcase-tabs");
+    var tabs = Array.from(list.querySelectorAll("a"));
+    var panels = tabs.map(function (tab) { return document.getElementById(tab.hash.slice(1)); });
+    if (!tabs.length || panels.some(function (panel) { return !panel || !showcase.contains(panel); })) return;
+
+    var desktop = matchMedia("(min-width: 761px)");
+    list.setAttribute("role", "tablist");
+    list.setAttribute("aria-labelledby", showcase.getAttribute("aria-labelledby"));
+    function setOrientation() {
+      list.setAttribute("aria-orientation", desktop.matches ? "vertical" : "horizontal");
+    }
+    setOrientation();
+    desktop.addEventListener("change", setOrientation);
+    showcase.setAttribute("data-enhanced", "");
+
+    function select(index, focus) {
+      tabs.forEach(function (tab, position) {
+        var active = position === index;
+        tab.setAttribute("aria-selected", String(active));
+        tab.tabIndex = active ? 0 : -1;
+        panels[position].hidden = !active;
+      });
+      if (focus) tabs[index].focus();
+    }
+
+    tabs.forEach(function (tab, index) {
+      var panel = panels[index];
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-controls", panel.id);
+      panel.setAttribute("role", "tabpanel");
+      panel.setAttribute("aria-labelledby", tab.id);
+      panel.tabIndex = 0;
+      tab.addEventListener("click", function (event) {
+        event.preventDefault();
+        select(index, false);
+      });
+      tab.addEventListener("keydown", function (event) {
+        var next;
+        if (event.key === "Home") next = 0;
+        if (event.key === "End") next = tabs.length - 1;
+        if (event.key === " ") next = index;
+        if (event.key === (desktop.matches ? "ArrowDown" : "ArrowRight")) next = (index + 1) % tabs.length;
+        if (event.key === (desktop.matches ? "ArrowUp" : "ArrowLeft")) next = (index + tabs.length - 1) % tabs.length;
+        if (next === undefined) return;
+        event.preventDefault();
+        select(next, true);
+      });
+    });
+
+    var initial = tabs.findIndex(function (tab) { return tab.hash === location.hash; });
+    select(Math.max(0, initial), false);
+    window.addEventListener("hashchange", function () {
+      var index = tabs.findIndex(function (tab) { return tab.hash === location.hash; });
+      if (index >= 0) select(index, false);
+    });
+  });
+
   // The table of contents starts collapsed on a phone. It is marked open in the markup so that without
   // JavaScript — or on a desktop, where the summary is hidden — it is simply a list.
   (function () {
@@ -809,7 +837,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
   // exactly the same.
   (function () {
     var reduced = matchMedia("(prefers-reduced-motion: reduce)");
-    if (reduced.matches || !("IntersectionObserver" in window)) return;
+    if (reduced.matches || document.querySelector(".ui-showcase") || !("IntersectionObserver" in window)) return;
     var targets = document.querySelectorAll("section.band > .wrap, .shot .wrap");
     if (!targets.length) return;
     var observer = new IntersectionObserver(function (entries) {

@@ -47,8 +47,8 @@
 <link rel="icon" href="../../assets/icon.png">
 <link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
 
-<link rel="stylesheet" href="../../assets/site.css?v=869ddb75">
-<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://flowlight.xinbetween.com/#website-zh-Hans", "url": "https://flowlight.xinbetween.com/zh-Hans/", "name": "Flowlight", "inLanguage": "zh-Hans", "publisher": {"@id": "https://flowlight.xinbetween.com/#publisher"}}, {"@type": "Organization", "@id": "https://flowlight.xinbetween.com/#publisher", "name": "xinbetween", "url": "https://flowlight.xinbetween.com/", "logo": "https://flowlight.xinbetween.com/assets/icon.png", "sameAs": ["https://github.com/xinbetween/flowlight"]}, {"@type": "WebPage", "@id": "https://flowlight.xinbetween.com/zh-Hans/privacy/#webpage", "url": "https://flowlight.xinbetween.com/zh-Hans/privacy/", "name": "Flowlight 隐私说明", "description": "Flowlight 记录什么、记录在哪里，以及这个应用会联系哪些外部服务。", "inLanguage": "zh-Hans", "isPartOf": {"@id": "https://flowlight.xinbetween.com/#website-zh-Hans"}, "dateModified": "2026-11-27"}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Flowlight", "item": "https://flowlight.xinbetween.com/zh-Hans/"}, {"@type": "ListItem", "position": 2, "name": "Flowlight 隐私说明", "item": "https://flowlight.xinbetween.com/zh-Hans/privacy/"}]}]}</script>
+<link rel="stylesheet" href="../../assets/site.css?v=67838b65">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://flowlight.xinbetween.com/#website-zh-Hans", "url": "https://flowlight.xinbetween.com/zh-Hans/", "name": "Flowlight", "inLanguage": "zh-Hans", "publisher": {"@id": "https://flowlight.xinbetween.com/#publisher"}}, {"@type": "Organization", "@id": "https://flowlight.xinbetween.com/#publisher", "name": "xinbetween", "url": "https://flowlight.xinbetween.com/", "logo": "https://flowlight.xinbetween.com/assets/icon.png", "sameAs": ["https://github.com/xinbetween/flowlight"]}, {"@type": "WebPage", "@id": "https://flowlight.xinbetween.com/zh-Hans/privacy/#webpage", "url": "https://flowlight.xinbetween.com/zh-Hans/privacy/", "name": "Flowlight 隐私说明", "description": "Flowlight 记录什么、记录在哪里，以及这个应用会联系哪些外部服务。", "inLanguage": "zh-Hans", "isPartOf": {"@id": "https://flowlight.xinbetween.com/#website-zh-Hans"}, "dateModified": "2026-11-28"}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Flowlight", "item": "https://flowlight.xinbetween.com/zh-Hans/"}, {"@type": "ListItem", "position": 2, "name": "Flowlight 隐私说明", "item": "https://flowlight.xinbetween.com/zh-Hans/privacy/"}]}]}</script>
 </head>
 <body>
 <a class="skip" href="#main" style="position:absolute;left:-999px">跳到正文</a>
@@ -91,8 +91,8 @@
       <ul>
         <li>Flowlight 把网络元数据（哪个应用、哪台主机、哪个端口、多少字节、什么时候）记录在你 Mac 上的一个数据库里。</li>
         <li>它绝不记录数据包内容，也绝不解密流量，除非你为交给它转发的应用打开可选的 HTTPS 检查。</li>
-        <li>Flowlight 不会上传它的流量数据库，也不含遥测、崩溃上报或产品分析。</li>
-        <li>应用自身发出的外部请求，以及由用户配置的导出路径，都在下面列明。</li>
+        <li>Flowlight 不上传流量数据库，不收集使用遥测或产品分析数据，也不自动发送应用崩溃报告。</li>
+        <li>下表列出了应用会在何时联系哪些外部服务。</li>
       </ul>
 
       <h2 id="records">它记录什么</h2>
@@ -125,15 +125,16 @@
       <h2 id="requests">应用发出的网络请求</h2>
       <table>
         <tr><th>请求</th><th>发往</th><th>包含什么</th><th>什么时候</th></tr>
-        <tr><td>更新检查</td><td><code>api.github.com</code></td><td>一个查询最新版本的标准 HTTPS 请求；GitHub 会看到你的 IP 地址和 <code>Flowlight/&lt;version&gt;</code> 这个 User-Agent 标识</td><td>启动时以及每天一次，自 0.1.2 起。关闭开关在设置 › 通用</td></tr>
-        <tr><td>更新下载</td><td><code>github.com</code></td><td>磁盘映像及其校验和文件</td><td>只在你点击“下载并打开”时</td></tr>
+        <tr><td>更新检查</td><td><code>api.github.com</code></td><td>一个查询最新版本的标准 HTTPS 请求；GitHub 会看到你的 IP 地址和 <code>Flowlight/&lt;version&gt;</code> 这个 User-Agent 标识</td><td>仅适用于 Developer ID 版。启动时若到了检查时间或上次正常退出，以及每天一次或手动检查时。可在设置 › 通用中关闭自动检查</td></tr>
+        <tr><td>更新下载</td><td>GitHub 发行文件</td><td>通过 HTTPS 请求获取磁盘映像和校验和文件。GitHub 可看到你的 IP 地址和用户代理 <code>Flowlight/&lt;version&gt;</code></td><td>仅适用于 Developer ID 版，且只在你选择下载更新时</td></tr>
         <tr><td>官方规则包更新</td><td><code>flowlight.xinbetween.com</code></td><td>向固定官方源发送的标准 HTTPS 请求。服务器会看到你的 IP 地址、<code>Flowlight/&lt;version&gt;</code>用户代理和缓存条件验证器；不会收到任何流量、包设置或设备标识符</td><td>启动后在检查到期时执行，此后在运行正常的情况下最多每天执行一次。默认开启；可在策略 › 托管包中关闭或手动选择立即检查</td></tr>
+        <tr><td>刷新软件安全公告目录</td><td><code>flowlight.xinbetween.com</code></td><td>通过 HTTPS GET 请求获取 <code>/advisories/v1/catalog.json</code> 上的签名目录。服务器可看到你的 IP 地址以及请求中携带的缓存验证信息。软件清单和匹配结果留在你的 Mac 上</td><td>仅在你手动刷新，或在设置 › 数据与隐私中启用自动刷新后</td></tr>
         <tr><td>反向 DNS</td><td>你配置的 DNS 解析器</td><td>在没有看到主机名时，查询某个 IP 地址登记的名称</td><td>按需进行，在采样器捕获模式下，也就是网络扩展开始运行之前的默认模式。没有关闭开关：没有它，采样器就没法给大多数连接命名。网络扩展从流量本身给它们命名，因此不做这件事</td></tr>
-        <tr><td>网络所有者查询</td><td>Team Cymru，通过 DNS</td><td>没有已知主机名的公网 IP 地址。私有地址和保留地址绝不离开你的 Mac</td><td>默认开启。关闭开关在捕获 › 识别网络所有者</td></tr>
+        <tr><td>网络所有者查询</td><td>Team Cymru，通过 DNS</td><td>没有已知主机名的公网 IP 地址。此查询跳过私有地址和保留地址</td><td>默认开启。可在来源 › 收集器 › 识别网络所有者中关闭</td></tr>
         <tr><td>用托管模型提问</td><td>你选择的提供方：Anthropic、OpenAI、Google Gemini 或兼容的端点</td><td>你的问题，以及模型选中的那些只读 Flowlight 查询所返回的结果。流量数据库本身不会被上传</td><td>只在你选择了托管提供方并提交问题时。提问界面会显示发送出去的请求</td></tr>
-        <tr><td>收集器导出</td><td>你配置的 OpenTelemetry 或 HTTP 端点</td><td>设置 › 导出里列出的字段，例如流量汇总和警报。认证标头保存在钥匙串里</td><td>只在你配置好端点并启用导出之后</td></tr>
         <tr><td>被检查应用的流量</td><td>被检查应用原本请求的目标</td><td>该应用的请求，在解密后经由 Flowlight 的本地代理转发</td><td>只在 HTTPS 检查已启用、且该应用明确经由代理转发时；Store 产品不会更改系统代理设置</td></tr>
       </table>
+      <p>包含此改动的构建将移除收集器导出功能，计划版本为 0.18.13。仍含此功能的旧版在启用导出后，仍可以将流量汇总和警报发送到配置好的收集器。</p>
 
       <h2 id="permissions">权限</h2>
       <ul>
@@ -190,7 +191,7 @@
     </div>
     <div class="legal">
       <span>© 2026 Flowlight 贡献者。Flowlight 是自由软件，依 <a href="https://github.com/xinbetween/flowlight/blob/main/LICENSE">GNU General Public License v3.0</a> 发布。</span>
-      <span>版本 0.18.12 · 与 Apple 及本站提及的任何 AI 提供方均无关联。</span>
+      <span>版本 0.18.13 · 与 Apple 及本站提及的任何 AI 提供方均无关联。</span>
     </div>
   </div>
 </footer>
@@ -215,6 +216,65 @@
     });
   });
 
+  // Without JavaScript, all five screenshots remain readable and the links jump to them.
+  document.querySelectorAll(".ui-showcase").forEach(function (showcase) {
+    var list = showcase.querySelector(".showcase-tabs");
+    var tabs = Array.from(list.querySelectorAll("a"));
+    var panels = tabs.map(function (tab) { return document.getElementById(tab.hash.slice(1)); });
+    if (!tabs.length || panels.some(function (panel) { return !panel || !showcase.contains(panel); })) return;
+
+    var desktop = matchMedia("(min-width: 761px)");
+    list.setAttribute("role", "tablist");
+    list.setAttribute("aria-labelledby", showcase.getAttribute("aria-labelledby"));
+    function setOrientation() {
+      list.setAttribute("aria-orientation", desktop.matches ? "vertical" : "horizontal");
+    }
+    setOrientation();
+    desktop.addEventListener("change", setOrientation);
+    showcase.setAttribute("data-enhanced", "");
+
+    function select(index, focus) {
+      tabs.forEach(function (tab, position) {
+        var active = position === index;
+        tab.setAttribute("aria-selected", String(active));
+        tab.tabIndex = active ? 0 : -1;
+        panels[position].hidden = !active;
+      });
+      if (focus) tabs[index].focus();
+    }
+
+    tabs.forEach(function (tab, index) {
+      var panel = panels[index];
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-controls", panel.id);
+      panel.setAttribute("role", "tabpanel");
+      panel.setAttribute("aria-labelledby", tab.id);
+      panel.tabIndex = 0;
+      tab.addEventListener("click", function (event) {
+        event.preventDefault();
+        select(index, false);
+      });
+      tab.addEventListener("keydown", function (event) {
+        var next;
+        if (event.key === "Home") next = 0;
+        if (event.key === "End") next = tabs.length - 1;
+        if (event.key === " ") next = index;
+        if (event.key === (desktop.matches ? "ArrowDown" : "ArrowRight")) next = (index + 1) % tabs.length;
+        if (event.key === (desktop.matches ? "ArrowUp" : "ArrowLeft")) next = (index + tabs.length - 1) % tabs.length;
+        if (next === undefined) return;
+        event.preventDefault();
+        select(next, true);
+      });
+    });
+
+    var initial = tabs.findIndex(function (tab) { return tab.hash === location.hash; });
+    select(Math.max(0, initial), false);
+    window.addEventListener("hashchange", function () {
+      var index = tabs.findIndex(function (tab) { return tab.hash === location.hash; });
+      if (index >= 0) select(index, false);
+    });
+  });
+
   // The table of contents starts collapsed on a phone. It is marked open in the markup so that without
   // JavaScript — or on a desktop, where the summary is hidden — it is simply a list.
   (function () {
@@ -227,7 +287,7 @@
   // exactly the same.
   (function () {
     var reduced = matchMedia("(prefers-reduced-motion: reduce)");
-    if (reduced.matches || !("IntersectionObserver" in window)) return;
+    if (reduced.matches || document.querySelector(".ui-showcase") || !("IntersectionObserver" in window)) return;
     var targets = document.querySelectorAll("section.band > .wrap, .shot .wrap");
     if (!targets.length) return;
     var observer = new IntersectionObserver(function (entries) {

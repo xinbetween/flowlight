@@ -1,0 +1,41 @@
+<!--
+title: Monitor Claude Code Network Activity on macOS | Flowlight
+description: See the destinations Claude Code and its tools reach, review local traffic history, and inspect supported requests with Flowlight on macOS.
+path: /for/claude-code/
+nav: claude-code
+-->
+<main id="main">
+  <section class="page-head"><div class="wrap">
+    <h1>Monitor Claude Code network activity on macOS</h1>
+    <p class="lede">See where Claude Code connects, how much data it moves, and which tool or MCP server was involved when the evidence supports it.</p>
+  </div></section>
+  <div class="wrap prose-wrap">
+    <nav class="toc" aria-label="On this page">
+      <strong>On this page</strong>
+      <a href="#monitor">What you can see</a>
+      <a href="#inspect">Inspect requests</a>
+      <a href="#policies">Set network rules</a>
+      <a href="#install">Install Flowlight</a>
+    </nav>
+    <article class="prose">
+      <h2 id="monitor">See what Claude Code connects to</h2>
+      <p>Open <strong>AI Agents</strong> and select Claude Code to review observed model-provider traffic and other destinations. If Claude Code runs <code>git</code>, for example, Flowlight can show the remote host and byte counts under the tool when it can trace the process back to Claude Code. Open <strong>History</strong> to review what was recorded over a particular time range.</p>
+      <p>The default sampler reads network counters once a second. Short connections can begin and end between readings. The optional Network Extension sees flows macOS passes to it, including brief ones. A configured MCP endpoint indicates where a server can connect. Observed traffic is separate evidence, and connections made by your model provider stay outside your Mac’s capture scope.</p>
+      <p><a href="{{link:docs}}#tools">How Flowlight identifies tools and MCP servers</a> · <a href="{{link:docs}}#coverage">Capture coverage</a></p>
+
+      <h2 id="inspect">Inspect supported requests when you need more detail</h2>
+      <p>Use <strong>Inspect</strong> to view request and response details that Flowlight can decrypt. HTTPS inspection is off by default and applies only to supported traffic routed through Flowlight’s local proxy. On the direct-download build, <strong>Open Inspected Terminal</strong> sets up that routing for a new Claude Code session. A request is linked to a tool call only when Flowlight can correlate them. Attribution can remain unknown.</p>
+      <p>Inspection can retain sensitive request and response bodies locally. Review its recording settings and coverage before enabling it.</p>
+      <p><a href="{{link:docs}}#inspection">HTTPS inspection setup</a> · <a href="{{link:privacy}}">Privacy details</a></p>
+
+      <h2 id="policies">Set rules for destinations you want to restrict</h2>
+      <p>Ordinary monitoring can show where Claude Code went. For direct connections, blocking requires an active Network Extension and a matching policy you configure. The sampler cannot enforce connection rules. Enforcement depends on the available app and destination evidence.</p>
+      <p><a href="{{link:docs}}#blocking">Connection rules</a> · <a href="{{link:threat-model}}#blocking">Blocking limits</a> · <a href="{{link:little-snitch}}">Compare Flowlight with Little Snitch</a></p>
+
+      <h2 id="install">Install Flowlight</h2>
+      <p>Flowlight is free and GPL-3.0 licensed. It runs on macOS 15 or later.</p>
+      <p><code>brew install --cask xinbetween/tap/flowlight</code></p>
+      <p><a href="{{dmg}}">Download Flowlight.dmg</a> · <a href="{{link:docs}}#install">Installation guide</a></p>
+    </article>
+  </div>
+</main>
