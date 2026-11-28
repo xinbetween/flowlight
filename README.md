@@ -6,11 +6,10 @@
 
 # Flowlight
 
-### See where every Mac app connects — especially the AI agents acting for you.
+### See where your AI agents send your data.
 
-Flowlight is a native, local-first network monitor for macOS. It connects observed traffic to applications,
-destinations, protocols, agent tools, MCP servers, configured gateways, and inspection routes without sending
-your history to a Flowlight service.
+Flowlight is a native network monitor for macOS. It traces observed traffic from apps and coding agents through tools,
+MCP servers, and gateways to their destinations. History stays in SQLite on your Mac.
 
 [![Latest release](https://img.shields.io/github/v/release/xinbetween/flowlight?label=release)](https://github.com/xinbetween/flowlight/releases/latest)
 [![GitHub stars](https://img.shields.io/github/stars/xinbetween/flowlight?style=flat)](https://github.com/xinbetween/flowlight/stargazers)
@@ -171,6 +170,24 @@ policy model.
 Recognized signals include sensitive protocols, unfamiliar destinations, raw-IP traffic, large uploads, and activity
 while you are away. Every alert names the evidence and threshold that caused it.
 
+### Agent and Software Advisories
+
+**Agent** checks supported configuration files for settings worth reviewing, such as broad tool permissions or disabled
+approval prompts. Each finding shows the affected setting, its severity, and a suggested action. Scanning runs locally
+without executing configured tools.
+
+**Software** inventories apps, executables, and packages, then compares observed versions with a signed advisory catalog.
+You can see how Flowlight identified a version, which sources it checked, and where the evidence was incomplete.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/assets/screenshots/advisories-agent.png" alt="Agent Advisories dashboard showing findings from sample agent settings"></td>
+<td width="50%"><img src="docs/assets/screenshots/advisories-software.png" alt="Software Advisories dashboard showing sample software versions and catalog matches"></td>
+</tr>
+</table>
+
+[See both Advisories views on the website](https://flowlight.xinbetween.com/#advisories).
+
 ### Policies that say what they can enforce
 
 **Policies** brings together network rules, agent allowlists, managed packs, guardrails, mocks, and request rewrites. The
@@ -238,15 +255,15 @@ per-app bytes, and attached USB/external-storage state without inventing through
 
 Use History's export control to save a CSV file to a location you choose.
 
-Collector export is being removed in builds that ship the change, targeted for 0.18.13. Older builds that include it can
-still send traffic rollups and alerts to a configured collector if export is enabled.
+Flowlight 0.18.13 removes automatic collector export. Earlier builds with export enabled can still send traffic rollups
+and alerts to their configured collector.
 
 ### Also
 
 - **Focus mode** filters every screen and menu-bar rate to chosen applications or destinations without changing storage.
 - **Background mode** keeps capture running from the menu bar with the Dock icon hidden.
-- **Update recovery** checks the active filter against the filter version and build expected by the app. If they differ,
-  enforcement fails open and Flowlight offers product-specific reinstall or restart guidance.
+- **Filter updates** use the embedded filter’s version and build. Developer ID app-only releases can keep that identity
+  unchanged. When the running identity differs, enforcement fails open and Flowlight offers reinstall or restart guidance.
 - **108 protocols in 13 families** cover web, email, transfer, remote access, DNS, tunnels, databases, messaging,
   voice/video, peer-to-peer, and more.
 - **Local ownership lookup** can name public-IP networks; it is independently switchable and never sends private IPs.
@@ -257,7 +274,12 @@ still send traffic rollups and alerts to a configured collector if export is ena
 <tr>
 <td><strong>Use Flowlight</strong></td>
 <td><a href="https://flowlight.xinbetween.com/docs/">Product documentation</a></td>
-<td>Capture, inspection, policies, agents, Ask, and troubleshooting</td>
+<td>Capture, inspection, policies, agents, Advisories, Ask, and troubleshooting</td>
+</tr>
+<tr>
+<td><strong>Monitor Claude Code</strong></td>
+<td><a href="https://flowlight.xinbetween.com/for/claude-code/">Claude Code monitoring guide</a></td>
+<td>Agent destinations, exact attribution, and optional HTTPS inspection</td>
 </tr>
 <tr>
 <td><strong>Understand the boundary</strong></td>
