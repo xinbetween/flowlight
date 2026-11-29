@@ -1203,6 +1203,11 @@ final class DatabaseTests: XCTestCase {
         XCTAssertEqual(parentFocus.map(\.bundleID), ["node", "node"],
                        "focusing an AI root retains traffic from its attributed children")
 
+        let bounded = try db.aiVisualizationRows(.second, from: from, to: to,
+                                                   filter: TrafficFilter(bundleIDs: ["claude"]), limit: 1)
+        XCTAssertEqual(bounded.map(\.protocols), ["https"])
+        XCTAssertEqual(bounded.map(\.parentAgent), ["claude"])
+
         let exactChild = TrafficFilter(
             bundleID: "node",
             agentParent: "claude",

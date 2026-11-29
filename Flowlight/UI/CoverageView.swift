@@ -31,15 +31,16 @@ private struct CoverageContent: View {
                 await load()
             }
         } else {
-            ScrollView { content.padding(Measure.gutter) }
-                .toolbar {
-                    ToolbarItem(placement: .primaryAction) {
-                        windowPicker.labelsHidden()
-                    }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    windowPicker.labelsHidden()
+                    content
                 }
-                .task(id: LoadKey(window: window, version: monitor.dataVersion, inspecting: inspection.enabled)) {
-                    await load()
-                }
+                .padding(Measure.gutter)
+            }
+            .task(id: LoadKey(window: window, version: monitor.dataVersion, inspecting: inspection.enabled)) {
+                await load()
+            }
         }
     }
 
@@ -47,7 +48,7 @@ private struct CoverageContent: View {
         Picker(L("Window"), selection: $window) {
             ForEach(AgentWindow.allCases) { Text($0.title).tag($0) }
         }
-        .pickerStyle(.segmented)
+        .compactSegmentedPicker()
     }
 
     private var content: some View {

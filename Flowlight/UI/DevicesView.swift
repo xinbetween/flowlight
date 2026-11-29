@@ -27,7 +27,10 @@ private struct DevicesContent: View {
                 deviceContent
             }
         } else {
-            deviceContent.toolbar { toolbar }
+            deviceContent.mainPageActions(for: .sources) {
+                if store.isWatchingAnything { refreshButton }
+                channelMenu
+            }
         }
     }
 
@@ -41,14 +44,6 @@ private struct DevicesContent: View {
             }
         } else {
             offer
-        }
-    }
-
-    @ToolbarContentBuilder
-    private var toolbar: some ToolbarContent {
-        ToolbarItemGroup {
-            if store.isWatchingAnything { refreshButton }
-            channelMenu
         }
     }
 

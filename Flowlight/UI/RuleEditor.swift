@@ -33,7 +33,7 @@ struct RuleEditor: View {
                     Text(L("Block it")).tag(Rule.Action.block)
                     Text(L("Allow it")).tag(Rule.Action.allow)
                 }
-                .pickerStyle(.segmented)
+                .compactSegmentedPicker()
 
                 Section(L("What it names")) {
                     TextField(L("App"), text: $rule.app, prompt: Text(L("Any app — or a name, or a bundle identifier")))
@@ -48,7 +48,7 @@ struct RuleEditor: View {
                             Text(L("Host")).tag(Rule.DestinationMatch.exact)
                             Text(L("Hostnames")).tag(Rule.DestinationMatch.suffix)
                         }
-                        .pickerStyle(.segmented)
+                        .compactSegmentedPicker()
                     }
                     Text(destinationHelp)
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

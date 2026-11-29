@@ -67,6 +67,7 @@ enum PolicySectionExpansion {
     static let catalogDetailsKey = "policies.sections.managed-packs.catalog-details.expanded"
     static let managedPacksAnchor = "managed-packs"
     static let primaryDefaultExpanded = false
+    static let managedPacksDefaultExpanded = true
 
     static func isCollapsible(_ kind: PolicyInventoryKind) -> Bool {
         kind == .networkRule || kind == .agentAllowlist || kind == .managedPack
@@ -595,7 +596,7 @@ struct RulesView: View {
     @AppStorage(PolicySectionExpansion.agentAllowlistsKey)
     private var agentAllowlistsExpanded = PolicySectionExpansion.primaryDefaultExpanded
     @AppStorage(PolicySectionExpansion.managedPacksKey)
-    private var managedPacksExpanded = PolicySectionExpansion.primaryDefaultExpanded
+    private var managedPacksExpanded = PolicySectionExpansion.managedPacksDefaultExpanded
     @AppStorage(PolicySectionExpansion.catalogDetailsKey) private var catalogDetailsExpanded = false
 
     private static let policyEffectPageSize = 500
@@ -632,6 +633,7 @@ struct RulesView: View {
         // rules are live, and whether they are standing down.
         .navigationSubtitle(subtitle)
         .toolbar { toolbar }
+        .mainPageActions(for: .rules) { toolbarActions }
         .sheet(item: $sheet) { which in
             switch which {
             case .editor(let rule, let isNew):
@@ -859,25 +861,27 @@ struct RulesView: View {
             Picker("", selection: $nav.rulesTab) {
                 ForEach(RulesTab.allCases) { Text($0.title).tag($0) }
             }
-            .pickerStyle(.segmented).labelsHidden().frame(width: 220)
+            .compactSegmentedPicker().labelsHidden()
         }
-        ToolbarItemGroup {
-            pauseControl
-            if nav.rulesTab == .rules {
-                Button {
-                    sheet = .library(nil, RuleTemplate.Subject())
-                } label: {
-                    Label(L("Templates"), systemImage: "square.grid.2x2")
-                }
-                .help(L("Rules worth having, grouped by what they are for, with the hosts already written out"))
-                Button {
-                    sheet = .editor(Rule(), isNew: true)
-                } label: {
-                    Label(L("Add Rule"), systemImage: "plus")
-                }
-                .keyboardShortcut("n", modifiers: .command)
-                .help(L("Write a rule: an app, an agent, a destination or a URL, blocked or allowed"))
+    }
+
+    @ViewBuilder
+    private var toolbarActions: some View {
+        pauseControl
+        if nav.rulesTab == .rules {
+            Button {
+                sheet = .library(nil, RuleTemplate.Subject())
+            } label: {
+                Label(L("Templates"), systemImage: "square.grid.2x2")
             }
+            .help(L("Rules worth having, grouped by what they are for, with the hosts already written out"))
+            Button {
+                sheet = .editor(Rule(), isNew: true)
+            } label: {
+                Label(L("Add Rule"), systemImage: "plus")
+            }
+            .keyboardShortcut("n", modifiers: .command)
+            .help(L("Write a rule: an app, an agent, a destination or a URL, blocked or allowed"))
         }
     }
 

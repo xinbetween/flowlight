@@ -107,7 +107,7 @@ Documentation
 
  Using Flowlight
 
- Everything from the first launch to tuning the agent rules. Flowlight 0.18.13, macOS 15 or later.
+ Everything from the first launch to tuning the agent rules. Flowlight 0.19.0, macOS 15 or later.
 
  On this page
 
@@ -244,7 +244,15 @@ open build/Build/Products/Release/Flowlight.app
 
  Active while you're awaymoves 1 MB or more in a minute after you stop using the keyboard and mouse15 minutes
 
- Agents get a 1-hour learning period before new-destination alerts start. Change any of this in Alerts › Detection.
+ Agents get a 1-hour learning period before new-destination alerts start. Change any of this in Alerts › Detection Settings.
+
+ Codex Session Replay
+
+ In Settings → Data & Privacy → Session Replay, choose whether to include existing sessions, then select your Codex folder. Open AI Agents → Codex → Sessions and choose a session. Use Execution flow to follow recorded steps, Relationships to see recorded tools and destinations, or Search steps to find an event. For a session with new activity, Follow live tracks incoming events.
+
+ Select a step to see its available recorded content and potential findings. Nearby links open retained Inspect or History records with matching time, agent and destination. Attribution to an individual step is unverified.
+
+ Replay reads supported records on this Mac and indexes a limited set of metadata locally. Recorded excerpts are read on demand from the authorized source. Playback is read-only. Use Remove Codex access in Settings to revoke the permission and clear the local index.
 
  Tools & MCP servers
 
@@ -347,7 +355,7 @@ open build/Build/Products/Release/Flowlight.app
 
  Apple's own apps are left out by default. macOS contacts Apple constantly — Software Update, iCloud,
  push, time, Maps tiles — on hosts and ports that are new the first time they appear, and listing all of it buries the one
- line worth reading. Turn it off in Alerts › Detection › Rules if you want them. Either way the traffic is still
+ line worth reading. Turn it off in Alerts › Detection Settings › Rules if you want them. Either way the traffic is still
  recorded, still appears in Live, History and Ask, and is still subject to every rule, guardrail and allowlist: the setting
  decides what is listed, never what is allowed.
 
@@ -425,7 +433,7 @@ open build/Build/Products/Release/Flowlight.app
  Flowlight-owned keys, generated certificates, and every recorded request. In the Store product, a public CA you imported remains user-owned;
  Inspect tells you to remove it separately in Keychain Access. Inspection is HTTP/1.1 only (Flowlight asks both sides for it) and is not available in demo mode.
 
- Local risk analysis is separate and off by default. In History or Alerts › Detection, you can ask
+ Local risk analysis is separate and off by default. In History or Alerts › Detection Settings, you can ask
  Apple’s on-device model to review only meaningful, already-recorded decrypted HTTP candidates after capture. It gets a
  bounded redacted description — never request or response bodies, header values, cookies, credentials or tool arguments —
  and nothing leaves the Mac. The result is a potential-harm hint, not proof of intent: Flowlight never blocks, changes,
@@ -945,7 +953,7 @@ Open-source network intelligence · macOS 15+ · GPL-3.0 · No usage telemetry
 
  brew install --cask xinbetween/tap/flowlightCopy
 
- Apple notarizedLocal SQLiteUniversalv0.18.13
+ Apple notarizedLocal SQLiteUniversalv0.19.0
 
  connectionslive
 
@@ -979,6 +987,16 @@ Open-source network intelligence · macOS 15+ · GPL-3.0 · No usage telemetry
  Enforce OptionalEnable the Network Extension to refuse connections that match your policies, including traffic outside an agent’s allowlist.
 
  Inspect OptionalRoute selected apps through a local HTTPS proxy. Review supported requests and linked tool calls, and apply tool guardrails to compatible providers.
+
+ New in 0.19.0 · Session Replay
+
+ See what happened in a Codex session
+
+ Follow the execution flow, search for a step, and review recorded messages, tool calls, and results. When Flowlight finds nearby traffic records, open them in Inspect or History to investigate further.
+
+ A synthetic Codex session. Replay is read-only and runs locally after you grant access to your Codex folder. Nearby traffic links don’t verify which step generated the traffic.
+
+ How to replay a Codex session
 
  Always monitor an agent: Flowlight writes the proxy into the agent's own settings so it routes through on every launch, and says what it's keeping — stop any of it in a click. Shown with demo data.
 
@@ -1721,8 +1739,19 @@ Releases
 
  Downloads, checksums and full notes for each version are on GitHub Releases.
 
- 0.18.13
+ 0.19.0
 November 28, 2026Latest
+
+ Find recent sessions in AI Agents. The compact inventory keeps health and traffic in view. Agent Overview puts recent sessions above Activity flow, and Codex has a dedicated Sessions view.
+
+ Replay Codex sessions locally. Grant access to a Codex folder to view its recorded sessions. Browse the dated timeline with Execution flow or Relationships, find steps with fuzzy search, and follow new events when a session is live. Replay is read-only.
+
+ Inspect the evidence for a step. Review available recorded messages, tool calls, results, source-reported effects, and potential security findings. Open matching retained records in Inspect or History when available. Traffic links are based on time, agent, and destination, with step attribution unverified.
+
+ More room for content. Compact controls across the app and an adaptable Replay layout leave more room in small windows. Managed packs opens expanded for people without a saved preference.
+
+ 0.18.13
+November 28, 2026
 
  Keep the approved Developer ID filter across app-only updates. The filter’s version and build advance only when its shipped inputs change. Flowlight verifies that the active filter has the version and build it expects.
 

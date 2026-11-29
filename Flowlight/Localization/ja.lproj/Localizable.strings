@@ -1350,6 +1350,7 @@
 "Uploading more than" = "送信量が";
 "%@ MB/min" = "%@ MB/min";
 "Detection" = "検出";
+"Detection Settings" = "検出設定";
 "Keep per-second data" = "秒単位データの保持";
 "Minute rollups are kept 14 days, hourly 400 days, daily forever. Alerts are kept 90 days." = "分単位の集計は 14 日、時間単位は 400 日、日単位は無期限で保持します。アラートは 90 日です。";
 "Focus: %@" = "フォーカス: %@";
@@ -2170,3 +2171,29 @@
 "Scan coverage and analysis" = "スキャン範囲と分析";
 "Category" = "カテゴリ";
 "Paused" = "一時停止中";
+
+/* Session Replay */
+"%lld matches" = "%lld 件一致";
+"1 match" = "1 件一致";
+"Agent page" = "エージェントページ";
+"All sessions" = "すべてのセッション";
+"Clear step search" = "ステップ検索を消去";
+"Details" = "詳細";
+"End: %@" = "終了：%@";
+"Event" = "イベント";
+"Execution flow" = "実行フロー";
+"Graph view" = "グラフ表示";
+"Hide graph" = "グラフを非表示";
+"Latest recorded: %@" = "最新の記録：%@";
+"No matching steps" = "一致するステップはありません";
+"Overview" = "概要";
+"Recent sessions" = "最近のセッション";
+"Recorded at" = "記録日時";
+"Relationships" = "関連";
+"Search steps" = "ステップを検索";
+"Session Replay" = "セッションリプレイ";
+"Sessions" = "セッション";
+"Sessions come from the approved Codex folder and are independent of traffic filters." = "セッションは許可された Codex フォルダから読み込まれ、通信フィルタの影響を受けません。";
+"Show graph" = "グラフを表示";
+"Start: %@" = "開始：%@";
+"Step %lld · %@" = "ステップ %lld · %@";

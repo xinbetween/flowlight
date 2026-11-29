@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import os.log
 import Security
@@ -420,6 +421,11 @@ final class TrafficDatabase: @unchecked Sendable {
     let queue = DispatchQueue(label: "flowlight.db", qos: .userInitiated)
     private let conn: SQLiteConnection
     let url: URL
+    /// Published by this writer after committed capture deletions. Capture inserts and unrelated writes do not invalidate previews.
+    private let exchangeRemoval = CurrentValueSubject<UInt64, Never>(0)
+    var exchangeRemovalRevision: UInt64 { exchangeRemoval.value }
+    var exchangeRemovalRevisions: AnyPublisher<UInt64, Never> { exchangeRemoval.eraseToAnyPublisher() }
+
     /// Receipt cleanup is maintenance, not part of every one-second delivery. An indexed hourly pass keeps the
     /// two-day exact-retry window bounded without repeatedly scanning or rewriting the receipt table.
     private var nextTrafficReceiptPrune: Int64 = 0
@@ -1312,6 +1318,17 @@ final class TrafficDatabase: @unchecked Sendable {
                 ... Date(timeIntervalSince1970: TimeInterval(max(first, last))))
     }
 
+    /// Retained second-level destinations near a recorded step. Only names are loaded.
+    func replayHistoryHosts(in interval: DateInterval, filter: TrafficFilter) throws -> [String] {
+        guard !filter.bundleIDs.isEmpty else { return [] }
+        let (clause, values) = whereClause(from: interval.start, to: interval.end, filter: filter)
+        return try conn.query("""
+            SELECT DISTINCT domain FROM flows_1s
+            WHERE \(clause) AND domain <> ''
+            ORDER BY domain LIMIT 128
+            """, values) { $0.text(0) }
+    }
+
     /// Time series at the requested granularity; empty buckets are filled with zeros.
     func series(_ granularity: Granularity, from: Date, to: Date, filter: TrafficFilter = .none,
                 calendar: Calendar = .current) throws -> [SeriesPoint] {
@@ -1460,14 +1477,19 @@ final class TrafficDatabase: @unchecked Sendable {
     /// Uncapped rows for the AI topology. Attribution columns are grouping keys rather than `MAX` values so traffic
     /// from an agent and one of its tools cannot be merged before the graph establishes their evidence relationship.
     func aiVisualizationRows(_ granularity: Granularity, from: Date, to: Date,
-                             filter: TrafficFilter = .none) throws -> [BreakdownRow] {
+                             filter: TrafficFilter = .none, limit: Int? = nil) throws -> [BreakdownRow] {
         let (clause, values) = whereClause(from: from, to: to, filter: filter,
                                            includeAttributedChildren: true)
+        let ranking = limit == nil ? "" : """
+            ORDER BY COALESCE(t.received, 0) + COALESCE(t.sent, 0) DESC,
+                     1, 4, 5, 6, 7, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23
+            LIMIT ?
+            """
         return try conn.query("""
             SELECT t.*, COALESCE(o.owner, ''), COALESCE(o.asn, 0) FROM (
                 SELECT bundle_id, MAX(app_name), MAX(app_path), domain, remote_ip,
                        port, protocol,
-                       SUM(bytes_in), SUM(bytes_out), SUM(flows),
+                       SUM(bytes_in) AS received, SUM(bytes_out) AS sent, SUM(flows),
                        CASE WHEN attribution_exact = 1 AND attribution_epoch = 1 THEN agent_parent ELSE '' END,
                        CASE WHEN attribution_exact = 1 AND attribution_epoch = 1 THEN agent_parent_name ELSE '' END,
                        CASE WHEN attribution_exact = 1 AND attribution_epoch = 1 THEN mcp_server ELSE '' END,
@@ -1487,7 +1509,8 @@ final class TrafficDatabase: @unchecked Sendable {
                          upstream_launcher_bundle_id, upstream_launcher_name, upstream_launcher_path,
                          route_proxy_bundle_id, route_proxy_name, route_proxy_path, channel, protocol
             ) t LEFT JOIN ip_owners o ON o.ip = t.remote_ip
-            """, values) { row in
+            \(ranking)
+            """, values + (limit.map { [.int(Int64($0))] } ?? [])) { row in
             BreakdownRow(bundleID: row.text(0), appName: row.text(1), appPath: row.text(2), domain: row.text(3),
                          remoteIP: row.text(4), ports: row.text(5), protocols: row.text(6),
                          counters: FlowCounters(bytesIn: row.int(7), bytesOut: row.int(8), flows: row.int(9)),
@@ -2053,18 +2076,28 @@ final class TrafficDatabase: @unchecked Sendable {
 
     /// Blocked enforcement evidence for a graph window. Ordinary and allowlist decisions are exact; managed-pack
     /// rows are minute rollups, so overlap uses first/last evidence and keeps their indivisible count intact.
-    func blockedAttempts(from: Date, to: Date) throws -> [BlockedAttemptRow] {
+    func blockedAttempts(from: Date, to: Date, agentIdentities: [String]? = nil,
+                         limitPerSource: Int? = nil) throws -> [BlockedAttemptRow] {
+        if agentIdentities?.isEmpty == true { return [] }
         let lower = Int64(from.timeIntervalSince1970)
         let upper = Int64(to.timeIntervalSince1970)
+        let identities = (agentIdentities ?? []).map(SQLValue.text)
+        let placeholders = Array(repeating: "?", count: identities.count).joined(separator: ",")
+        let scope = identities.isEmpty ? "" : "AND (bundle_id IN (\(placeholders)) OR agent IN (\(placeholders)))"
+        let limit = limitPerSource.map { [SQLValue.int(Int64($0))] } ?? []
+        let order = limit.isEmpty ? "" : "ORDER BY 7 DESC, 1, 2, 3, 4, 5, 6"
+        let suffix = limit.isEmpty ? "" : "LIMIT ?"
+        let scopeValues = identities + identities + limit
         var attempts = try conn.query("""
             SELECT bundle_id, app_name, agent, agent_name,
                    CASE WHEN host <> '' THEN host ELSE ip END, port, COUNT(*), rule_id,
                    CASE engine WHEN 'flow' THEN 'Flow rule' WHEN 'guardrail' THEN 'Guardrail' ELSE 'Request rule' END,
                    engine
             FROM rule_events
-            WHERE action = 'block' AND ts >= ? AND ts < ?
+            WHERE action = 'block' AND ts >= ? AND ts < ? \(scope)
             GROUP BY bundle_id, app_name, agent, agent_name, host, ip, port, rule_id, engine
-            """, [.int(lower), .int(upper)]) { row in
+            \(order) \(limit.isEmpty ? "" : ", 8, 10") \(suffix)
+            """, [.int(lower), .int(upper)] + scopeValues) { row in
                 BlockedAttemptRow(
                     bundleID: row.text(0), appName: row.text(1), agentKey: row.text(2), agentName: row.text(3),
                     destination: row.text(4), port: UInt16(clamping: row.int(5)), count: row.int(6),
@@ -2077,9 +2110,10 @@ final class TrafficDatabase: @unchecked Sendable {
             SELECT bundle_id, app_name, agent, agent_name,
                    CASE WHEN host <> '' THEN host ELSE ip END, port, COUNT(*)
             FROM allowlist_events
-            WHERE ts >= ? AND ts < ?
+            WHERE ts >= ? AND ts < ? \(scope)
             GROUP BY bundle_id, app_name, agent, agent_name, host, ip, port
-            """, [.int(lower), .int(upper)]) { row in
+            \(order) \(suffix)
+            """, [.int(lower), .int(upper)] + scopeValues) { row in
                 BlockedAttemptRow(
                     bundleID: row.text(0), appName: row.text(1), agentKey: row.text(2), agentName: row.text(3),
                     destination: row.text(4), port: UInt16(clamping: row.int(5)), count: row.int(6),
@@ -2090,9 +2124,10 @@ final class TrafficDatabase: @unchecked Sendable {
             SELECT bundle_id, app_name, agent, agent_name, host, port, SUM(count), category, pack_id,
                    GROUP_CONCAT(DISTINCT matched_host)
             FROM rule_pack_event_rollups
-            WHERE action = 'block' AND first_at < ? AND last_at >= ?
+            WHERE action = 'block' AND first_at < ? AND last_at >= ? \(scope)
             GROUP BY bundle_id, app_name, agent, agent_name, host, port, category, pack_id
-            """, [.int(upper), .int(lower)]) { row in
+            \(order) \(limit.isEmpty ? "" : ", 8, 9") \(suffix)
+            """, [.int(upper), .int(lower)] + scopeValues) { row in
                 BlockedAttemptRow(
                     bundleID: row.text(0), appName: row.text(1), agentKey: row.text(2), agentName: row.text(3),
                     destination: row.text(4), port: UInt16(clamping: row.int(5)), count: row.int(6),
@@ -3592,6 +3627,7 @@ final class TrafficDatabase: @unchecked Sendable {
                          [.double(cutoff.timeIntervalSince1970)])
             try conn.run("DELETE FROM http_exchanges WHERE ts < ?", [.double(cutoff.timeIntervalSince1970)])
         }
+        if conn.changes > 0 { exchangeRemoval.value &+= 1 }
     }
 
     func deleteAllExchanges() throws {
@@ -3600,6 +3636,7 @@ final class TrafficDatabase: @unchecked Sendable {
             try conn.run("DELETE FROM plugin_findings")
             try conn.run("DELETE FROM http_exchanges")
         }
+        if conn.changes > 0 { exchangeRemoval.value &+= 1 }
     }
 
     // MARK: IP owners
@@ -3870,12 +3907,14 @@ final class TrafficDatabase: @unchecked Sendable {
 
     func clearAll() throws {
         try conn.transaction {
-            for t in Self.tables + ["rollup_state", "seen_destinations", "seen_ports", "apps", "baselines", "alerts", "http_exchanges", "local_risk_assessments", "plugin_findings", "device_events", "rule_events", "allowlist_events", "rule_pack_event_rollups"] {
+            for t in Self.tables + ["rollup_state", "seen_destinations", "seen_ports", "apps", "baselines", "alerts", "local_risk_assessments", "plugin_findings", "device_events", "rule_events", "allowlist_events", "rule_pack_event_rollups"] {
                 try conn.run("DELETE FROM \(t)")
             }
             // Keep event batch IDs so an acknowledgment lost before "Delete everything" cannot resurrect activity.
             try conn.run("UPDATE rule_pack_event_watermarks SET dropped_hits = 0, dropped_keys = 0")
+            try conn.run("DELETE FROM http_exchanges")
         }
+        if conn.changes > 0 { exchangeRemoval.value &+= 1 }
     }
 
     // MARK: Serialized access helpers

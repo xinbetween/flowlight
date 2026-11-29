@@ -9,9 +9,9 @@ struct SourcesView: View {
     var body: some View {
         Group {
             switch selection {
-            case .collector: CaptureView(liveState: monitor.liveState)
+            case .collector: CaptureView(liveState: monitor.liveState).mainPageActions(for: .sources)
             case .devices: DevicesView()
-            case .coverage: CoverageView()
+            case .coverage: CoverageView().mainPageActions(for: .sources)
             }
         }
         .navigationTitle(L("Sources"))
@@ -20,9 +20,8 @@ struct SourcesView: View {
                 Picker("", selection: $selection) {
                     ForEach(SourcesTab.allCases) { Text($0.title).tag($0) }
                 }
-                .pickerStyle(.segmented)
+                .compactSegmentedPicker()
                 .labelsHidden()
-                .frame(width: 300)
                 .accessibilityLabel(L("Sources"))
             }
         }

@@ -97,18 +97,16 @@ struct LiveView: View {
         }
         .padding()
         .navigationTitle(L("Live"))
-        .toolbar {
-            ToolbarItem {
-                Button {
-                    inspectSelectedApp()
-                } label: {
-                    Label(L("Inspect selected app"), systemImage: "lock.open.display")
-                }
-                .disabled(selectedTalker == nil)
-                .help(selectedTalker.map { L("Inspect %@ over the last hour", $0.name) }
-                      ?? L("Select an app to inspect its traffic over the last hour"))
-                .accessibilityIdentifier("live.inspect-selected-app")
+        .mainPageActions(for: .live) {
+            Button {
+                inspectSelectedApp()
+            } label: {
+                Label(L("Inspect selected app"), systemImage: "lock.open.display")
             }
+            .disabled(selectedTalker == nil)
+            .help(selectedTalker.map { L("Inspect %@ over the last hour", $0.name) }
+                  ?? L("Select an app to inspect its traffic over the last hour"))
+            .accessibilityIdentifier("live.inspect-selected-app")
         }
     }
 

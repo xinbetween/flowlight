@@ -1,3 +1,29 @@
+/* AI Agents and Session Replay navigation */
+"Agent page" = "Agentenansicht";
+"Overview" = "Übersicht";
+"Sessions" = "Sitzungen";
+"Details" = "Details";
+"Session Replay" = "Sitzungswiedergabe";
+"Recent sessions" = "Letzte Sitzungen";
+"All sessions" = "Alle Sitzungen";
+"Sessions come from the approved Codex folder and are independent of traffic filters." = "Die Sitzungen stammen aus dem freigegebenen Codex-Ordner und sind unabhängig von den Verkehrsfiltern.";
+"Graph view" = "Diagrammansicht";
+"Show graph" = "Diagramm einblenden";
+"Hide graph" = "Diagramm ausblenden";
+"Search steps" = "Schritte suchen";
+"Clear step search" = "Schrittsuche leeren";
+"No matching steps" = "Keine passenden Schritte";
+"1 match" = "1 Treffer";
+"%lld matches" = "%lld Treffer";
+"Step %lld · %@" = "Schritt %lld · %@";
+"Execution flow" = "Ausführungsablauf";
+"Relationships" = "Beziehungen";
+"Event" = "Ereignis";
+"Recorded at" = "Aufgezeichnet am";
+"Start: %@" = "Start: %@";
+"End: %@" = "Ende: %@";
+"Latest recorded: %@" = "Zuletzt aufgezeichnet: %@";
+
 /* Analysis/AnomalyEngine.swift */
 
 /* Software advisory details */
@@ -1350,6 +1376,7 @@
 "Uploading more than" = "Upload über";
 "%@ MB/min" = "%@ MB/Min.";
 "Detection" = "Erkennung";
+"Detection Settings" = "Erkennungseinstellungen";
 "Keep per-second data" = "Sekundendaten aufbewahren";
 "Minute rollups are kept 14 days, hourly 400 days, daily forever. Alerts are kept 90 days." = "Minutenwerte werden 14 Tage, Stundenwerte 400 Tage und Tageswerte dauerhaft aufbewahrt. Warnungen 90 Tage.";
 "Focus: %@" = "Fokus: %@";

@@ -67,6 +67,12 @@
       "version": "0.18.13",
       "width": 3200
     },
+    "session-replay.png": {
+      "height": 1424,
+      "sha256": "71e1d80042417a112421dfb9ea73c65b0225f20063a531b186ae34d8a8d49d97",
+      "version": "0.19.0",
+      "width": 2000
+    },
     "visualize.png": {
       "height": 1988,
       "sha256": "fa9c7aa89c0bb10cbbf177e38446d539c1c5c1853775f2f85bd65686e8d43277",

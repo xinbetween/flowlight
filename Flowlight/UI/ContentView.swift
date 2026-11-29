@@ -20,7 +20,6 @@ struct ContentView: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
     @State private var demoPluginReview: PluginPackageReview?
-    @State private var advisorySettingsTab: AdvisoriesTab?
 
     var body: some View {
         NavigationSplitView {
@@ -88,49 +87,39 @@ struct ContentView: View {
                 case .ask: AskView()
                 case .sources: SourcesView(selection: $nav.sourcesTab)
                 case .advisories:
-                    AdvisoriesView(store: monitor.advisories, updater: monitor.advisoryCatalog,
-                                   settingsTab: $advisorySettingsTab)
+                    AdvisoriesView(store: monitor.advisories, updater: monitor.advisoryCatalog)
                 }
             }
             // Keep native navigation sections under the sidebar's own style.
             .disclosureGroupStyle(FullWidthDisclosureStyle())
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .onChange(of: nav.selection) { _, _ in advisorySettingsTab = nil }
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
                     if focus.isActive {
-                        FocusScopeNotice(isFiltering: nav.selection.fullyAppliesFocus(focus.scope))
+                        FocusScopeNotice(isFiltering: nav.fullyAppliesFocus(focus.scope))
                     }
                     if rulePacks.pendingReviewCount > 0 { packReviewBanner }
                 }
             }
-            // One help button for every screen, because the documentation is grouped the way this sidebar
-            // is: whatever is on screen, the button opens the section about it rather than the top of the page.
+            // The shell owns cross-page Back. Each destination owns its trailing actions and Help.
             .toolbar {
-                if let destination = nav.backDestination {
+                if nav.selection == .agents, !nav.agentDetailPath.isEmpty {
+                    ToolbarItem(placement: .navigation) {
+                        Button { nav.goBackInAgents() } label: {
+                            Label(L("Back"), systemImage: "chevron.backward")
+                        }
+                        .help(nav.replaySessionID == nil ? L("AI Agents") : nav.agentDetailTab.title)
+                        .accessibilityIdentifier("agents.back")
+                    }
+                } else if let destination = nav.backDestination {
                     ToolbarItem(placement: .navigation) {
                         Button { nav.goBack() } label: {
                             Label(L("Back"), systemImage: "chevron.backward")
                         }
                         .help("\(L("Back")): \(destination.title)")
                         .accessibilityLabel("\(L("Back")): \(destination.title)")
+                        .accessibilityIdentifier("toolbar.back")
                     }
-                }
-                ToolbarItemGroup(placement: .primaryAction) {
-                    if nav.selection == .advisories {
-                        let title = nav.advisoriesTab.settingsTitle
-                        Button { advisorySettingsTab = nav.advisoriesTab } label: {
-                            Image(systemName: "gearshape")
-                        }
-                        .help(title)
-                        .accessibilityLabel(title)
-                        .accessibilityIdentifier("advisories.settings")
-                    }
-                    Button { NSWorkspace.shared.open(Help.forScreen(nav.selection)) } label: {
-                        Image(systemName: "questionmark.circle")
-                    }
-                    .help(L("Open the documentation for %@", nav.selection.title))
-                    .accessibilityLabel(L("Help"))
                 }
             }
         }

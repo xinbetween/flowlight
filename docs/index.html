@@ -47,8 +47,8 @@
 <link rel="icon" href="assets/icon.png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 
-<link rel="stylesheet" href="assets/site.css?v=0bd5da87">
-<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://flowlight.xinbetween.com/#website", "url": "https://flowlight.xinbetween.com/", "name": "Flowlight", "inLanguage": "en", "publisher": {"@id": "https://flowlight.xinbetween.com/#publisher"}}, {"@type": "Organization", "@id": "https://flowlight.xinbetween.com/#publisher", "name": "xinbetween", "url": "https://flowlight.xinbetween.com/", "logo": "https://flowlight.xinbetween.com/assets/icon.png", "sameAs": ["https://github.com/xinbetween/flowlight"]}, {"@type": "WebPage", "@id": "https://flowlight.xinbetween.com/#webpage", "url": "https://flowlight.xinbetween.com/", "name": "Flowlight for macOS", "description": "Flowlight is open-source application-aware network intelligence for macOS, with deeper visibility into AI agents, tools and MCP servers.", "inLanguage": "en", "isPartOf": {"@id": "https://flowlight.xinbetween.com/#website"}, "dateModified": "2026-11-28", "mainEntity": {"@id": "https://flowlight.xinbetween.com/#app"}}, {"@type": "SoftwareApplication", "@id": "https://flowlight.xinbetween.com/#app", "name": "Flowlight", "description": "Flowlight is open-source application-aware network intelligence for macOS, with deeper visibility into AI agents, tools and MCP servers.", "url": "https://flowlight.xinbetween.com/", "applicationCategory": "SecurityApplication", "applicationSubCategory": "Network monitor", "operatingSystem": "macOS 15 or later", "softwareVersion": "0.18.13", "downloadUrl": "https://github.com/xinbetween/flowlight/releases/latest/download/Flowlight.dmg", "installUrl": "https://flowlight.xinbetween.com/docs/#install", "image": "https://flowlight.xinbetween.com/assets/social-card.png", "screenshot": "https://flowlight.xinbetween.com/assets/screenshots/agents.png", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "publisher": {"@id": "https://flowlight.xinbetween.com/#publisher"}, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD", "availability": "https://schema.org/InStock"}}]}</script>
+<link rel="stylesheet" href="assets/site.css?v=7ac2b8a4">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://flowlight.xinbetween.com/#website", "url": "https://flowlight.xinbetween.com/", "name": "Flowlight", "inLanguage": "en", "publisher": {"@id": "https://flowlight.xinbetween.com/#publisher"}}, {"@type": "Organization", "@id": "https://flowlight.xinbetween.com/#publisher", "name": "xinbetween", "url": "https://flowlight.xinbetween.com/", "logo": "https://flowlight.xinbetween.com/assets/icon.png", "sameAs": ["https://github.com/xinbetween/flowlight"]}, {"@type": "WebPage", "@id": "https://flowlight.xinbetween.com/#webpage", "url": "https://flowlight.xinbetween.com/", "name": "Flowlight for macOS", "description": "Flowlight is open-source application-aware network intelligence for macOS, with deeper visibility into AI agents, tools and MCP servers.", "inLanguage": "en", "isPartOf": {"@id": "https://flowlight.xinbetween.com/#website"}, "dateModified": "2026-11-28", "mainEntity": {"@id": "https://flowlight.xinbetween.com/#app"}}, {"@type": "SoftwareApplication", "@id": "https://flowlight.xinbetween.com/#app", "name": "Flowlight", "description": "Flowlight is open-source application-aware network intelligence for macOS, with deeper visibility into AI agents, tools and MCP servers.", "url": "https://flowlight.xinbetween.com/", "applicationCategory": "SecurityApplication", "applicationSubCategory": "Network monitor", "operatingSystem": "macOS 15 or later", "softwareVersion": "0.19.0", "downloadUrl": "https://github.com/xinbetween/flowlight/releases/latest/download/Flowlight.dmg", "installUrl": "https://flowlight.xinbetween.com/docs/#install", "image": "https://flowlight.xinbetween.com/assets/social-card.png", "screenshot": "https://flowlight.xinbetween.com/assets/screenshots/agents.png", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "publisher": {"@id": "https://flowlight.xinbetween.com/#publisher"}, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD", "availability": "https://schema.org/InStock"}}]}</script>
 </head>
 <body>
 <a class="skip" href="#main" style="position:absolute;left:-999px">Skip to content</a>
@@ -93,7 +93,7 @@
           </a>
           <p class="brew"><code>brew install --cask xinbetween/tap/flowlight</code><button type="button" class="copy" data-copy="brew install --cask xinbetween/tap/flowlight">Copy</button></p>
           </div>
-          <p class="meta-row"><span>Apple notarized</span><span>Local SQLite</span><span>Universal</span><span>v0.18.13</span></p>
+          <p class="meta-row"><span>Apple notarized</span><span>Local SQLite</span><span>Universal</span><span>v0.19.0</span></p>
         </div>
       </div>
 
@@ -127,6 +127,22 @@
       <div><dt>Enforce <span>Optional</span></dt><dd>Enable the Network Extension to refuse connections that match your policies, including traffic outside an agent’s allowlist.</dd></div>
       <div><dt>Inspect <span>Optional</span></dt><dd>Route selected apps through a local HTTPS proxy. Review supported requests and linked tool calls, and apply tool guardrails to compatible providers.</dd></div>
     </dl>
+  </section>
+
+  <section class="band" id="session-replay" aria-labelledby="session-replay-title">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">New in 0.19.0 · Session Replay</p>
+        <h2 id="session-replay-title">See what happened in a Codex session</h2>
+        <p class="lede">Follow the execution flow, search for a step, and review recorded messages, tool calls, and results. When Flowlight finds nearby traffic records, open them in Inspect or History to investigate further.</p>
+      </div>
+      <figure class="detail-shot">
+        <div class="frame"><img src="assets/screenshots/session-replay.png?v=71e1d800" width="1000" height="712" loading="lazy"
+          alt="Codex Session Replay shows an execution graph, a dated timeline, and a selected tool request with a potential file upload finding and links to nearby traffic."></div>
+        <figcaption>A synthetic Codex session. Replay is read-only and runs locally after you grant access to your Codex folder. Nearby traffic links don’t verify which step generated the traffic.</figcaption>
+      </figure>
+      <p class="showcase-links"><a href="docs/#session-replay">How to replay a Codex session</a></p>
+    </div>
   </section>
 
   <section class="shot" aria-label="Screenshot">
@@ -616,7 +632,7 @@ open Flowlight.app --args -FLDemo YES</pre>
     <div class="legal">
       <span>© 2026 The Flowlight contributors. Flowlight is free software, released under the
         <a href="https://github.com/xinbetween/flowlight/blob/main/LICENSE">GNU General Public License v3.0</a>.</span>
-      <span>Version 0.18.13 · Not affiliated with Apple or any AI provider named on this site.</span>
+      <span>Version 0.19.0 · Not affiliated with Apple or any AI provider named on this site.</span>
     </div>
   </div>
 </footer>

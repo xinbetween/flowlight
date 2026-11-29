@@ -291,13 +291,17 @@
   @keyframes slide { from { opacity: 0; transform: translateY(-8px); } }
 
   /* Homepage modes and screenshot showcase */
-  .operating-modes { border-block: 1px solid var(--line); background: var(--surface); }
-  .operating-modes dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-block: 0; }
-  .operating-modes dl > div { padding: 22px 24px; border-inline-start: 1px solid var(--line); }
-  .operating-modes dl > div:first-child { padding-inline-start: 0; border: 0; }
-  .operating-modes dt { font: 700 21px var(--display); color: var(--ink); }
-  .operating-modes dt span { margin-inline-start: 6px; font: 500 13px var(--body); color: var(--muted); }
-  .operating-modes dd { margin: 6px 0 0; color: var(--muted); font-size: 15px; }
+  .operating-modes { padding-bottom: clamp(20px, 3vw, 36px); }
+  .operating-modes dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-block: 0; }
+  .operating-modes dl > div {
+    padding: 18px 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface);
+    overflow-wrap: anywhere;
+  }
+  .operating-modes dt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+                        font: 700 20px/1.25 var(--display); color: var(--ink); }
+  .operating-modes dt span { padding: 3px 8px; border-radius: 6px; background: var(--surface-2);
+                             font: 600 12px/1.4 var(--body); color: var(--muted); }
+  .operating-modes dd { margin: 8px 0 0; color: var(--muted); font-size: 15px; }
   .showcase-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
   .showcase-tabs a { display: grid; align-content: center; min-height: 44px; box-sizing: border-box;
                      padding: 9px 12px; border: 1px solid transparent; border-radius: 8px;
@@ -319,8 +323,8 @@
     .ui-showcase[data-enhanced] .showcase-tabs span { display: block; }
   }
   @media (max-width: 760px) {
-    .operating-modes dl { grid-template-columns: minmax(0, 1fr); }
-    .operating-modes dl > div { padding: 16px 0; border-inline-start: 0; border-top: 1px solid var(--line); }
+    .operating-modes dl { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .operating-modes dl > div { padding: 14px 16px; }
   }
 
   /* Shot */

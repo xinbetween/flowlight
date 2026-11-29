@@ -1350,6 +1350,7 @@
 "Uploading more than" = "Caricamento superiore a";
 "%@ MB/min" = "%@ MB/min";
 "Detection" = "Rilevamento";
+"Detection Settings" = "Impostazioni di rilevamento";
 "Keep per-second data" = "Conserva i dati al secondo";
 "Minute rollups are kept 14 days, hourly 400 days, daily forever. Alerts are kept 90 days." = "Le aggregazioni al minuto durano 14 giorni, quelle orarie 400 giorni, quelle giornaliere per sempre. Gli avvisi 90 giorni.";
 "Focus: %@" = "Focus: %@";
@@ -2170,3 +2171,29 @@
 "Scan coverage and analysis" = "Copertura e analisi della scansione";
 "Category" = "Categoria";
 "Paused" = "In pausa";
+
+/* Session Replay */
+"%lld matches" = "%lld risultati";
+"1 match" = "1 risultato";
+"Agent page" = "Pagina dell’agente";
+"All sessions" = "Tutte le sessioni";
+"Clear step search" = "Cancella la ricerca dei passaggi";
+"Details" = "Dettagli";
+"End: %@" = "Fine: %@";
+"Event" = "Evento";
+"Execution flow" = "Flusso di esecuzione";
+"Graph view" = "Vista grafico";
+"Hide graph" = "Nascondi grafico";
+"Latest recorded: %@" = "Ultima registrazione: %@";
+"No matching steps" = "Nessun passaggio corrispondente";
+"Overview" = "Panoramica";
+"Recent sessions" = "Sessioni recenti";
+"Recorded at" = "Registrato il";
+"Relationships" = "Relazioni";
+"Search steps" = "Cerca passaggi";
+"Session Replay" = "Riproduzione delle sessioni";
+"Sessions" = "Sessioni";
+"Sessions come from the approved Codex folder and are independent of traffic filters." = "Le sessioni provengono dalla cartella Codex autorizzata e sono indipendenti dai filtri del traffico.";
+"Show graph" = "Mostra grafico";
+"Start: %@" = "Inizio: %@";
+"Step %lld · %@" = "Passaggio %lld · %@";

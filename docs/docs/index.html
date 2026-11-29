@@ -47,7 +47,7 @@
 <link rel="icon" href="../assets/icon.png">
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
 
-<link rel="stylesheet" href="../assets/site.css?v=0bd5da87">
+<link rel="stylesheet" href="../assets/site.css?v=7ac2b8a4">
 <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://flowlight.xinbetween.com/#website", "url": "https://flowlight.xinbetween.com/", "name": "Flowlight", "inLanguage": "en", "publisher": {"@id": "https://flowlight.xinbetween.com/#publisher"}}, {"@type": "Organization", "@id": "https://flowlight.xinbetween.com/#publisher", "name": "xinbetween", "url": "https://flowlight.xinbetween.com/", "logo": "https://flowlight.xinbetween.com/assets/icon.png", "sameAs": ["https://github.com/xinbetween/flowlight"]}, {"@type": "WebPage", "@id": "https://flowlight.xinbetween.com/docs/#webpage", "url": "https://flowlight.xinbetween.com/docs/", "name": "Flowlight documentation", "description": "Install Flowlight, name your traffic, read the views, tune the AI agent rules, and uninstall cleanly.", "inLanguage": "en", "isPartOf": {"@id": "https://flowlight.xinbetween.com/#website"}, "dateModified": "2026-11-28"}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Flowlight", "item": "https://flowlight.xinbetween.com/"}, {"@type": "ListItem", "position": 2, "name": "Flowlight documentation", "item": "https://flowlight.xinbetween.com/docs/"}]}, {"@type": "FAQPage", "@id": "https://flowlight.xinbetween.com/docs/#faq", "mainEntity": [{"@type": "Question", "name": "Why did macOS ask Flowlight for access to my Desktop or Documents?", "acceptedAnswer": {"@type": "Answer", "text": "Only because you pointed it at a project folder inside one of them. By default Flowlight reads agent configuration from the folders in your home folder and never touches those three."}}, {"@type": "Question", "name": "Does Flowlight see all my traffic, or does it miss some?", "acceptedAnswer": {"@type": "Answer", "text": "It depends which capture engine you use, and the difference is not subtle. The default sampler reads macOS's running byte counters once a second and records the change, so a long transfer is counted exactly — but a connection that opens and closes between two readings never appears at all. The Network Extension is called by macOS as each connection is made, so even a five-millisecond request is recorded. If you're watching an AI agent that fires many short requests, install the extension from Sources › Collector. The full comparison is above."}}, {"@type": "Question", "name": "I turned on the Network Extension and nothing appears. The sampler works fine.", "acceptedAnswer": {"@type": "Answer", "text": "Almost always because another content filter already has the slot. macOS runs one content filter at a time, and corporate security software usually claims it — Palo Alto Networks GlobalProtect, CrowdStrike Falcon and similar. Flowlight's filter still installs, activates and connects, so Sources › Collector says Connected to filter extension, but macOS never hands it a single connection and the screens stay empty. Sources › Collector lists the filters it finds and offers to switch you back to the sampler, which doesn't use a filter and works alongside them. You lose only the very short connections (the comparison); everything else is recorded the same way."}}, {"@type": "Question", "name": "The extension stopped working after Flowlight updated.", "acceptedAnswer": {"@type": "Answer", "text": "Versions before 0.2.5 had this: macOS keeps running whichever build of the extension was last activated, so after an update the extension was the old version and macOS refuses the connection between a mismatched pair. From 0.2.5 Flowlight checks at launch and re-activates the filter itself. On an older version, press Install & enable filter in Sources › Collector once."}}, {"@type": "Question", "name": "Something else is wrong with capture and I don't know what.", "acceptedAnswer": {"@type": "Answer", "text": "Run this and read what it prints — it reports state and counts only, never anything Flowlight recorded about your traffic: curl -fsSL https://raw.githubusercontent.com/xinbetween/flowlight/main/scripts/diagnose.sh | zshCopy It shows which extensions are installed, whether macOS actually started Flowlight's filter, and how recently anything was recorded. Paste it into an issue."}}, {"@type": "Question", "name": "Does Flowlight send anything about me anywhere?", "acceptedAnswer": {"@type": "Answer", "text": "Flowlight requires no account, collects no usage telemetry or product analytics, and does not automatically send app crash reports or upload the traffic database. Outbound requests include app and catalog updates, DNS lookups, and requests made when you use Ask with a hosted model. See what each request sends and when."}}, {"@type": "Question", "name": "Will it slow my Mac down or drain the battery?", "acceptedAnswer": {"@type": "Answer", "text": "With the window closed Flowlight does almost nothing: it keeps the menu bar rates and writes one row a second. The Network Extension costs less than the fallback sampler, which starts a short-lived nettop process every second."}}, {"@type": "Question", "name": "Can it block connections?", "acceptedAnswer": {"@type": "Answer", "text": "Yes, with the Network Extension. An agent's allowlist can refuse as well as warn, a rule can block an app, a destination or a URL for as long as you say, and a guardrail can take a tool away from an agent before its model is offered it. Nothing blocks until you ask it to, and every refusal carries its way out."}}, {"@type": "Question", "name": "Do I need the Network Extension?", "acceptedAnswer": {"@type": "Answer", "text": "No. The sampler needs no entitlement and covers most traffic. The extension adds flows shorter than a second, attribution by code signature, hostnames without the packet-capture setup, and is the only engine that can refuse a connection."}}, {"@type": "Question", "name": "What happens to my data if I uninstall?", "acceptedAnswer": {"@type": "Answer", "text": "Everything lives in ~/Library/Application Support/Flowlight. Delete that folder and it's gone; see Uninstall for the packet-capture helper and the inspection certificate."}}]}]}</script>
 </head>
 <body>
@@ -76,7 +76,7 @@
   <section class="page-head"><div class="wrap">
     <p class="eyebrow">Documentation</p>
     <h1>Using Flowlight</h1>
-    <p class="lede">Everything from the first launch to tuning the agent rules. Flowlight 0.18.13, macOS 15 or later.</p>
+    <p class="lede">Everything from the first launch to tuning the agent rules. Flowlight 0.19.0, macOS 15 or later.</p>
   </div></section>
   <div class="wrap prose-wrap">
     <nav class="toc" aria-label="On this page">
@@ -196,7 +196,12 @@ open build/Build/Products/Release/Flowlight.app</pre>
         <tr><td>Unnamed host</td><td>connects to a raw IP with no hostname on an unusual port</td><td>On</td></tr>
         <tr><td>Active while you're away</td><td>moves 1 MB or more in a minute after you stop using the keyboard and mouse</td><td>15 minutes</td></tr>
       </table>
-      <p>Agents get a 1-hour learning period before new-destination alerts start. Change any of this in <strong>Alerts › Detection</strong>.</p>
+      <p>Agents get a 1-hour learning period before new-destination alerts start. Change any of this in <strong>Alerts › Detection Settings</strong>.</p>
+
+      <h2 id="session-replay">Codex Session Replay</h2>
+      <p>In <strong>Settings → Data &amp; Privacy → Session Replay</strong>, choose whether to include existing sessions, then select your Codex folder. Open <strong>AI Agents → Codex → Sessions</strong> and choose a session. Use <strong>Execution flow</strong> to follow recorded steps, <strong>Relationships</strong> to see recorded tools and destinations, or <strong>Search steps</strong> to find an event. For a session with new activity, <strong>Follow live</strong> tracks incoming events.</p>
+      <p>Select a step to see its available recorded content and potential findings. Nearby links open retained <strong>Inspect</strong> or <strong>History</strong> records with matching time, agent and destination. Attribution to an individual step is unverified.</p>
+      <p>Replay reads supported records on this Mac and indexes a limited set of metadata locally. Recorded excerpts are read on demand from the authorized source. Playback is read-only. Use <strong>Remove Codex access</strong> in Settings to revoke the permission and clear the local index.</p>
 
       <h2 id="tools">Tools &amp; MCP servers</h2>
       <p>Agents do much of their work through other processes: a shell tool runs <code>curl</code>, <code>git</code> or <code>npm</code>, and MCP
@@ -280,7 +285,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
       </ul>
       <p><strong>Apple's own apps are left out by default.</strong> macOS contacts Apple constantly — Software Update, iCloud,
       push, time, Maps tiles — on hosts and ports that are new the first time they appear, and listing all of it buries the one
-      line worth reading. Turn it off in <strong>Alerts › Detection › Rules</strong> if you want them. Either way the traffic is still
+      line worth reading. Turn it off in <strong>Alerts › Detection Settings › Rules</strong> if you want them. Either way the traffic is still
       recorded, still appears in Live, History and Ask, and is still subject to every rule, guardrail and allowlist: the setting
       decides what is listed, never what is allowed.</p>
 
@@ -344,7 +349,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
         allow, and everything else is replaced by its length before anything is stored. <strong>Remove Certificate &amp; Recorded Data</strong> deletes
         Flowlight-owned keys, generated certificates, and every recorded request. In the Store product, a public CA you imported remains user-owned;
         Inspect tells you to remove it separately in Keychain Access. Inspection is HTTP/1.1 only (Flowlight asks both sides for it) and is not available in demo mode.</p>
-      <p><strong>Local risk analysis is separate and off by default.</strong> In History or Alerts › Detection, you can ask
+      <p><strong>Local risk analysis is separate and off by default.</strong> In History or Alerts › Detection Settings, you can ask
         Apple’s on-device model to review only meaningful, already-recorded decrypted HTTP candidates after capture. It gets a
         bounded redacted description — never request or response bodies, header values, cookies, credentials or tool arguments —
         and nothing leaves the Mac. The result is a potential-harm hint, not proof of intent: Flowlight never blocks, changes,
@@ -798,7 +803,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
     <div class="legal">
       <span>© 2026 The Flowlight contributors. Flowlight is free software, released under the
         <a href="https://github.com/xinbetween/flowlight/blob/main/LICENSE">GNU General Public License v3.0</a>.</span>
-      <span>Version 0.18.13 · Not affiliated with Apple or any AI provider named on this site.</span>
+      <span>Version 0.19.0 · Not affiliated with Apple or any AI provider named on this site.</span>
     </div>
   </div>
 </footer>

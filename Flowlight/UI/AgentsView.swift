@@ -50,6 +50,35 @@ private extension ContinuousClock.Instant {
     }
 }
 
+/// The approved archive is a separate source from traffic and local workspace discovery.
+struct AgentSessionsShortcut: View {
+    static let codexID = "codex"
+
+    @EnvironmentObject private var replay: ReplayService
+    @EnvironmentObject private var nav: AppNavigation
+    let inventory: [AgentInventoryItem]
+
+    static func supportsReplay(for identities: [String]) -> Bool {
+        identities.contains { AgentCatalog.sameAgentIdentity($0, codexID) }
+    }
+
+    static func openAction(hasFolderAccess: Bool, inventory: [AgentInventoryItem],
+                           navigation: AppNavigation) -> (@MainActor () -> Void)? {
+        guard hasFolderAccess, !inventory.contains(where: { supportsReplay(for: $0.identities) }) else { return nil }
+        return { navigation.openAgentDetail(codexID, tab: .sessions) }
+    }
+
+    var body: some View {
+        if let open = Self.openAction(hasFolderAccess: replay.grantedRoot != nil, inventory: inventory,
+                                      navigation: nav) {
+            Button(action: open) {
+                Label(L("Session Replay"), systemImage: "play.rectangle")
+            }
+            .accessibilityIdentifier("agents.open-session-replay")
+        }
+    }
+}
+
 /// Every AI agent Flowlight can account for on this Mac, whether installed, configured, or observed.
 struct AgentsView: View {
     @EnvironmentObject var monitor: TrafficMonitor
@@ -63,7 +92,6 @@ struct AgentsView: View {
     @State private var loadStatus = LoadStatus.loading
     @State private var policyEdits = AgentPolicyEdits()
     @ObservedObject private var workspaceStore = AgentWorkspaceStore.shared
-    @State private var selection: AgentInventoryItem.ID?
     @State private var policyDeepLink = AgentPolicyDeepLinkState()
     @State private var sortOrder = [
         KeyPathComparator(\AgentInventoryItem.healthRank),
@@ -80,31 +108,60 @@ struct AgentsView: View {
     private var loaded: Bool { publishedScope == scope }
     private var inventory: [AgentInventoryItem] { loaded ? snapshot.inventory : [] }
     private var coverage: AgentDataCoverage { loaded ? snapshot.coverage : AgentDataCoverage() }
-    private var selectedItem: AgentInventoryItem? { inventory.first { $0.id == selection } ?? inventory.first }
+    @State private var didOpenScreenshotDetail = false
 
     var body: some View {
-        GeometryReader { geometry in content(height: geometry.size.height) }
+        Group {
+            if let sessionID = nav.replaySessionID {
+                let identities = snapshot.inventory.first { $0.id == nav.agentDetailPath.last }?.trafficIdentities ?? []
+                SessionReplayView(sessionID: sessionID,
+                                  trafficIdentities: identities.isEmpty ? [AgentSessionsShortcut.codexID] : identities)
+                    .id(sessionID)
+                    .navigationTitle(L("Session Replay"))
+                    .mainPageActions(for: .agents)
+            } else if let id = nav.agentDetailPath.last {
+                agentDetailPage(id)
+            } else {
+                inventoryPage
+                    .navigationTitle(L("AI Agents"))
+                    .mainPageActions(for: .agents)
+            }
+        }
+        .onChange(of: nav.agentPolicyRequest, initial: true) { _, request in
+            guard let request else { return }
+            policyDeepLink.request = request
+            resolvePolicyDeepLink()
+            nav.agentPolicyRequest = nil
+        }
+        .onChange(of: RefreshKey(scope: scope, revision: monitor.dataVersion,
+                                 workspaces: workspaceStore.workspaces, guardrailIDs: monitor.guardrails.guardrails.map(\.agent)),
+                  initial: true) { _, key in requestLoad(key) }
+        .onReceive(monitor.inspection.objectWillChange) { _ in scheduleInventoryRebuildIfNeeded() }
+        .onDisappear {
+            requestedScope = nil
+            reloader.cancel()
+            inventoryRebuildTask?.cancel()
+            inventoryRebuildTask = nil
+        }
     }
 
-    /// In a short window the summary tiles and description give way to the inventory and selected agent detail.
-    private func content(height: CGFloat) -> some View {
-        let roomy = height > 680
-        return VStack(alignment: .leading, spacing: 12) {
+    private var inventoryPage: some View {
+        VStack(alignment: .leading, spacing: 12) {
             AlwaysMonitorBanner(inspection: monitor.inspection, candidates: loaded ? snapshot.monitorCandidates : [],
                                 demo: DemoData.isEnabled && UserDefaults.standard.bool(forKey: "FLDemoBanner"))
-            HStack {
-                if roomy {
-                    Text(L("Installed, configured, and observed AI agents, with explainable setup and visibility health."))
-                        .foregroundStyle(.secondary)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Spacing.m) {
+                    inventoryCounts
+                    Spacer(minLength: 0)
+                    windowPicker
                 }
-                Spacer()
-                Picker(L("Window"), selection: $window) {
-                    ForEach(AgentWindow.allCases) { Text($0.title).tag($0) }
+                VStack(alignment: .leading, spacing: Spacing.s) {
+                    inventoryCounts
+                    windowPicker
                 }
-                .pickerStyle(.segmented).labelsHidden().frame(width: 280)
-                .accessibilityIdentifier("agents.window")
             }
             .fixedSize(horizontal: false, vertical: true)
+            AgentSessionsShortcut(inventory: inventory)
             if loadStatus != .ready {
                 Text(loadStatus == .failed ? L("Could not load agent activity.")
                      : L("Loading agent activity…"))
@@ -126,7 +183,6 @@ struct AgentsView: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("agents.coverage-warning")
             }
-            if roomy { tiles.fixedSize(horizontal: false, vertical: true) }
             if inventory.isEmpty && loaded {
                 ContentUnavailableView {
                     Label(L("No AI agents found"), systemImage: "sparkles")
@@ -135,51 +191,202 @@ struct AgentsView: View {
                 }
                 .frame(maxHeight: .infinity)
             } else {
-                table.frame(minHeight: 180, maxHeight: max(180, CGFloat(inventory.count) * 42 + 44))
-                if let item = selectedItem {
-                    let selected = detailSummary(for: item)
-                    let policy = policy(for: item)
-                    AgentDetail(agent: selected, window: window, toolCalls: snapshot.inspection.toolUsage[item.id] ?? [],
-                                activity: snapshot.inspection.activity[item.id] ?? [],
-                                servers: snapshot.inspection.mcpServers[item.id] ?? [],
-                                profile: snapshot.inspection.profiles[item.id],
-                                inspected: snapshot.inspection.inspectedAgents.contains(item.id),
-                                workspaces: detailWorkspaces(for: item),
-                                policy: policy, policyCoverage: item.policy,
-                                inspectionDetailLimited: coverage.inspectionExchangesLimited,
-                                policyUpdatePending: policyEdits.hasOverlay(for: policy.agentID),
-                                policySaving: policyEdits.isSaving(policy.agentID),
-                                historyFilter: historyFilter(for: item),
-                                requestedPolicySection: policyDeepLink.section(for: item.identities),
-                                requestedGuardrailID: policyDeepLink.guardrailID(for: item.identities),
-                                consumeRequestedPolicySection: { policyDeepLink.consume() }) { policy in
-                        guard let token = policyEdits.begin(policy) else { return }
-                        monitor.savePolicy(policy) { result in
-                            policyEdits.finish(result, agentID: policy.agentID, token: token)
-                        }
-                    }
-                    .id(item.id)
+                GeometryReader { geometry in
+                    inventoryTable(compact: geometry.size.width < 950)
                 }
             }
         }
         .padding()
-        .navigationTitle(L("AI Agents"))
-        .onChange(of: nav.agentPolicyRequest, initial: true) { _, request in
-            guard let request else { return }
-            policyDeepLink.request = request
-            resolvePolicyDeepLink()
-            nav.agentPolicyRequest = nil
+    }
+
+    private func agentDetailPage(_ id: AgentInventoryItem.ID) -> some View {
+        // Identity is safe to reuse during traffic reloads, but summaries and policy evidence are scope-specific.
+        let routeItem = snapshot.inventory.first { $0.id == id }
+        let item = loaded ? routeItem : nil
+        let supportsReplay = AgentSessionsShortcut.supportsReplay(for: routeItem?.identities ?? [id])
+        let showingSessions = supportsReplay && nav.agentDetailTab == .sessions
+        let showPinnedDetail = pinnedDetail && !showingSessions
+        return Group {
+            if showPinnedDetail {
+                trafficDetail(item, tab: .details, supportsReplay: supportsReplay)
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    if routeItem != nil || !showingSessions {
+                        detailControls(item, supportsReplay: supportsReplay)
+                        Divider()
+                    }
+                    if showingSessions {
+                        ScrollView {
+                            AgentSessionsSection(supportsLocalReplay: true, select: { nav.openAgentSession($0) })
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(Spacing.l)
+                        }
+                        .id(id)
+                        .accessibilityIdentifier("agents.sessions-page")
+                    } else {
+                        trafficDetail(item, tab: nav.agentDetailTab, supportsReplay: supportsReplay)
+                    }
+                }
+            }
         }
-        .onChange(of: RefreshKey(scope: scope, revision: monitor.dataVersion,
-                                 workspaces: workspaceStore.workspaces, guardrailIDs: monitor.guardrails.guardrails.map(\.agent)),
-                  initial: true) { _, key in requestLoad(key) }
-        .onReceive(monitor.inspection.objectWillChange) { _ in scheduleInventoryRebuildIfNeeded() }
-        .onDisappear {
-            requestedScope = nil
-            reloader.cancel()
-            inventoryRebuildTask?.cancel()
-            inventoryRebuildTask = nil
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .navigationTitle(showPinnedDetail ? L("AI Agents") : routeItem?.name ?? (supportsReplay ? "Codex" : L("AI Agents")))
+        .mainPageActions(for: .agents)
+    }
+
+    @ViewBuilder private func trafficDetail(_ item: AgentInventoryItem?, tab: AgentDetailTab,
+                                            supportsReplay: Bool) -> some View {
+        if let item {
+            if tab == .details {
+                details(item).id(item.id).padding()
+            } else {
+                overview(item, supportsReplay: supportsReplay).id(item.id)
+            }
+        } else if loadStatus == .failed {
+            ContentUnavailableView(L("Could not load agent activity."), systemImage: "exclamationmark.triangle")
+        } else if !loaded {
+            ProgressView(L("Loading agent activity…")).padding(Spacing.l)
+        } else {
+            ContentUnavailableView(L("No AI agents found"), systemImage: "sparkles")
         }
+    }
+
+    private func details(_ item: AgentInventoryItem) -> some View {
+        let policy = policy(for: item)
+        return AgentDetail(agent: detailSummary(for: item), window: window,
+                           toolCalls: snapshot.inspection.toolUsage[item.id] ?? [],
+                           activity: snapshot.inspection.activity[item.id] ?? [],
+                           servers: snapshot.inspection.mcpServers[item.id] ?? [],
+                           profile: snapshot.inspection.profiles[item.id],
+                           inspected: snapshot.inspection.inspectedAgents.contains(item.id),
+                           workspaces: detailWorkspaces(for: item), policy: policy,
+                           policyCoverage: item.policy, inspectionDetailLimited: coverage.inspectionExchangesLimited,
+                           policyUpdatePending: policyEdits.hasOverlay(for: policy.agentID),
+                           policySaving: policyEdits.isSaving(policy.agentID), historyFilter: historyFilter(for: item),
+                           requestedPolicySection: policyDeepLink.section(for: item.identities),
+                           requestedGuardrailID: policyDeepLink.guardrailID(for: item.identities),
+                           consumeRequestedPolicySection: { policyDeepLink.consume() }) { updated in
+            guard let token = policyEdits.begin(updated) else { return }
+            monitor.savePolicy(updated) { result in
+                policyEdits.finish(result, agentID: updated.agentID, token: token)
+            }
+        }
+    }
+
+    private var pinnedDetail: Bool {
+        DemoData.isEnabled && UserDefaults.standard.bool(forKey: "FLPinScreenshotScreen")
+    }
+
+    private func detailControls(_ item: AgentInventoryItem?, supportsReplay: Bool) -> some View {
+        let tab = Binding(
+            get: { !supportsReplay && nav.agentDetailTab == .sessions ? .overview : nav.agentDetailTab },
+            set: { nav.agentDetailTab = $0 }
+        )
+        let picker = Picker(L("Agent page"), selection: tab) {
+            Text(AgentDetailTab.overview.title).tag(AgentDetailTab.overview)
+            if supportsReplay { Text(AgentDetailTab.sessions.title).tag(AgentDetailTab.sessions) }
+            Text(AgentDetailTab.details.title).tag(AgentDetailTab.details)
+        }
+        .labelsHidden().compactSegmentedPicker()
+        .accessibilityIdentifier("agents.overview-tabs")
+
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: Spacing.m) {
+                picker
+                Spacer(minLength: 0)
+                trafficControls(item, tab: tab.wrappedValue)
+            }
+            VStack(alignment: .leading, spacing: Spacing.s) {
+                picker
+                trafficControls(item, tab: tab.wrappedValue)
+            }
+        }
+        .padding(.horizontal, Spacing.l).padding(.vertical, Spacing.s)
+    }
+
+    @ViewBuilder private func trafficControls(_ item: AgentInventoryItem?, tab: AgentDetailTab) -> some View {
+        if tab != .sessions {
+            HStack(spacing: Spacing.m) {
+                windowPicker
+                if tab == .overview {
+                    Button(L("Open in History")) {
+                        guard let item else { return }
+                        let to = Date()
+                        nav.showReport(filter: historyFilter(for: item), granularity: window.granularity,
+                                       start: to.addingTimeInterval(-window.interval), end: to)
+                    }
+                    .controlSize(.small)
+                    .disabled(item?.trafficIdentities.isEmpty ?? true)
+                }
+            }
+            .fixedSize(horizontal: true, vertical: false)
+        }
+    }
+
+    private var windowPicker: some View {
+        Picker(L("Window"), selection: $window) {
+            ForEach(AgentWindow.allCases) { Text($0.title).tag($0) }
+        }
+        .labelsHidden().compactSegmentedPicker()
+        .accessibilityIdentifier("agents.window")
+    }
+
+    private func overview(_ item: AgentInventoryItem, supportsReplay: Bool) -> some View {
+        let summary = detailSummary(for: item)
+        let gateways = DemoData.isEnabled
+            ? DemoData.agentGateways.filter { gateway in
+                item.identities.contains { AgentCatalog.sameAgentIdentity($0, gateway.agent) }
+            }
+            : detailWorkspaces(for: item).flatMap(\.gateways)
+        return ScrollView {
+            VStack(alignment: .leading, spacing: Spacing.l) {
+                VStack(alignment: .leading, spacing: Spacing.s) {
+                    HStack(alignment: .top, spacing: Spacing.l) {
+                        overviewMetric(L("AI providers"), value: summary.providers.count.formatted(),
+                                       detail: item.providerNames.isEmpty ? L("None in this window") : item.providerNames)
+                        overviewMetric(L("Traffic"), value: ByteFormat.string(summary.total.total),
+                                       detail: L("%@ sent", ByteFormat.string(summary.total.bytesOut)))
+                        overviewMetric(L("Open alerts"), value: item.unresolvedAlerts.formatted())
+                    }
+                    DisclosureGroup {
+                        VStack(alignment: .leading, spacing: Spacing.xs) {
+                            ForEach(item.reasons, id: \.self) { reason in
+                                Text(reason).font(.caption).foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    } label: {
+                        AgentHealthBadge(state: item.health)
+                    }
+                    .accessibilityIdentifier("agents.health-reasons")
+                }
+                .padding(Spacing.m)
+                .background(FL.surfaceDeep, in: RoundedRectangle(cornerRadius: Radius.panel))
+                if supportsReplay {
+                    AgentSessionsSection(supportsLocalReplay: true, onShowAll: { nav.agentDetailTab = .sessions }, select: { nav.openAgentSession($0) })
+                    Divider()
+                }
+                AgentActivityGraph(identities: item.trafficIdentities, window: window, focus: focus.scope, gateways: gateways)
+                if !supportsReplay {
+                    Divider()
+                    AgentSessionsSection(supportsLocalReplay: false, select: { nav.openAgentSession($0) })
+                }
+            }
+            .padding(Spacing.l)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityIdentifier("agents.overview")
+    }
+
+    private func overviewMetric(_ label: String, value: String, detail: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text(value).font(.title2.weight(.semibold)).monospacedDigit()
+            if let detail { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     private struct RefreshKey: Equatable {
@@ -189,72 +396,82 @@ struct AgentsView: View {
         var guardrailIDs: [String]
     }
 
-    private var tiles: some View {
-        let active = inventory.filter(\.observed).count
-        let healthy = inventory.filter { $0.health == .healthy }.count
-        let attention = inventory.filter { $0.health == .attention || $0.health == .needsSetup }.count
-        let limited = inventory.filter { $0.health == .limitedVisibility }.count
-        return HStack(spacing: 12) {
-            StatTile(title: L("Agents inventoried"), value: "\(inventory.count)", systemImage: "sparkles")
-            StatTile(title: L("Active in window"), value: "\(active)", systemImage: "waveform.path.ecg")
-            StatTile(title: L("Healthy"), value: "\(healthy)", systemImage: "checkmark.circle",
-                     tint: healthy > 0 ? FL.good : .secondary)
-            StatTile(title: L("Needs attention"), value: "\(attention)", systemImage: "exclamationmark.triangle",
-                     tint: attention > 0 ? TrafficColors.anomaly : .secondary)
-            StatTile(title: L("Limited visibility"), value: "\(limited)", systemImage: "eye.slash",
-                     tint: limited > 0 ? FL.warning : .secondary)
+    @ViewBuilder private var inventoryCounts: some View {
+        if loaded {
+            HStack(spacing: Spacing.m) {
+                inventoryCount(L("Agents inventoried"), count: inventory.count)
+                inventoryCount(L("Active in window"), count: inventory.filter(\.observed).count)
+            }
+            .font(.callout)
         }
     }
 
-    private var table: some View {
-        Table(inventory.sorted(using: sortOrder), selection: $selection, sortOrder: $sortOrder) {
+    private func inventoryCount(_ label: String, count: Int) -> some View {
+        HStack(spacing: Spacing.xs) {
+            Text(label).foregroundStyle(.secondary)
+            Text(count.formatted()).fontWeight(.semibold).monospacedDigit()
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func inventoryTable(compact: Bool) -> some View {
+        let selection = Binding(get: { loaded ? nav.agentInventorySelection : nil }, set: { id in
+            if loaded { nav.agentInventorySelection = id }
+        })
+        return Table(inventory.sorted(using: sortOrder), selection: selection, sortOrder: $sortOrder) {
             TableColumn(L("Agent"), value: \.name) { item in
-                HStack(spacing: 8) {
-                    AppIconView(path: item.appPath, size: 20)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(item.name).lineLimit(1)
-                        Text(item.vendor ?? L("Detected: calls an AI API"))
-                            .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                Button { openAgent(item.id) } label: {
+                    HStack(spacing: 8) {
+                        AppIconView(path: item.appPath, size: 20)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(item.name).lineLimit(1)
+                            Text(item.vendor ?? L("Detected: calls an AI API"))
+                                .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.forward")
+                            .font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
                     }
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
                 .help(item.name)
+                .accessibilityLabel(item.name)
+                .accessibilityIdentifier("agents.open.\(item.id)")
             }
-            .width(125)
+            .width(min: 168, ideal: compact ? 175 : 250)
             TableColumn(L("Health"), value: \.healthRank) { item in
-                AgentHealthBadge(state: item.health, selected: selection == item.id)
+                AgentHealthBadge(state: item.health, selected: nav.agentInventorySelection == item.id)
+                    .help(([item.health.title] + item.reasons).joined(separator: "\n"))
             }
-                .width(95)
-            TableColumn(L("Why")) { item in
-                Text(item.reasons.first ?? "").lineLimit(2).foregroundStyle(.secondary)
-                    .help(item.reasons.joined(separator: "\n"))
-            }
-            .width(130)
+            .width(min: 168, ideal: compact ? 168 : 208, max: 255)
             TableColumn(L("AI providers")) { item in
                 Text(item.providerNames.isEmpty ? "–" : item.providerNames).lineLimit(1).foregroundStyle(.secondary)
                     .help(item.providerNames)
             }
-            .width(65)
+            .width(min: 88, ideal: compact ? 98 : 130, max: 240)
             TableColumn(L("Traffic"), value: \.trafficTotal) { item in
                 Text(item.observed ? ByteFormat.string(item.trafficTotal) : "–").monospacedDigit()
             }
-            .width(65)
+            .width(min: 76, ideal: compact ? 76 : 86, max: 125)
             TableColumn(L("Policy")) { item in
                 let updating = policyEdits.hasOverlay(for: policy(for: item).agentID)
                 Text(updating ? L("Updating policy…") : policyLabel(item.policy))
-                    .font(.caption).foregroundStyle(selection == item.id ? Color.primary
+                    .font(.caption).foregroundStyle(nav.agentInventorySelection == item.id ? Color.primary
                         : (!updating && item.policy.uncoveredDestinations > 0 ? TrafficColors.anomaly : .secondary))
             }
-            .width(60)
+            .width(min: 65, ideal: compact ? 65 : 90, max: 155)
             TableColumn(L("Alerts"), value: \.unresolvedAlerts) { item in
-                Text(item.unresolvedAlerts == 0 ? "–" : "\(item.unresolvedAlerts)").monospacedDigit()
-                    .foregroundStyle(selection == item.id
+                Text(item.unresolvedAlerts == 0 ? "–" : item.unresolvedAlerts.formatted()).monospacedDigit()
+                    .foregroundStyle(nav.agentInventorySelection == item.id
                         ? Color.primary
                         : (item.unresolvedAlerts > 0 ? TrafficColors.anomaly : .secondary))
             }
-            .width(40)
+            .width(min: 58, ideal: compact ? 58 : 65, max: 100)
         }
         .contextMenu(forSelectionType: AgentInventoryItem.ID.self) { ids in
             if let id = ids.first, let item = inventory.first(where: { $0.id == id }) {
+                Button(L("Open %@", item.name)) { openAgent(id) }
                 Button(L("Show Traffic in History")) {
                     nav.showReport(filter: historyFilter(for: item), granularity: window.granularity)
                 }
@@ -278,11 +495,14 @@ struct AgentsView: View {
                 }
             }
         } primaryAction: { ids in
-            if let id = ids.first, let item = inventory.first(where: { $0.id == id }) {
-                nav.showReport(filter: historyFilter(for: item), granularity: window.granularity)
-            }
+            if let id = ids.first { openAgent(id) }
         }
         .accessibilityIdentifier("agents.inventory")
+    }
+
+    private func openAgent(_ id: AgentInventoryItem.ID) {
+        guard inventory.contains(where: { $0.id == id }) else { return }
+        nav.openAgentDetail(id)
     }
 
     @ViewBuilder private func focusMenu(for item: AgentInventoryItem) -> some View {
@@ -366,14 +586,22 @@ struct AgentsView: View {
         snapshot = result
         publishedScope = scope
         policyEdits.reconcile(snapshotRevision: policyRevision)
-        if !result.inventory.contains(where: { $0.id == selection }) { selection = result.inventory.first?.id }
+        if let selectedID = nav.agentInventorySelection, !result.inventory.contains(where: { $0.id == selectedID }) {
+            nav.agentInventorySelection = nil
+        }
         resolvePolicyDeepLink()
+        if !didOpenScreenshotDetail, nav.agentDetailPath.isEmpty, DemoData.isEnabled,
+           DemoData.launchFlag("FLPinScreenshotScreen"), DemoData.launchFlag("FLShowAgentDetail"),
+           let first = result.inventory.first {
+            didOpenScreenshotDetail = true
+            openAgent(first.id)
+        }
     }
 
     private func resolvePolicyDeepLink() {
         guard policyDeepLink.request != nil,
               let item = inventory.first(where: { policyDeepLink.section(for: $0.identities) != nil }) else { return }
-        selection = item.id
+        nav.openAgentDetail(item.id, tab: .details)
     }
 
     private func detailSummary(for item: AgentInventoryItem) -> AgentSummary {
@@ -940,7 +1168,6 @@ struct AgentDetail: View {
                     HStack {
                         ViewThatFits(in: .horizontal) {
                             segmentedDetailPicker
-                                .fixedSize()
                             compactDetailPicker
                                 .frame(maxWidth: 180, alignment: .leading)
                         }
@@ -1108,7 +1335,7 @@ struct AgentDetail: View {
 
     private var segmentedDetailPicker: some View {
         Picker(L("Show"), selection: $tab) { detailTabOptions }
-            .pickerStyle(.segmented)
+            .compactSegmentedPicker()
             .labelsHidden()
             .controlSize(.small)
     }
