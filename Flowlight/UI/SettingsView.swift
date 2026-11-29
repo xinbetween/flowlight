@@ -1,6 +1,7 @@
 import AppKit
 import ServiceManagement
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
     typealias K = AnomalySettings.Keys
@@ -75,6 +76,7 @@ struct DataPrivacySettingsTab: View {
                 Text(L("Minute rollups are kept 14 days, hourly 400 days, daily forever. Alerts are kept 90 days."))
                     .font(.caption).foregroundStyle(.secondary)
             }
+            HistoryTransferSettingsSection(store: monitor.historyArchives)
             AdvisoryCatalogSettingsSection(updater: monitor.advisoryCatalog)
 
             Section {
@@ -94,8 +96,8 @@ struct DataPrivacySettingsTab: View {
             }
         }
         .formStyle(.grouped)
-        .frame(height: 300)
-        .confirmationDialog(L("Delete all recorded traffic, baselines and alerts?"), isPresented: $confirmClear) {
+        .frame(height: 440)
+        .confirmationDialog(L("Delete all recorded traffic, imported History, baselines and alerts?"), isPresented: $confirmClear) {
             Button(L("Delete everything"), role: .destructive) { monitor.clearAllData() }
         }
         // Settings is a separate scene. A database-clear failure must be visible here even when the main window,
@@ -107,6 +109,132 @@ struct DataPrivacySettingsTab: View {
             Button(L("OK")) { monitor.lastError = nil }
         } message: {
             Text(monitor.lastError ?? "")
+        }
+    }
+}
+
+private struct HistoryTransferSettingsSection: View {
+    @ObservedObject var store: HistoryArchiveStore
+    @State private var busy = false
+    @State private var showImportConfirmation = false
+    @State private var prepared: HistoryArchiveLibrary.Prepared?
+    @State private var removal: HistoryArchive?
+    @State private var showRemovalConfirmation = false
+    @State private var status: String?
+    @State private var failure: String?
+
+    private static let archiveType = UTType(filenameExtension: "flowlight-history", conformingTo: .data) ?? .data
+
+    var body: some View {
+        Section {
+            HStack {
+                Button(L("Export Traffic History…"), action: chooseExport)
+                    .accessibilityIdentifier("settings.history-export")
+                Button(L("Import Traffic History…"), action: chooseImport)
+                    .accessibilityIdentifier("settings.history-import")
+            }
+            .disabled(busy || prepared != nil)
+            if busy {
+                HStack {
+                    ProgressView().controlSize(.small)
+                    Text(L("Processing traffic history…")).foregroundStyle(.secondary)
+                    Spacer()
+                    Button(L("Cancel")) { store.cancelTransfer() }
+                }
+            }
+            ForEach(store.archives) { archive in
+                LabeledContent {
+                    Button(L("Remove…"), role: .destructive) {
+                        removal = archive
+                        showRemovalConfirmation = true
+                    }
+                    .disabled(busy || prepared != nil)
+                    .accessibilityLabel(L("Remove %@", archive.title))
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(archive.title)
+                        Text(verbatim: archive.header.bounds.dateLabel)
+                        Text(verbatim: archive.header.resolutionLabel)
+                    }
+                    .font(.caption)
+                    .help(archive.header.resolutionDetails)
+                }
+            }
+            if let status { Text(status).font(.caption).foregroundStyle(.secondary) }
+            if let failure { Text(failure).font(.caption).foregroundStyle(FL.critical) }
+        } header: {
+            Text(L("Traffic History Transfer"))
+        } footer: {
+            Text(L("Exports include this Mac’s retained traffic totals, destinations, routing, and attribution. Captured requests, rules, credentials, settings, and agent sessions stay here. Imported archives keep their resolutions until you remove them and appear as separate datasets in History."))
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .alert(L("Import traffic history?"), isPresented: $showImportConfirmation, presenting: prepared) { preview in
+            Button(L("Cancel"), role: .cancel) { discardPreview() }
+            Button(L("Import")) {
+                prepared = nil
+                perform(success: L("Traffic history is available in the History dataset picker.")) {
+                    try await store.publish(preview)
+                }
+            }
+        } message: { preview in
+            Text(verbatim: "\(preview.header.resolutionDetails)\n\n\(L("This archive will appear as a separate History dataset."))")
+        }
+        .confirmationDialog(L("Remove imported History?"), isPresented: $showRemovalConfirmation, presenting: removal) { archive in
+            Button(L("Remove %@", archive.title), role: .destructive) {
+                removal = nil
+                perform(success: L("Imported History removed.")) { try await store.remove(archive) }
+            }
+        }
+        .onDisappear { discardPreview() }
+    }
+
+    private func discardPreview() {
+        if let prepared { store.discard(prepared) }
+        prepared = nil
+    }
+
+    private func chooseExport() {
+        let panel = NSSavePanel()
+        panel.title = L("Export Traffic History")
+        panel.allowedContentTypes = [Self.archiveType]
+        panel.nameFieldStringValue = "Flowlight-Traffic.flowlight-history"
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            perform(success: L("Traffic history exported.")) { try await store.export(to: url) }
+        }
+    }
+
+    private func chooseImport() {
+        let panel = NSOpenPanel()
+        panel.title = L("Import Traffic History")
+        panel.allowedContentTypes = [Self.archiveType]
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.resolvesAliases = false
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            perform {
+                prepared = try await store.prepare(url)
+                showImportConfirmation = true
+            }
+        }
+    }
+
+    private func perform(success: String? = nil, _ action: @escaping @MainActor () async throws -> Void) {
+        guard !busy else { return }
+        failure = nil
+        status = nil
+        busy = true
+        Task { @MainActor in
+            defer { busy = false }
+            do {
+                try await action()
+                status = success
+            } catch is CancellationError {
+                status = L("Traffic history transfer cancelled.")
+            } catch {
+                failure = error.localizedDescription
+            }
         }
     }
 }

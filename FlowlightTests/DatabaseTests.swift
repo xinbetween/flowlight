@@ -427,6 +427,38 @@ final class DatabaseTests: XCTestCase {
         "bounded receipt maintenance must use its received-time index")
     }
 
+    func testStoreCollectorOverlapPreservesNonoverlappingRowsAndDurableReceiptsAcrossReopen() throws {
+        let second = Int64(Date().timeIntervalSince1970) - 5
+        let session = UUID()
+        func batch(_ timestamp: Int64, _ bytes: Int64) -> TrafficBatch {
+            TrafficBatch(timestamp: timestamp, records: [
+                TrafficRecord(key: key("com.example.app", "handoff.example"),
+                              counters: FlowCounters(bytesIn: bytes, flows: 1))
+            ])
+        }
+        func delivery(_ sequence: UInt64, _ batches: [TrafficBatch]) -> TrafficDeliveryEnvelope {
+            TrafficDeliveryEnvelope(session: session, firstSequence: sequence, lastSequence: sequence, batches: batches)
+        }
+
+        XCTAssertEqual(try db.insertStoreFilter(delivery(1, [batch(second, 10)]))?.map(\.timestamp), [second])
+        XCTAssertEqual(try db.insertStoreSampler([batch(second, 90), batch(second + 1, 20)]).map(\.timestamp),
+                       [second + 1])
+        XCTAssertTrue(try db.insertStoreSampler([batch(second + 1, 90)]).isEmpty)
+        let url = db.url
+        db = nil
+        db = try TrafficDatabase(url: url)
+
+        let mixed = delivery(2, [batch(second + 1, 90), batch(second + 2, 30)])
+        XCTAssertEqual(try db.insertStoreFilter(mixed)?.map(\.timestamp), [second + 2])
+        XCTAssertNil(try db.insertStoreFilter(mixed), "the partially clipped delivery has a durable receipt")
+        let clipped = delivery(3, [batch(second + 1, 90)])
+        XCTAssertEqual(try db.insertStoreFilter(clipped)?.count, 0)
+        XCTAssertNil(try db.insertStoreFilter(clipped), "a fully clipped delivery also commits its receipt")
+        XCTAssertEqual(try db.insertStoreFilter(delivery(4, [batch(second + 2, 5)]))?.count, 1,
+                       "a later filter fragment for a filter-owned second is legitimate")
+        XCTAssertEqual(try db.raw("SELECT bytes_in FROM flows_1s ORDER BY ts", map: { $0.int(0) }), [10, 20, 35])
+    }
+
     func testTrafficDeliveryGateRejectsStaleCallbacksAndRetainsExactRetryEnvelope() throws {
         var gate = TrafficDeliveryGate()
         let session = UUID()

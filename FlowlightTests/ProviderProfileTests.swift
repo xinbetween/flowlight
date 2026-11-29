@@ -77,6 +77,55 @@ final class ProviderProfileTests: XCTestCase {
         XCTAssertEqual(snapshots.last, [])
     }
 
+    func testDeveloperProviderEndpointScopesLiveAndBackfilledBuiltIns() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let db = try TrafficDatabase(url: directory.appendingPathComponent("capture.sqlite"))
+        let profiles = ProviderProfileStore(defaults: defaults)
+        let plugin = "traffic.risky-method"
+        profiles.installRuntimeSink { profiles in db.async { $0.replaceProviderProfiles(profiles) } }
+
+        func insert(path: String, port: Int = 443) throws -> Int64 {
+            try db.sync {
+                try $0.insertExchange(HTTPExchange(
+                    started: Date(), duration: 0.1, scheme: "https", host: "api.example.test", port: port,
+                    method: "DELETE", path: path, status: 200, requestHeaders: [], requestBody: Data(), requestSize: 0,
+                    requestTruncated: false, responseHeaders: [], responseBody: Data(), responseSize: 0,
+                    responseTruncated: false, contentType: "", pid: 42, bundleID: "com.example.client", appName: "Client",
+                    toolCalls: []
+                ))
+            }
+        }
+
+        func hasFinding(_ id: Int64) throws -> Bool {
+            try db.sync {
+                try $0.pluginFindings(exchangeIDs: [id], visibleOnly: false)[id, default: []].contains { $0.pluginID == plugin }
+            }
+        }
+
+        let before = try insert(path: "/outside")
+        XCTAssertTrue(try hasFinding(before))
+        let profile = ProviderProfile(name: "Scoped API", provider: .flowlight,
+                                      endpoint: "https://API.example.test/v1/items",
+                                      configuration: ["region": "fixture"], pluginIDs: [plugin],
+                                      credentialReference: "keychain:flowlight/fixture")
+        try profiles.save(profile)
+        let matching = try insert(path: "/v1/items?view=summary")
+        let wrongPath = try insert(path: "/v1/items-extra")
+        let wrongPort = try insert(path: "/v1/items", port: 8443)
+        XCTAssertTrue(try hasFinding(matching))
+        XCTAssertFalse(try hasFinding(wrongPath))
+        XCTAssertFalse(try hasFinding(wrongPort))
+        XCTAssertTrue(try hasFinding(before))
+        XCTAssertEqual(try db.sync { try $0.backfillPluginFindings(pluginID: plugin) }, 1)
+        XCTAssertFalse(try hasFinding(before))
+        XCTAssertTrue(try hasFinding(matching))
+        XCTAssertEqual(ProviderProfileStore(defaults: defaults).profiles, [profile])
+        try profiles.remove(id: profile.id)
+        XCTAssertTrue(try hasFinding(insert(path: "/outside")))
+    }
+
     func testValidationRejectsRemotePlaintextAndEmbeddedCredentials() {
         XCTAssertThrowsError(try ProviderProfileValidator.normalized(ProviderProfile(
             name: "Remote", provider: .custom, endpoint: "http://provider.example.test/analyze"

@@ -110,8 +110,17 @@ final class ExtensionManager: NSObject, ObservableObject {
         }
     }
 
-    @Published private var lifecycle = Lifecycle()
+    @Published private var lifecycle = Lifecycle() {
+        didSet {
+            #if APP_STORE
+            if oldValue.state != lifecycle.state { onStoreStateChanged?(lifecycle.state) }
+            #endif
+        }
+    }
     var state: State { lifecycle.state }
+    #if APP_STORE
+    var onStoreStateChanged: ((State) -> Void)?
+    #endif
     var onRebootDeferred: (() -> Void)?
     var onFilterEnabled: (() -> Void)?
     var canChangeFilter: Bool { blocker == nil && state.allowsFilterChanges }

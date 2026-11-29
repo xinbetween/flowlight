@@ -121,6 +121,7 @@
 		30733BCFC01E165EFF02EBA2 /* DestinationProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = A62A00EA0C0D8B7844E6F7B2 /* DestinationProfile.swift */; };
 		3144B2FBE6DEA543CA36D1CD /* LLMToolCalls.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFAEE09994253E82748BCCCB /* LLMToolCalls.swift */; };
 		315C5531C14F1DDE99043A18 /* DeviceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFC1036E5ABBFDB8740405F3 /* DeviceStore.swift */; };
+		3229EC6B7BB676C5F99F885B /* HistoryArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9959FD2890ED701679E4762 /* HistoryArchive.swift */; };
 		32FCEAF70EBFB57EA5579E96 /* Rule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92BAF46D43D2171398478FC3 /* Rule.swift */; };
 		356986930AB2C0FB2220896F /* GeminiReplayBackendTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED195D1851B47FD84CDDAEC0 /* GeminiReplayBackendTests.swift */; };
 		3570CB0F911ED4160DC8F4BD /* AppleSystemApps.swift in Sources */ = {isa = PBXBuildFile; fileRef = D16976C5552006B1F9975A62 /* AppleSystemApps.swift */; };
@@ -395,6 +396,7 @@
 		ADBBACEEC17CB489F7A9B520 /* PublicSuffixRules.generated.swift in Sources */ = {isa = PBXBuildFile; fileRef = D69DA8D009371591EBBD0255 /* PublicSuffixRules.generated.swift */; };
 		ADC857099AB3E324DEC334BC /* ProxyJanitorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45076E14820DDD4CFF352226 /* ProxyJanitorTests.swift */; };
 		ADD5FA4D7E77D7FD053E4ADA /* CoreMediaIO.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7221CF8195DB26B06F97150C /* CoreMediaIO.framework */; };
+		AE0EEC79E3F62AE91FE21857 /* HistoryArchiveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E6385E30E6F5E926ECDA782 /* HistoryArchiveTests.swift */; };
 		AF076A9A4FCF428BFD5B2133 /* WindsurfReplayParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68750A26D91A714500078C61 /* WindsurfReplayParser.swift */; };
 		AF1BB39DC13C09CAC6253943 /* ProxyJanitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = C18286421CD591157CF1E1FD /* ProxyJanitor.swift */; };
 		AF2EE328E121E22EC5819E6E /* CursorReplayParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = A16DC7D16EE57A042A47B2C1 /* CursorReplayParser.swift */; };
@@ -462,6 +464,7 @@
 		C646009EEAACFFED739EA0E9 /* InspectNavigationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3E4E7F1E8B83D086AF0CB1B /* InspectNavigationTests.swift */; };
 		C6B736C06DB70C19217FA5AE /* PluginStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A55A095537DB24454B007D1B /* PluginStore.swift */; };
 		C6E8C518995B36DB53128B05 /* libsqlite3.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 0A12EC605B35B8042A369205 /* libsqlite3.tbd */; };
+		C71C26DBDF83D61D39A6811E /* HistoryArchiveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E6385E30E6F5E926ECDA782 /* HistoryArchiveTests.swift */; };
 		C72258060B8F6D5E6653D9D8 /* ReplayJSONLFramer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B302739816139C9D8369E239 /* ReplayJSONLFramer.swift */; };
 		C7798BE6AE9C79EB8BA3576C /* AnomalyEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21A2E14BFE5E66664D0A604B /* AnomalyEngine.swift */; };
 		C77E2F5009292CFDF4B79734 /* AdvisoryCatalogState.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE5948752EAE11488237D8DD /* AdvisoryCatalogState.swift */; };
@@ -504,6 +507,7 @@
 		D698B39BD305EC2E4168B923 /* TrafficSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4A370EA2BA551D5351835E6 /* TrafficSource.swift */; };
 		D6B7048AE5F359A0BC488E9A /* SessionReplayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 725D156128A0F71A9B87DAF0 /* SessionReplayView.swift */; };
 		D6DB988F5D1D2A3C2A5753E5 /* IPCProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96A2DDEBC714CDCFDB919F35 /* IPCProtocol.swift */; };
+		D7319D210DEE55DB4CF7C787 /* HistoryArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9959FD2890ED701679E4762 /* HistoryArchive.swift */; };
 		D73CBA15CD6E91DE465C0556 /* DesignTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFF0C2E06D541DAEC1BC5F33 /* DesignTokens.swift */; };
 		D77B6BB95661074A90B12EE7 /* NettopParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 497DF4817317CE033F2A83A2 /* NettopParser.swift */; };
 		D971EAE497302BE7B2F58AD7 /* AgentInventoryModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4E1FBDB4AE42E05E5BE2131 /* AgentInventoryModel.swift */; };
@@ -883,6 +887,7 @@
 		8CB82D0B63E8C783DD0A4FB5 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		8D4CB94A18423972CE70E543 /* ExecutableVersionProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExecutableVersionProbe.swift; sourceTree = "<group>"; };
 		8E540DCC81C483932F782212 /* AiderReplayParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AiderReplayParserTests.swift; sourceTree = "<group>"; };
+		8E6385E30E6F5E926ECDA782 /* HistoryArchiveTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryArchiveTests.swift; sourceTree = "<group>"; };
 		8EF576B7B41898D84B4E487F /* Info-AppStore.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = "Info-AppStore.plist"; sourceTree = "<group>"; };
 		8F08D1913575FFC1F548CAB5 /* GuardrailsPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuardrailsPane.swift; sourceTree = "<group>"; };
 		91627C299DF9FCBB8773DF4C /* AiderReplayParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AiderReplayParser.swift; sourceTree = "<group>"; };
@@ -979,6 +984,7 @@
 		C5E1A246D41B7421BB0C2FC8 /* PerformanceBudgetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerformanceBudgetTests.swift; sourceTree = "<group>"; };
 		C66BAB050ED19B968765F3A9 /* AgentInventoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentInventoryTests.swift; sourceTree = "<group>"; };
 		C8251DBDC21C44CB92CC1C67 /* SettingsEnforcer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsEnforcer.swift; sourceTree = "<group>"; };
+		C9959FD2890ED701679E4762 /* HistoryArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryArchive.swift; sourceTree = "<group>"; };
 		CAC8A1658834152DBFBA4494 /* MockGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockGate.swift; sourceTree = "<group>"; };
 		CAFF4F331D37F34C6C131ED5 /* TrafficGraphTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrafficGraphTests.swift; sourceTree = "<group>"; };
 		CB1C1786F72F8D0BC95B9BAC /* RulePackCatalogPersistenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RulePackCatalogPersistenceTests.swift; sourceTree = "<group>"; };
@@ -1359,6 +1365,7 @@
 				E6C86AFEBD8F6EE185EB3E52 /* GooseReplayExportTests.swift */,
 				08A401B3A5D8ED9031EAAF03 /* GuardrailTests.swift */,
 				351C523438EA0A811504B57C /* HelpTests.swift */,
+				8E6385E30E6F5E926ECDA782 /* HistoryArchiveTests.swift */,
 				A2A5AC7D1719857AE8ED1CFA /* InsightsTests.swift */,
 				2E4DFA9032765BBB7E75706F /* InspectionBudgetTests.swift */,
 				70F169CF4776BE3FAF69AE73 /* InspectionTests.swift */,
@@ -1614,6 +1621,7 @@
 		BA858536CDA7B1F73C14DC7D /* Storage */ = {
 			isa = PBXGroup;
 			children = (
+				C9959FD2890ED701679E4762 /* HistoryArchive.swift */,
 				48B24C254E2C17056730C06B /* RulePackDeliveryStats.swift */,
 				9D9FCA36BD4A101EA1F02DFF /* SQLite.swift */,
 				94538A9E26BCD8960123C7E4 /* TrafficDatabase.swift */,
@@ -2025,6 +2033,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C71C26DBDF83D61D39A6811E /* HistoryArchiveTests.swift in Sources */,
 				77897144AF83A8D1D913E22B /* StoreExtensionTests.swift in Sources */,
 				51D81BEA1E6D18240F15A30D /* StoreInspectionTests.swift in Sources */,
 			);
@@ -2077,6 +2086,7 @@
 				F5839FBB869E261F4ED86835 /* GooseReplayExportTests.swift in Sources */,
 				9524F078035F746A98A5BD1A /* GuardrailTests.swift in Sources */,
 				FD08E709481530B77F4ED795 /* HelpTests.swift in Sources */,
+				AE0EEC79E3F62AE91FE21857 /* HistoryArchiveTests.swift in Sources */,
 				D57246BD18C4FBBCEA71F08A /* InsightsTests.swift in Sources */,
 				C646009EEAACFFED739EA0E9 /* InspectNavigationTests.swift in Sources */,
 				7471DD6A1CB6304ECCFD0C3B /* InspectScopeTests.swift in Sources */,
@@ -2222,6 +2232,7 @@
 				06806F580BC3A25E6C76B4DE /* HTTPDataTransport.swift in Sources */,
 				124C56A74E24D77F75AA8D08 /* HTTPHostParser.swift in Sources */,
 				A224249AD83D44E25C293EC3 /* HTTPStream.swift in Sources */,
+				3229EC6B7BB676C5F99F885B /* HistoryArchive.swift in Sources */,
 				1438E3A19D4B0225397E92F7 /* HostCanonicalizer.swift in Sources */,
 				361DD804991495DEEE15121C /* IPCProtocol.swift in Sources */,
 				F8E48AAE0CDB4DD16025AAEE /* IPOwnerLookup.swift in Sources */,
@@ -2477,6 +2488,7 @@
 				3A195005D8A4580FADEC59A9 /* HTTPDataTransport.swift in Sources */,
 				4C028FF54CB024B6DAEA2DBA /* HTTPHostParser.swift in Sources */,
 				DED507EF1A36E9B66FE4512E /* HTTPStream.swift in Sources */,
+				D7319D210DEE55DB4CF7C787 /* HistoryArchive.swift in Sources */,
 				D10DE307D1AD32A7D8173A41 /* HostCanonicalizer.swift in Sources */,
 				5A2A8DF18D3C1FC584DAFBEB /* IPCProtocol.swift in Sources */,
 				B80FC9A3A8F21AFFCF5149A9 /* IPOwnerLookup.swift in Sources */,
@@ -2678,8 +2690,8 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = FlowlightExtension/FlowlightExtension.entitlements;
 				COMBINE_HIDPI_IMAGES = YES;
-				FL_FILTER_BUILD = 96;
-				FL_FILTER_SHORT_VERSION = 0.18.12;
+				FL_FILTER_BUILD = 101;
+				FL_FILTER_SHORT_VERSION = 0.19.3;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = FlowlightExtension/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -2699,8 +2711,8 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = FlowlightExtension/FlowlightExtension.entitlements;
 				COMBINE_HIDPI_IMAGES = YES;
-				FL_FILTER_BUILD = 96;
-				FL_FILTER_SHORT_VERSION = 0.18.12;
+				FL_FILTER_BUILD = 101;
+				FL_FILTER_SHORT_VERSION = 0.19.3;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = FlowlightExtension/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -2790,7 +2802,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 100;
+				CURRENT_PROJECT_VERSION = 101;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -2805,7 +2817,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 0.19.2;
+				MARKETING_VERSION = 0.19.3;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -2851,7 +2863,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 100;
+				CURRENT_PROJECT_VERSION = 101;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = 38RJUJHKZS;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -2866,7 +2878,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 0.19.2;
+				MARKETING_VERSION = 0.19.3;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -2950,7 +2962,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 100;
+				CURRENT_PROJECT_VERSION = 101;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -2971,7 +2983,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 0.19.2;
+				MARKETING_VERSION = 0.19.3;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -3177,8 +3189,8 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = FlowlightExtension/FlowlightExtension.entitlements;
 				COMBINE_HIDPI_IMAGES = YES;
-				FL_FILTER_BUILD = 96;
-				FL_FILTER_SHORT_VERSION = 0.18.12;
+				FL_FILTER_BUILD = 101;
+				FL_FILTER_SHORT_VERSION = 0.19.3;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = FlowlightExtension/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (

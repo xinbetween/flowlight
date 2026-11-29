@@ -431,6 +431,7 @@ final class TrafficDatabase: @unchecked Sendable {
     /// Receipt cleanup is maintenance, not part of every one-second delivery. An indexed hourly pass keeps the
     /// two-day exact-retry window bounded without repeatedly scanning or rewriting the receipt table.
     private var nextTrafficReceiptPrune: Int64 = 0
+    private var nextCollectorSecondPrune: Int64 = 0
     /// App-lifetime, credential-free provider settings. The writer queue replaces this whole value atomically.
     private var runtimeProviderProfiles: [ProviderRuntimeProfile] = []
     private var runtimeProviderEndpointScopes: [String: Set<ProviderInspectionEndpoint>] = [:]
@@ -885,6 +886,9 @@ final class TrafficDatabase: @unchecked Sendable {
         CREATE TABLE IF NOT EXISTS traffic_delivery_receipts (
             delivery_id TEXT PRIMARY KEY, received INTEGER NOT NULL);
         CREATE INDEX IF NOT EXISTS traffic_delivery_receipts_received ON traffic_delivery_receipts(received);
+        -- Store collector ownership covers the extension's buffered replay window, including app restarts.
+        CREATE TABLE IF NOT EXISTS traffic_collector_seconds (
+            ts INTEGER PRIMARY KEY, sampled INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS allowlist_events (id INTEGER PRIMARY KEY AUTOINCREMENT,
             event_id TEXT NOT NULL UNIQUE, ts INTEGER NOT NULL, bundle_id TEXT NOT NULL, app_name TEXT NOT NULL,
             agent TEXT NOT NULL, agent_name TEXT NOT NULL, host TEXT NOT NULL, ip TEXT NOT NULL,
@@ -1024,10 +1028,51 @@ final class TrafficDatabase: @unchecked Sendable {
     /// Commits one additive extension delivery exactly once. Sequence ranges arrive newest-first, so the opaque range
     /// identity—not a highest-sequence watermark—is the durable deduplication boundary.
     func insert(_ delivery: TrafficDeliveryEnvelope) throws -> Bool {
-        guard delivery.isValid else { return false }
+        try insertDelivery(delivery) { $0 } != nil
+    }
+
+    /// The first collector to commit a populated second owns it. Filter deliveries can have several fragments for
+    /// one second, so later filter fragments are still accepted if the filter owns that second.
+    func insertStoreFilter(_ delivery: TrafficDeliveryEnvelope) throws -> [TrafficBatch]? {
+        try insertDelivery(delivery) { try self.claimCollectorSeconds($0, sampled: false) }
+    }
+
+    func insertStoreSampler(_ batches: [TrafficBatch]) throws -> [TrafficBatch] {
+        var accepted: [TrafficBatch] = []
+        try conn.transaction {
+            accepted = try claimCollectorSeconds(batches, sampled: true)
+            try insertTrafficRows(accepted)
+        }
+        return accepted
+    }
+
+    private func claimCollectorSeconds(_ batches: [TrafficBatch], sampled: Bool) throws -> [TrafficBatch] {
+        let now = Int64(Date().timeIntervalSince1970)
+        let oldest = now - 2 * 24 * 60 * 60 // exceeds the filter's one-hour replay window
+        // Keep the table bounded even during a long outage where only the sampler is writing.
+        if now >= nextCollectorSecondPrune {
+            try conn.run("DELETE FROM traffic_collector_seconds WHERE ts < ?", [.int(oldest)])
+            nextCollectorSecondPrune = now + 60 * 60
+        }
+        return try batches.filter { batch in
+            guard !batch.records.isEmpty else { return false }
+            guard batch.timestamp >= oldest else { return true }
+            // Some consecutive calls may carry fragments for the same second from the filter; a one-shot sampler
+            // contributes at most once. SQLite reports zero changes when the conflict predicate fails.
+            try conn.run("""
+                INSERT INTO traffic_collector_seconds (ts, sampled) VALUES (?, ?)
+                ON CONFLICT(ts) DO UPDATE SET sampled = excluded.sampled WHERE sampled = 0 AND excluded.sampled = 0
+                """, [.int(batch.timestamp), .int(sampled ? 1 : 0)])
+            return conn.changes == 1
+        }
+    }
+
+    private func insertDelivery(_ delivery: TrafficDeliveryEnvelope,
+                                select: ([TrafficBatch]) throws -> [TrafficBatch]) throws -> [TrafficBatch]? {
+        guard delivery.isValid else { return nil }
         let now = Int64(Date().timeIntervalSince1970)
         let shouldPrune = now >= nextTrafficReceiptPrune
-        var accepted = false
+        var accepted: [TrafficBatch]?
         var pruned = false
         try conn.transaction {
             try conn.run(
@@ -1035,7 +1080,8 @@ final class TrafficDatabase: @unchecked Sendable {
                 [.text(delivery.id), .int(now)]
             )
             guard conn.changes == 1 else { return }
-            try insertTrafficRows(delivery.batches)
+            let selected = try select(delivery.batches)
+            try insertTrafficRows(selected)
             if shouldPrune {
                 try conn.run(
                     "DELETE FROM traffic_delivery_receipts WHERE received < ?",
@@ -1043,7 +1089,7 @@ final class TrafficDatabase: @unchecked Sendable {
                 )
                 pruned = true
             }
-            accepted = true
+            accepted = selected
         }
         if pruned { nextTrafficReceiptPrune = now + 60 * 60 }
         return accepted
@@ -2985,9 +3031,8 @@ final class TrafficDatabase: @unchecked Sendable {
 
     /// Replaces one immutable runtime generation. Callers enqueue this on `queue`, alongside inserts and backfills.
     func replaceProviderProfiles(_ profiles: [ProviderRuntimeProfile]) {
-        #if APP_STORE
         runtimeProviderEndpointScopes = PluginEngine.endpointScopes(profiles)
-        #else
+        #if !APP_STORE
         runtimeProviderProfiles = profiles
         #endif
     }
@@ -3967,5 +4012,134 @@ final class TrafficDatabase: @unchecked Sendable {
         try await withCheckedThrowingContinuation { continuation in
             queue.async { continuation.resume(with: Result { try body(self) }) }
         }
+    }
+}
+
+// MARK: - Portable History projection
+
+extension TrafficDatabase {
+    func cancellableHistoryRead<T>(_ cancellation: TrafficReadCancellation, _ body: () throws -> T) throws -> T {
+        try conn.withCancellation(cancellation, body)
+    }
+
+    func historyCutoff(_ tier: HistoryArchiveTier) throws -> Int64? {
+        try tier.watermark.map(watermark)
+    }
+
+    func setHistoryCutoff(_ tier: HistoryArchiveTier, value: Int64) throws {
+        if let key = tier.watermark { try setWatermark(key, value) }
+    }
+
+    /// Paths from the source machine are omitted. Sum rows that differ only by a removed path to preserve totals.
+    func historyRows(_ tier: HistoryArchiveTier, visit: (HistoryArchiveRow) throws -> Void) throws {
+        try conn.forEachRow("""
+            SELECT ts, pid, bundle_id, MAX(app_name), remote_ip, domain, port, transport, protocol,
+                   SUM(bytes_in), SUM(bytes_out), SUM(flows), agent_parent, agent_parent_name, mcp_server,
+                   launcher_bundle_id, launcher_name, upstream_launcher_bundle_id, upstream_launcher_name,
+                   route_proxy_bundle_id, route_proxy_name, channel, attribution_exact, attribution_epoch
+            FROM \(tier.table)
+            GROUP BY ts, pid, bundle_id, remote_ip, domain, port, transport, protocol, agent_parent,
+                     agent_parent_name, mcp_server, launcher_bundle_id, launcher_name, upstream_launcher_bundle_id,
+                     upstream_launcher_name, route_proxy_bundle_id, route_proxy_name, channel, attribution_exact, attribution_epoch
+            ORDER BY ts, pid, bundle_id, remote_ip, domain, port, transport, protocol, agent_parent,
+                     agent_parent_name, mcp_server, launcher_bundle_id, launcher_name, upstream_launcher_bundle_id,
+                     upstream_launcher_name, route_proxy_bundle_id, route_proxy_name, channel, attribution_exact, attribution_epoch
+            """) { r in
+            try visit(HistoryArchiveRow(timestamp: r.int(0), pid: r.int(1), bundleID: r.text(2), appName: r.text(3),
+                                        remoteIP: r.text(4), domain: r.text(5), port: r.int(6), transport: r.text(7),
+                                        appProtocol: r.text(8), counters: .init(bytesIn: r.int(9), bytesOut: r.int(10), flows: r.int(11)),
+                                        parentAgent: r.text(12), parentAgentName: r.text(13), mcpServer: r.text(14),
+                                        launcherID: r.text(15), launcherName: r.text(16), upstreamID: r.text(17),
+                                        upstreamName: r.text(18), proxyID: r.text(19), proxyName: r.text(20),
+                                        channel: r.text(21), exact: r.int(22), epoch: r.int(23)))
+        }
+    }
+
+    func insertHistoryRow(_ r: HistoryArchiveRow, tier: HistoryArchiveTier) throws {
+        try conn.run("""
+            INSERT INTO \(tier.table) (ts, pid, bundle_id, app_name, app_path, remote_ip, domain, port, transport, protocol,
+                bytes_in, bytes_out, flows, agent_parent, agent_parent_name, mcp_server, launcher_bundle_id, launcher_name,
+                launcher_path, upstream_launcher_bundle_id, upstream_launcher_name, upstream_launcher_path,
+                route_proxy_bundle_id, route_proxy_name, route_proxy_path, channel, attribution_exact, attribution_epoch)
+            VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, '', ?, ?, '', ?, ?, ?)
+            """, [.int(r.timestamp), .int(r.pid), .text(r.bundleID), .text(r.appName), .text(r.remoteIP),
+                  .text(r.domain), .int(r.port), .text(r.transport), .text(r.appProtocol), .int(r.counters.bytesIn),
+                  .int(r.counters.bytesOut), .int(r.counters.flows), .text(r.parentAgent), .text(r.parentAgentName),
+                  .text(r.mcpServer), .text(r.launcherID), .text(r.launcherName), .text(r.upstreamID), .text(r.upstreamName),
+                  .text(r.proxyID), .text(r.proxyName), .text(r.channel), .int(r.exact), .int(r.epoch)])
+    }
+
+    func historyOwners(visit: (HistoryArchiveOwner) throws -> Void) throws {
+        try conn.forEachRow("""
+            SELECT o.ip, o.asn, o.owner FROM ip_owners o JOIN (
+                SELECT remote_ip FROM flows_1s UNION SELECT remote_ip FROM agg_1m
+                UNION SELECT remote_ip FROM agg_1h UNION SELECT remote_ip FROM agg_1d
+            ) t ON t.remote_ip = o.ip ORDER BY o.ip
+            """) { r in
+            try visit(HistoryArchiveOwner(ip: r.text(0), asn: r.int(1), name: r.text(2)))
+        }
+    }
+
+    func insertHistoryOwner(_ owner: HistoryArchiveOwner) throws {
+        try conn.run("INSERT INTO ip_owners (ip, asn, owner, updated) VALUES (?, ?, ?, 0)",
+                     [.text(owner.ip), .int(owner.asn), .text(owner.name)])
+    }
+
+    /// Apply the same folding rules as live maintenance to the staged copy without pruning any tier.
+    func normalizeHistoryArchive(sourceCutoffs: [HistoryArchiveTier: Int64], ownerCount: Int, timeZone: TimeZone,
+                                 cancellation: TrafficReadCancellation) throws -> HistoryArchiveHeader {
+        var normalizedCutoffs = sourceCutoffs
+        try conn.transaction {
+            try conn.withCancellation(cancellation) {
+                func endOfTail(_ tier: HistoryArchiveTier) throws -> Int64 {
+                    let last = try conn.query("SELECT MAX(ts) FROM \(tier.table)") { $0.int(0) }.first ?? 0
+                    return last > 0 ? (last / 60 + 1) * 60 : 0
+                }
+                func foldTail(from tier: HistoryArchiveTier, into next: HistoryArchiveTier,
+                              bucket: String, upper: Int64) throws {
+                    let lower = sourceCutoffs[next] ?? 0
+                    if upper > lower {
+                        try fold(from: tier.table, into: next.table, bucket: bucket, lower: lower, upper: upper)
+                        normalizedCutoffs[next] = upper
+                    }
+                }
+                try foldTail(from: .second, into: .minute, bucket: "(ts / 60) * 60", upper: endOfTail(.second))
+                let minuteEnd = try endOfTail(.minute)
+                try foldTail(from: .minute, into: .hour, bucket: "(ts / 3600) * 3600", upper: minuteEnd)
+                let dayCutoff = sourceCutoffs[.day] ?? 0
+                if minuteEnd > dayCutoff {
+                    // Date intervals preserve local midnight through 23- and 25-hour days. Walk only days
+                    // containing pending minutes and leave already exported daily buckets in place.
+                    var calendar = Calendar(identifier: .gregorian)
+                    calendar.timeZone = timeZone
+                    var cursor = dayCutoff
+                    while cursor < minuteEnd {
+                        try cancellation.check()
+                        let next = try conn.query("SELECT MIN(ts) FROM agg_1m WHERE ts >= ? AND ts < ?",
+                                                  [.int(cursor), .int(minuteEnd)]) { $0.int(0) }.first ?? 0
+                        guard next > 0 else { break }
+                        let date = Date(timeIntervalSince1970: TimeInterval(next))
+                        guard let day = calendar.dateInterval(of: .day, for: date) else { throw HistoryArchiveError.invalid }
+                        let dayStart = Int64(day.start.timeIntervalSince1970)
+                        let upper = min(minuteEnd, Int64(day.end.timeIntervalSince1970))
+                        guard upper > next else { throw HistoryArchiveError.invalid }
+                        try fold(from: "agg_1m", into: "agg_1d", bucket: String(dayStart), lower: next, upper: upper)
+                        cursor = upper
+                    }
+                    normalizedCutoffs[.day] = minuteEnd
+                }
+            }
+        }
+        let tiers = try HistoryArchiveTier.allCases.map { tier in
+            try conn.query("SELECT COUNT(*), MIN(ts), MAX(ts) FROM \(tier.table)") { r in
+                HistoryArchiveHeader.Tier(tier: tier, count: Int(r.int(0)), bounds: r.isNull(1) ? nil : .init(first: r.int(1), last: r.int(2)),
+                                          sourceCutoff: sourceCutoffs[tier], normalizedCutoff: normalizedCutoffs[tier])
+            }[0]
+        }
+        return HistoryArchiveHeader(timeZone: timeZone.identifier, tiers: tiers, ownerCount: ownerCount)
+    }
+
+    func sealHistoryDatabase() throws {
+        try conn.execute("PRAGMA journal_mode=DELETE")
     }
 }

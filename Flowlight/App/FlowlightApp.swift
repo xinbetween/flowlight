@@ -265,6 +265,7 @@ struct FlowlightApp: App {
         }
         extensionManager.onRebootDeferred = { [weak monitor] in monitor?.extensionRebootDeferred() }
         #if APP_STORE
+        extensionManager.onStoreStateChanged = { [weak monitor] state in monitor?.storeFilterManagerStateChanged(state) }
         extensionManager.onFilterEnabled = { [weak monitor] in monitor?.reconnectSource() }
         #endif
 
@@ -272,6 +273,11 @@ struct FlowlightApp: App {
         // Core services belong to the application lifecycle, not to either presentation path.
         guard !Self.runningTests else { return }
         AppDelegate.installStartup {
+            #if APP_STORE
+            if !DemoData.isEnabled {
+                AgentWorkspaceStore.shared.startApprovedMCPAttribution()
+            }
+            #endif
             monitor.start()
             monitor.applyFocus(focus.scope)
             extensionManager.refresh()

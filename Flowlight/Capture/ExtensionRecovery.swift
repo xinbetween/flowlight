@@ -113,6 +113,32 @@ struct ExtensionRecovery {
     }
 
     #if APP_STORE
+    struct StoreFallback {
+        private(set) var wasHealthy = false
+
+        mutating func verifiedHealthy() { wasHealthy = true }
+        mutating func revoke() { wasHealthy = false }
+
+        func allowsSampler(mode: CaptureMode, state: ExtensionManager.State?, entitled: Bool,
+                           blocked: Bool, hasUpdateBarrier: Bool, exhausted: Bool) -> Bool {
+            exhausted && wasHealthy && mode == .networkExtension && state == .enabled
+                && entitled && !blocked && !hasUpdateBarrier
+        }
+
+        static func acceptsLiveCapture(from run: UUID, samplerRun: UUID?, sourceRun: UUID?,
+                                       selectedSourceReady: Bool) -> Bool {
+            if let samplerRun { return samplerRun == run }
+            return sourceRun == run && selectedSourceReady
+        }
+
+        static func coverage(mode: CaptureMode, filterHealthy: Bool, fallbackActive: Bool,
+                             isReceiving: Bool) -> AppCoverage.Capture {
+            if mode == .nettop { return isReceiving ? .sampler : .unavailable }
+            if fallbackActive { return isReceiving ? .fellBack : .unavailable }
+            return filterHealthy ? .filter : .unavailable
+        }
+    }
+
     enum StoreRetry: Equatable {
         case reconnect, wait, stop
 

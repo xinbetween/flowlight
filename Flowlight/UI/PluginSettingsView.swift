@@ -168,7 +168,7 @@ struct PluginSettingsView: View {
             Text(L("Provider profiles"))
         } footer: {
             Text(supportsPackages
-                 ? L("Profiles stay on this Mac. They contain non-secret options and optional Keychain references; Flowlight never stores credential values in a profile.")
+                 ? L("Profiles stay on this Mac. Assigned built-in plugins use the configured endpoint to scope findings. Installed script plugins can use non-secret options. Backfill Findings applies the current settings to up to 500 exchanges from the past 14 days.")
                  : L("An assigned plugin reports findings at any of its enabled profile endpoints. With no enabled profile, it runs as usual. Backfill Findings applies the current scope to up to 500 exchanges from the past 14 days. Profiles do not change routing or capture."))
                 .font(.caption).foregroundStyle(.secondary)
         }
@@ -272,7 +272,7 @@ private struct ProviderProfileRow: View {
                         Text(endpoint).font(.caption2.monospaced()).foregroundStyle(.tertiary).lineLimit(1)
                     }
                     if profile.credentialReference != nil {
-                        Label(L("Credential value kept in Keychain"), systemImage: "key.fill")
+                        Label(L("Saved Keychain reference (unused)"), systemImage: "key.fill")
                             .font(.caption2).foregroundStyle(.tertiary)
                     }
                 }
@@ -348,15 +348,14 @@ private struct ProviderProfileEditor: View {
                         get: { profile.endpoint ?? "" },
                         set: { profile.endpoint = $0.isEmpty ? nil : $0 }
                     ))
-                    if inspectionOnly {
-                        Text(L("Enter the origin to match all its paths, or add a path to match it exactly. Query strings on inspected requests are ignored."))
-                            .font(.caption).foregroundStyle(.secondary)
-                    } else {
+                    Text(L("Enter the origin to match all its paths, or add a path to match it exactly. Query strings on inspected requests are ignored."))
+                        .font(.caption).foregroundStyle(.secondary)
+                    if !inspectionOnly {
                         TextField(L("Keychain reference (optional)"), text: Binding(
                             get: { profile.credentialReference ?? "" },
                             set: { profile.credentialReference = $0.isEmpty ? nil : $0 }
                         ))
-                        Text(L("Use keychain:service/account. The credential value is never stored in this profile."))
+                        Text(L("Use keychain:service/account. Flowlight saves this reference as a note and does not look up the Keychain item."))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 } header: {

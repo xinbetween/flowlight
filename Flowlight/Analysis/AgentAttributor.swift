@@ -60,8 +60,22 @@ final class AgentAttributor: @unchecked Sendable {
     private let lock = NSLock()
     var enabled = true
 
+    #if APP_STORE
+    private var approvedMCPRevision: UInt64 = 0
+    private var approvedMCPByAgent: [String: [ApprovedMCPServer]] = [:]
+    private var approvedMCPValidUntil: TimeInterval = 0
+    #endif
+
+    private static func loadDefaultMCPServers() -> [MCPServerConfig] {
+        #if APP_STORE
+        [] // Store live configuration comes exclusively from security-scoped workspace roots.
+        #else
+        MCPConfigReader.load()
+        #endif
+    }
+
     init(processLookup: @escaping (Int32) -> ProcessSnapshot? = SystemProcessTable.shared.snapshot,
-         loadMCPServers: @escaping () -> [MCPServerConfig] = { MCPConfigReader.load() }) {
+         loadMCPServers: @escaping () -> [MCPServerConfig] = AgentAttributor.loadDefaultMCPServers) {
         self.processLookup = processLookup
         self.loadMCPServers = loadMCPServers
     }
@@ -75,7 +89,49 @@ final class AgentAttributor: @unchecked Sendable {
         return servers
     }
 
-    func enrich(_ batches: [TrafficBatch]) -> [TrafficBatch] {
+    #if APP_STORE
+    /// Start a new scan. Root changes and Forget discard the old publication synchronously.
+    func beginApprovedMCPRefresh(invalidate: Bool) -> UInt64 {
+        lock.lock(); defer { lock.unlock() }
+        approvedMCPRevision += 1
+        if invalidate {
+            approvedMCPByAgent = [:]
+            approvedMCPValidUntil = 0
+        }
+        return approvedMCPRevision
+    }
+
+    func publishApprovedMCP(_ servers: [ApprovedMCPServer], revision: UInt64,
+                            now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        let byAgent = Dictionary(grouping: Set(servers), by: \.agentID)
+        lock.lock(); defer { lock.unlock() }
+        guard approvedMCPRevision == revision else { return }
+        approvedMCPByAgent = byAgent
+        // Even if a refresh stalls, the host cannot keep using evidence it can no longer read.
+        approvedMCPValidUntil = now + 30
+    }
+
+    func approvedMCPLabel(owner: ApprovedMCPOwner, host: String, port: UInt16,
+                          now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> String? {
+        guard let agentID = owner.agentID else { return nil }
+        let endpoint = ApprovedMCPServer.Endpoint(host: host, port: port)
+        let commands = owner.commandEvidence
+        lock.lock(); defer { lock.unlock() }
+        guard now < approvedMCPValidUntil, let candidates = approvedMCPByAgent[agentID] else { return nil }
+        var match: String?
+        for server in candidates {
+            guard (endpoint != nil && server.endpoint == endpoint) || server.command.map(commands.contains) == true else {
+                continue
+            }
+            // Multiple roots may agree on a display name. Disagreeing names are ambiguous without project proof.
+            if let match, match != server.name { return nil }
+            match = server.name
+        }
+        return match
+    }
+    #endif
+
+    func enrich(_ batches: [TrafficBatch], verifiedCaptureOwners: Bool = false) -> [TrafficBatch] {
         guard enabled else { return batches }
         let servers = mcpServers
         return batches.map { batch in
@@ -83,6 +139,9 @@ final class AgentAttributor: @unchecked Sendable {
             batch.records = batch.records.map { record in
                 var record = record
                 guard record.key.pid > 1 else { return record }
+                #if APP_STORE
+                let verifiedKey = record.key
+                #endif
                 if let context = context(for: record.key, servers: servers) {
                     if record.key.parentAgent == nil {
                         record.key.parentAgent = context.agentBundleID
@@ -103,6 +162,16 @@ final class AgentAttributor: @unchecked Sendable {
                         applyLauncher(forAgentPID: record.key.pid, to: &record.key)
                     }
                 }
+                #if APP_STORE
+                // Rewritten proxy legs have been associated by destination. Inspect has the exact filter owner.
+                if verifiedCaptureOwners && verifiedKey.routeProxyBundleID == nil && verifiedKey.mcpServer == nil {
+                    let owner = ApprovedMCPOwner(bundleID: verifiedKey.bundleID, parentAgent: verifiedKey.parentAgent,
+                                                 executablePath: verifiedKey.appPath)
+                    if let label = approvedMCPLabel(owner: owner, host: verifiedKey.domain, port: verifiedKey.port) {
+                        record.key.mcpServer = label
+                    }
+                }
+                #endif
                 return record
             }
             return batch

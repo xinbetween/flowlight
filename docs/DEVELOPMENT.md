@@ -113,8 +113,10 @@ the durable protocol, macOS reports the filter running, and the extension acknow
 
 The first Store launch disables any inherited Developer inspection session, clears external-agent routing markers, and
 moves the explicit listener to port 8878. It reads effective macOS proxy state only to detect a Developer PAC or stale
-loopback proxy and gives manual remediation; Store code never changes that state. Response transforms and script plugins
-stay absent from Store UI and execution paths.
+loopback proxy and gives manual remediation. Store code never changes that state. Store response replacement supports
+literal UTF-8 text or JSON for eligible complete responses. Executable response transforms and script plugins are
+Developer ID features. Both editions use provider endpoint profiles to scope assigned bundled advisory rules during
+live evaluation and backfill.
 
 `project.yml` remains the editable project definition. After changing it, run
 `scripts/check_xcode_project.sh --write`, verify with `scripts/check_xcode_project.sh`, and commit the four shared files under

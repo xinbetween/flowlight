@@ -118,6 +118,10 @@ final class ExtensionTrafficSource: NSObject, TrafficSource, FlowlightAppXPC, @u
     /// accepted the durable protocol, macOS reports its filter running, and it has accepted this listener's port.
     private var attributionGate = StoreAttributionGate()
     var onAttributionReadinessChanged: ((Bool) -> Void)?
+    /// Initial unconfigured filters keep polling. A provider that has previously filtered must go through the
+    /// bounded reconnect ladder when it stops, even if its XPC endpoint is still answering.
+    var retryWhenProviderUnhealthy = false
+    private var sawHealthyProviderOnConnection = false
     #endif
     /// Connections a rule decided, refusals and relaxations alike. The reply is sent after durable commit.
     var onRuleDecisions: (([RuleEvent], @escaping @Sendable (Bool) -> Void) -> Void)?
@@ -185,6 +189,7 @@ final class ExtensionTrafficSource: NSObject, TrafficSource, FlowlightAppXPC, @u
         rulePackPushEpoch &+= 1
         rulePackPushGate.reset()
         #if APP_STORE
+        sawHealthyProviderOnConnection = false
         resetAttributionReadiness()
         #endif
 
@@ -226,23 +231,18 @@ final class ExtensionTrafficSource: NSObject, TrafficSource, FlowlightAppXPC, @u
                     return
                 }
                 self.enableDurableEvents(on: connection) {
+                    #if !APP_STORE
                     self.recovery.succeeded()
+                    #endif
                     self.status?(self.sawTraffic ? L("Connected to filter extension %@", version)
                                                  : L("Connected to filter extension %@ — no traffic from it yet", version))
                     self.startHeartbeat()
                     #if APP_STORE
                     self.attributionGate.protocolAccepted = true
                     self.publishAttributionReadiness()
-                    self.publishInspectionProxyPort()
+                    #else
+                    self.synchronizePolicies()
                     #endif
-                    self.reportPackStatus(.init(status: .accepted, detail: "Synchronizing managed packs"))
-                    // Initial synchronization is ordered: explicit user allows exist before AgentPolicy is enabled.
-                    // Managed packs remain independently cleared until their own commit or clear acknowledges.
-                    self.pushRules {
-                        self.pushEnforcement {
-                            self.pushRulePacks()
-                        }
-                    }
                     self.checkFilterState(on: connection, version: version)
                 }
             }
@@ -280,10 +280,25 @@ final class ExtensionTrafficSource: NSObject, TrafficSource, FlowlightAppXPC, @u
                 guard let self, self.connection === connection else { return }
                 #if APP_STORE
                 guard self.attributionGate.updateFilterState(running: running, generation: generation) else { return }
-                self.publishAttributionReadiness()
                 #endif
                 if running {
+                    #if APP_STORE
+                    let firstHealthyReply = !self.sawHealthyProviderOnConnection
+                    if firstHealthyReply {
+                        self.recovery.succeeded()
+                        self.retryWhenProviderUnhealthy = true
+                        self.sawHealthyProviderOnConnection = true
+                    }
+                    #endif
                     self.onFilterAvailabilityChanged?(true, nil)
+                    #if APP_STORE
+                    if firstHealthyReply {
+                        self.status?(L("Connected to filter extension %@", version))
+                        self.publishInspectionProxyPort()
+                        self.synchronizePolicies()
+                    }
+                    self.publishAttributionReadiness()
+                    #endif
                     return
                 }
                 let message = detail.isEmpty
@@ -293,6 +308,12 @@ final class ExtensionTrafficSource: NSObject, TrafficSource, FlowlightAppXPC, @u
                                             : L("The filter couldn't start"))
                 self.onFilterUnavailable?(message)
                 self.onFilterAvailabilityChanged?(false, message)
+                #if APP_STORE
+                self.publishAttributionReadiness()
+                if self.retryWhenProviderUnhealthy {
+                    self.scheduleReconnect(message, from: connection)
+                }
+                #endif
             }
         }
     }
@@ -374,6 +395,16 @@ final class ExtensionTrafficSource: NSObject, TrafficSource, FlowlightAppXPC, @u
         }
     }
 
+    private func synchronizePolicies() {
+        reportPackStatus(.init(status: .accepted, detail: "Synchronizing managed packs"))
+        // Initial synchronization is ordered so explicit user allows exist before AgentPolicy is enabled.
+        pushRules {
+            self.pushEnforcement {
+                self.pushRulePacks()
+            }
+        }
+    }
+
     func setEnforcement(_ policies: [AgentPolicy]) {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
@@ -385,6 +416,9 @@ final class ExtensionTrafficSource: NSObject, TrafficSource, FlowlightAppXPC, @u
     /// Always on the main thread, like `connect()`, and always the whole list: the extension holds no state of its
     /// own about this, so one message either describes the current rules completely or turns blocking off.
     private func pushEnforcement(completion: (() -> Void)? = nil) {
+        #if APP_STORE
+        guard attributionGate.captureHealthy else { return }
+        #endif
         guard let connection else { return }
         let payload = enforcement.isEmpty ? Data() : BlockCoding.encode(enforcement)
         let proxy = connection.remoteObjectProxyWithErrorHandler { [weak self, weak connection] error in
@@ -507,6 +541,9 @@ final class ExtensionTrafficSource: NSObject, TrafficSource, FlowlightAppXPC, @u
     #endif
 
     private func pushRules(completion: (() -> Void)? = nil) {
+        #if APP_STORE
+        guard attributionGate.captureHealthy else { return }
+        #endif
         guard let connection else { return }
         let sentGeneration = ruleSet.generation
         let payload = BlockCoding.encode(ruleSet)
@@ -593,6 +630,9 @@ final class ExtensionTrafficSource: NSObject, TrafficSource, FlowlightAppXPC, @u
     }
 
     private func pushRulePacks() {
+        #if APP_STORE
+        guard attributionGate.captureHealthy else { return }
+        #endif
         guard let connection else { return }
         if let snapshot = rulePackSnapshot,
            encodedRulePackSnapshot?.generation != snapshot.generation {

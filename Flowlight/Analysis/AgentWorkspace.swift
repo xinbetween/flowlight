@@ -1,4 +1,7 @@
 import Foundation
+#if APP_STORE
+import Darwin
+#endif
 
 /// Something an agent is set up to do, found in its configuration on this Mac.
 struct AgentCapability: Equatable, Identifiable, Sendable, Codable {
@@ -79,6 +82,58 @@ enum AgentWorkspaceScanner {
     /// Folders macOS protects behind a privacy prompt. Flowlight never walks into them on its own; a project folder
     /// inside one is scanned only if the person picks it themselves.
     static let protected: Set<String> = ["Desktop", "Documents", "Downloads", "Movies", "Music", "Pictures", "iCloud Drive"]
+
+    #if APP_STORE
+    /// Live attribution has a narrower discovery surface than the inventory. Inspect only recognized files in the
+    /// selected configuration directory or immediately inside the selected project, without scanning the home folder.
+    static func scanApprovedMCP(roots: [URL], cancelled: () -> Bool = { false }) -> [ApprovedMCPServer] {
+        guard roots.count <= 64 else { return [] }
+        var servers: [ApprovedMCPServer] = []
+        var budget = ApprovedMCPConfigReader.Budget()
+        for root in roots {
+            guard !cancelled(), !budget.exceeded else { return [] }
+            let directory = open(root.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+            guard directory >= 0 else { continue }
+            defer { close(directory) }
+
+            func load(_ path: [String], _ identity: String, _ format: MCPConfigReader.Format) {
+                guard !cancelled(), let agent = AgentCatalog.knownAgent(identity: identity) else { return }
+                servers += ApprovedMCPConfigReader.load(root: root, path: path, agent: agent, format: format,
+                                                         directory: directory, budget: &budget)
+            }
+            func configFolder(_ name: String, prefix: [String]) {
+                switch name {
+                case ".codex": load(prefix + ["config.toml"], "codex", .codexTOML)
+                case ".pi": load(prefix + ["agent", "mcp.json"], AgentCatalog.pi.canonicalID, .pi)
+                case "Claude": load(prefix + ["claude_desktop_config.json"], "Claude", .json(keys: ["mcpServers"]))
+                case "zed": load(prefix + ["settings.json"], "Zed", .json(keys: ["context_servers"]))
+                case ".claude", ".cursor", ".gemini", ".windsurf", "windsurf", ".goose", ".opencode":
+                    guard let agent = directories[name] ?? (name == "windsurf" ? "windsurf" : nil) else { return }
+                    for file in ["mcp.json", "settings.json", "mcp_servers.json"] {
+                        load(prefix + [file], agent, .json(keys: ["mcpServers", "servers", "mcp_servers"]))
+                    }
+                    if agent == "windsurf" {
+                        load(prefix + ["mcp_config.json"], agent, .json(keys: ["mcpServers"]))
+                    }
+                default: break
+                }
+            }
+            let name = root.lastPathComponent
+            if name == "agent", root.deletingLastPathComponent().lastPathComponent == ".pi" {
+                load(["mcp.json"], AgentCatalog.pi.canonicalID, .pi)
+            } else if directories[name] != nil || [".pi", "Claude", "windsurf", "zed"].contains(name) {
+                configFolder(name, prefix: [])
+            } else {
+                load([".mcp.json"], "claude", .json(keys: ["mcpServers", "servers"]))
+                for name in directories.keys.sorted() + [".pi"] {
+                    configFolder(name, prefix: [name])
+                }
+            }
+        }
+        // Publishing a partial scan could make conflicting declarations look unique.
+        return budget.exceeded || cancelled() || servers.count > 1024 ? [] : servers
+    }
+    #endif
 
     /// Scans the agent configuration folders in the home folder itself (`~/.claude`, `~/.codex`, …) plus any project
     /// folders the person added. It deliberately does not walk the whole home folder: that crosses Desktop, Documents
@@ -457,6 +512,10 @@ final class AgentWorkspaceStore: ObservableObject {
     #if APP_STORE
     private var securityScopedRoots: [URL] = []
     private var deferredBookmarks: [Data] = []
+    private var approvedMCPAttributor: AgentAttributor?
+    private var approvedMCPPoll: Task<Void, Never>?
+    private var approvedMCPScan: Task<Void, Never>?
+    private var approvedMCPScanRevision: UInt64?
     #endif
 
     init(defaults: UserDefaults = .standard) {
@@ -493,6 +552,12 @@ final class AgentWorkspaceStore: ObservableObject {
     /// Scans in the background. Without `force` it only runs if nothing has been scanned yet, so opening AI Agents
     /// never kicks off disk work on its own.
     func refresh(force: Bool = false, gatewaysOnly: Bool = false) {
+        #if APP_STORE
+        if force, !DemoData.isEnabled {
+            defaults.set(false, forKey: Keys.discoveryDisabled)
+            refreshApprovedMCP(invalidate: true)
+        }
+        #endif
         guard !scanning, !DemoData.isEnabled else { return }
         guard force || !defaults.bool(forKey: Keys.discoveryDisabled) else { return }
         guard force || gatewaysOnly || !hasScanned else { return }
@@ -559,6 +624,10 @@ final class AgentWorkspaceStore: ObservableObject {
         securityScopedRoots.removeAll { $0 == root }
         roots.removeAll { $0 == root }
         saveBookmarks()
+        if defaults.bool(forKey: Keys.discoveryDisabled) {
+            refreshApprovedMCP(invalidate: true)
+            return
+        }
         #else
         roots.removeAll { $0 == url }
         defaults.set(roots.map(\.path), forKey: Keys.roots)
@@ -576,6 +645,9 @@ final class AgentWorkspaceStore: ObservableObject {
         defaults.removeObject(forKey: Keys.scannedAt)
         defaults.removeObject(forKey: Keys.scanSchema)
         defaults.set(true, forKey: Keys.discoveryDisabled)
+        #if APP_STORE
+        refreshApprovedMCP(invalidate: true)
+        #endif
     }
 
     func storeDiscovery(_ found: [AgentWorkspace], generation: Int, gatewaysOnly: Bool) {
@@ -618,6 +690,42 @@ final class AgentWorkspaceStore: ObservableObject {
     }
 
     #if APP_STORE
+    func startApprovedMCPAttribution(using attributor: AgentAttributor = .shared) {
+        guard approvedMCPAttributor == nil, !DemoData.isEnabled else { return }
+        approvedMCPAttributor = attributor
+        refreshApprovedMCP(invalidate: true)
+        approvedMCPPoll = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(10)) } catch { return }
+                guard let self else { return }
+                self.refreshApprovedMCP(invalidate: false)
+            }
+        }
+    }
+
+    private func refreshApprovedMCP(invalidate: Bool) {
+        guard let attributor = approvedMCPAttributor, invalidate || approvedMCPScan == nil else { return }
+        approvedMCPScan?.cancel()
+        approvedMCPScan = nil
+        approvedMCPScanRevision = nil
+        let revision = attributor.beginApprovedMCPRefresh(invalidate: invalidate)
+        guard !defaults.bool(forKey: Keys.discoveryDisabled), !securityScopedRoots.isEmpty else { return }
+        let scopedRoots = securityScopedRoots
+        approvedMCPScanRevision = revision
+        approvedMCPScan = Task.detached(priority: .utility) { [weak self] in
+            let servers = AgentWorkspaceScanner.scanApprovedMCP(roots: scopedRoots, cancelled: { Task.isCancelled })
+            guard !Task.isCancelled else { return }
+            await self?.completeApprovedMCPRefresh(servers, revision: revision)
+        }
+    }
+
+    private func completeApprovedMCPRefresh(_ servers: [ApprovedMCPServer], revision: UInt64) {
+        guard approvedMCPScanRevision == revision else { return }
+        approvedMCPScan = nil
+        approvedMCPScanRevision = nil
+        approvedMCPAttributor?.publishApprovedMCP(servers, revision: revision)
+    }
+
     private static func restoreBookmarks(_ data: Data?, excluding removedPaths: Set<String> = [])
         -> (roots: [URL], scopedRoots: [URL], bookmarks: [Data], deferred: [Data]) {
         guard let data,

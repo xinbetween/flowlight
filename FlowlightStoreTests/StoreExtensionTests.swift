@@ -43,8 +43,21 @@ final class StoreExtensionTests: XCTestCase {
         XCTAssertEqual(defaults.string(forKey: key), CaptureMode.networkExtension.rawValue)
         monitor.setMode(.nettop)
         XCTAssertEqual(defaults.string(forKey: key), CaptureMode.nettop.rawValue)
-        let restarted = TrafficMonitor(databaseURL: directory.appendingPathComponent("restarted.sqlite"),
-                                       captureDefaults: defaults)
+        let restarted = TrafficMonitor(
+            databaseURL: directory.appendingPathComponent("restarted.sqlite"),
+            trafficSourceFactory: {
+                guard defaults.string(forKey: key) == CaptureMode.nettop.rawValue else {
+                    return UnavailableTrafficSource(message: "No signed filter in this test")
+                }
+                // Drive the real one-shot parser and heartbeat with deterministic quiet output. The native
+                // NetworkStatistics process can hang independently of source selection on the test machine.
+                let sampler = NettopTrafficSource()
+                sampler.executable = "/usr/bin/printf"
+                sampler.arguments = ["time,interface,bytes_in,bytes_out,\n"]
+                return sampler
+            },
+            captureDefaults: defaults
+        )
         XCTAssertEqual(restarted.mode, .nettop)
         XCTAssertEqual(restarted.coverageCapture, .unavailable, "selecting the sampler does not prove it is collecting")
         XCTAssertEqual(restarted.askEnvironment().captureSource, "nettop sampler")
@@ -86,6 +99,78 @@ final class StoreExtensionTests: XCTestCase {
         restarted.extensionRebootDeferred()
         XCTAssertTrue(restarted.extensionFellBack)
         XCTAssertEqual(restarted.coverageCapture, .unavailable, "a filter outage must not be shown as sampler fallback")
+    }
+
+    func testAutomaticSamplerRequiresVerifiedFilterAndAnEligibleOutage() {
+        var fallback = ExtensionRecovery.StoreFallback()
+        func eligible(_ exhausted: Bool = true, state: ExtensionManager.State? = .enabled,
+                      entitled: Bool = true, blocked: Bool = false, update: Bool = false,
+                      mode: CaptureMode = .networkExtension) -> Bool {
+            fallback.allowsSampler(mode: mode, state: state, entitled: entitled, blocked: blocked,
+                                   hasUpdateBarrier: update, exhausted: exhausted)
+        }
+        XCTAssertFalse(eligible(), "an initial setup failure must stay on the filter selection")
+        fallback.verifiedHealthy()
+        XCTAssertFalse(eligible(false))
+        XCTAssertTrue(eligible())
+        for state: ExtensionManager.State? in [nil, .unknown, .needsReboot, .disabled, .awaitingApproval, .installing] {
+            XCTAssertFalse(eligible(state: state))
+        }
+        XCTAssertFalse(eligible(entitled: false))
+        XCTAssertFalse(eligible(blocked: true))
+        XCTAssertFalse(eligible(update: true))
+        XCTAssertFalse(eligible(mode: .nettop))
+        fallback.revoke()
+        XCTAssertFalse(eligible(), "approval or version changes must invalidate prior health")
+    }
+
+    func testAutomaticSamplerCoverageAndCallbacksFollowVerifiedHandoff() {
+        typealias Fallback = ExtensionRecovery.StoreFallback
+        let oldFilter = UUID(), sampler = UUID(), verifyingFilter = UUID(), manualSampler = UUID()
+        XCTAssertEqual(Fallback.coverage(mode: .networkExtension, filterHealthy: false,
+                                         fallbackActive: true, isReceiving: false), .unavailable)
+        XCTAssertEqual(Fallback.coverage(mode: .networkExtension, filterHealthy: false,
+                                         fallbackActive: true, isReceiving: true), .fellBack)
+        XCTAssertTrue(Fallback.acceptsLiveCapture(from: sampler, samplerRun: sampler,
+                                                  sourceRun: verifyingFilter, selectedSourceReady: false))
+        XCTAssertFalse(Fallback.acceptsLiveCapture(from: verifyingFilter, samplerRun: sampler,
+                                                   sourceRun: verifyingFilter, selectedSourceReady: true))
+        XCTAssertFalse(Fallback.acceptsLiveCapture(from: oldFilter, samplerRun: sampler,
+                                                   sourceRun: verifyingFilter, selectedSourceReady: false))
+        XCTAssertFalse(Fallback.acceptsLiveCapture(from: sampler, samplerRun: nil,
+                                                   sourceRun: verifyingFilter, selectedSourceReady: true))
+        XCTAssertTrue(Fallback.acceptsLiveCapture(from: verifyingFilter, samplerRun: nil,
+                                                  sourceRun: verifyingFilter, selectedSourceReady: true))
+        XCTAssertEqual(Fallback.coverage(mode: .networkExtension, filterHealthy: true,
+                                         fallbackActive: false, isReceiving: false), .filter)
+        XCTAssertFalse(Fallback.acceptsLiveCapture(from: verifyingFilter, samplerRun: nil,
+                                                   sourceRun: manualSampler, selectedSourceReady: true))
+    }
+
+    func testSuspendingFilterEnforcementRejectsAnInFlightPolicyPublication() {
+        let live = LiveAgentPolicies()
+        let policy = AgentPolicy(agentID: "test-sampler-policy", enabled: true, enforce: true)
+        live.replace([policy])
+        XCTAssertNotNil(live.resolve(identities: [policy.agentID]))
+        live.setSuspended(true)
+        live.replace([policy])
+        XCTAssertNil(live.resolve(identities: [policy.agentID]))
+        live.setSuspended(false)
+        XCTAssertNotNil(live.resolve(identities: [policy.agentID]))
+    }
+
+    func testSuccessfulProcessWithoutNettopHeaderDoesNotReportSampleHealth() async {
+        let source = NettopTrafficSource()
+        source.executable = "/usr/bin/printf"
+        source.arguments = ["permission unavailable\n"]
+        let rejected = expectation(description: "unreadable sample rejected")
+        let beat = expectation(description: "no heartbeat")
+        beat.isInverted = true
+        source.start(sink: { _ in beat.fulfill() }, status: { message in
+            if message == L("nettop returned no readable sample.") { rejected.fulfill() }
+        })
+        defer { source.stop() }
+        await fulfillment(of: [rejected, beat], timeout: 1)
     }
 
     func testExplicitRebootDeferralOutranksEarlierAndLaterPreferenceAndPropertiesReads() {

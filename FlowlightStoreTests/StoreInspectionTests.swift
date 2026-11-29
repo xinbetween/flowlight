@@ -20,6 +20,158 @@ private final class LockedCounter: @unchecked Sendable {
 
 @MainActor
 final class StoreInspectionTests: XCTestCase {
+    func testApprovedMCPRootsUseBoundedFilesAndCanonicalOwners() throws {
+        let project = try makeMCPProject()
+        defer { try? FileManager.default.removeItem(at: project) }
+        let config = project.appendingPathComponent(".cursor", isDirectory: true)
+        try FileManager.default.createDirectory(at: config, withIntermediateDirectories: false)
+        try Data(#"{"mcpServers":{"editor":{"command":"/opt/bin/local-mcp"}}}"#.utf8)
+            .write(to: config.appendingPathComponent("mcp.json"))
+        try Data(repeating: 0x20, count: ApprovedMCPConfigReader.maxFileBytes + 1)
+            .write(to: config.appendingPathComponent("settings.json"))
+        let outside = project.appendingPathComponent("unsupported.json")
+        try Data(#"{"mcpServers":{"outside":{"command":"another-server"}}}"#.utf8).write(to: outside)
+        try FileManager.default.createSymbolicLink(at: config.appendingPathComponent("mcp_servers.json"),
+                                                   withDestinationURL: outside)
+        let direct = AgentWorkspaceScanner.scanApprovedMCP(roots: [config])
+        XCTAssertEqual(direct.map(\.name), ["editor"])
+        XCTAssertEqual(direct.first?.root, config.path)
+        XCTAssertEqual(direct.first?.agentID, AgentCatalog.knownAgent(identity: "cursor")?.canonicalID)
+
+        let projectServers = AgentWorkspaceScanner.scanApprovedMCP(roots: [project])
+        XCTAssertEqual(Set(projectServers.map(\.name)), ["localDocs", "editor"])
+        let remote = try XCTUnwrap(projectServers.first { $0.name == "localDocs" })
+        XCTAssertEqual(remote.agentID, "claude")
+        XCTAssertEqual(remote.endpoint?.host, "mcp.example.test")
+        XCTAssertEqual(remote.endpoint?.port, 8443)
+        XCTAssertNil(remote.command)
+        XCTAssertTrue(AgentWorkspaceScanner.scanApprovedMCP(roots: [project], cancelled: { true }).isEmpty)
+    }
+
+    func testStoreCaptureMatchesOnlyVerifiedUnambiguousMCPEvidence() throws {
+        let first = try makeMCPProject()
+        let second = try makeMCPProject(name: "conflict")
+        defer { try? FileManager.default.removeItem(at: first); try? FileManager.default.removeItem(at: second) }
+        let attributor = AgentAttributor(processLookup: { _ in nil })
+        var revision = attributor.beginApprovedMCPRefresh(invalidate: true)
+        attributor.publishApprovedMCP(AgentWorkspaceScanner.scanApprovedMCP(roots: [first]), revision: revision)
+        let key = FlowKey(pid: 42, bundleID: "claude", appName: "Claude Code", appPath: "/usr/local/bin/claude",
+                          remoteIP: "192.0.2.12", domain: "MCP.Example.Test.", port: 8443,
+                          transport: .tcp, appProtocol: "https")
+        func label(_ key: FlowKey, verified: Bool = true) -> String? {
+            let batch = TrafficBatch(timestamp: 1, records: [TrafficRecord(key: key, counters: FlowCounters(flows: 1))])
+            return attributor.enrich([batch], verifiedCaptureOwners: verified).first?.records.first?.key.mcpServer
+        }
+        XCTAssertEqual(label(key), "localDocs")
+        XCTAssertNil(label(key, verified: false))
+        var changed = key
+        changed.bundleID = "com.example.other"
+        XCTAssertNil(label(changed), "a matching display name and destination do not identify the connection owner")
+        changed = key
+        changed.port = 443
+        XCTAssertNil(label(changed))
+
+        let config = first.appendingPathComponent(".claude", isDirectory: true)
+        try FileManager.default.createDirectory(at: config, withIntermediateDirectories: false)
+        try Data(#"{"mcpServers":{"localFiles":{"command":"/opt/bin/local-mcp","args":["--secret=ignored"]}}}"#.utf8)
+            .write(to: config.appendingPathComponent("settings.json"))
+        revision = attributor.beginApprovedMCPRefresh(invalidate: true)
+        attributor.publishApprovedMCP(AgentWorkspaceScanner.scanApprovedMCP(roots: [first]), revision: revision)
+        changed = key
+        changed.domain = "files.example.test"
+        changed.bundleID = "local-mcp"
+        changed.appPath = "/opt/bin/local-mcp"
+        XCTAssertNil(label(changed), "a command signature without verified agent lineage is insufficient")
+        changed.parentAgent = "claude-code"
+        XCTAssertEqual(label(changed), "localFiles")
+        changed.appPath = "/other/bin/local-mcp"
+        XCTAssertNil(label(changed), "an absolute configured command must match its verified path")
+        changed.appPath = "/opt/bin/local-mcp-other"
+        XCTAssertNil(label(changed), "prefixes are not executable evidence")
+
+        revision = attributor.beginApprovedMCPRefresh(invalidate: true)
+        attributor.publishApprovedMCP(AgentWorkspaceScanner.scanApprovedMCP(roots: [first, second]), revision: revision)
+        XCTAssertNil(label(key), "disagreeing approved projects must never be selected by scan order")
+    }
+
+    func testApprovedMCPSnapshotRevocationRejectsLateWorkAndExpires() throws {
+        let project = try makeMCPProject()
+        defer { try? FileManager.default.removeItem(at: project) }
+        let servers = AgentWorkspaceScanner.scanApprovedMCP(roots: [project])
+        let attributor = AgentAttributor(processLookup: { _ in nil })
+        let owner = ApprovedMCPOwner(bundleID: "claude", parentAgent: nil, executablePath: "/bin/claude")
+        func label(now: TimeInterval) -> String? {
+            attributor.approvedMCPLabel(owner: owner, host: "mcp.example.test", port: 8443, now: now)
+        }
+        let old = attributor.beginApprovedMCPRefresh(invalidate: true)
+        attributor.publishApprovedMCP(servers, revision: old, now: 1)
+        XCTAssertEqual(label(now: 2), "localDocs")
+        XCTAssertNil(label(now: 31))
+
+        let new = attributor.beginApprovedMCPRefresh(invalidate: true)
+        XCTAssertNil(label(now: 3))
+        attributor.publishApprovedMCP(servers, revision: old, now: 4)
+        XCTAssertNil(label(now: 5))
+        attributor.publishApprovedMCP(servers, revision: new, now: 5)
+        XCTAssertEqual(label(now: 6), "localDocs")
+
+        try FileManager.default.removeItem(at: project)
+        let lostAccess = attributor.beginApprovedMCPRefresh(invalidate: false)
+        attributor.publishApprovedMCP(AgentWorkspaceScanner.scanApprovedMCP(roots: [project]), revision: lostAccess, now: 7)
+        XCTAssertNil(label(now: 8))
+
+        let suite = "mcp-forget-\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = AgentWorkspaceStore(defaults: defaults)
+        store.startApprovedMCPAttribution(using: attributor)
+        let beforeForget = attributor.beginApprovedMCPRefresh(invalidate: true)
+        attributor.publishApprovedMCP(servers, revision: beforeForget, now: 8)
+        XCTAssertEqual(label(now: 9), "localDocs")
+        store.forget()
+        attributor.publishApprovedMCP(servers, revision: beforeForget, now: 10)
+        XCTAssertNil(label(now: 11))
+    }
+
+    func testInspectMCPLabelUsesVerifiedOwnerAndStaysOutOfPolicyOwner() async throws {
+        let project = try makeMCPProject()
+        defer { try? FileManager.default.removeItem(at: project) }
+        let attributor = AgentAttributor(processLookup: { _ in nil })
+        let revision = attributor.beginApprovedMCPRefresh(invalidate: true)
+        attributor.publishApprovedMCP(AgentWorkspaceScanner.scanApprovedMCP(roots: [project]), revision: revision)
+        let recorder = InspectionRecorder(mcpDisplayAttributor: attributor)
+        let identity = ProxyClientIdentity(pid: 42, bundleID: "claude", name: "Claude Code", path: "/opt/bin/claude",
+                                           agentBundleID: "claude", agentName: "Claude Code")
+        let owner = recorder.owner(for: identity)
+        XCTAssertEqual(owner.agent, "claude")
+        XCTAssertNil(owner.mcpServer, "server-scoped policy must still receive only filter-supplied attribution")
+        let request = Data(#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"write"}}"#.utf8)
+        let rules = [Guardrail(agent: "claude", server: "localDocs", tool: "write")]
+        XCTAssertNil(GuardrailEngine.refuse(jsonrpc: request, guardrails: rules, agent: "claude", server: owner.mcpServer))
+        XCTAssertNotNil(GuardrailEngine.refuse(jsonrpc: request, guardrails: rules, agent: "claude", server: "localDocs"))
+        let emitted = expectation(description: "verified MCP exchange recorded")
+        recorder.onExchange = { exchange in
+            XCTAssertEqual(exchange.agent, "claude")
+            XCTAssertEqual(exchange.mcpServer, "localDocs")
+            XCTAssertEqual(exchange.via, "localDocs MCP")
+            emitted.fulfill()
+        }
+        let flow = ProxyFlow(host: "mcp.example.test", port: 8443, clientAddress: "127.0.0.1", clientPort: 51515,
+                             owner: owner, inspected: false, scheme: "https")
+        recorder.flowStarted(flow)
+        recorder.flowEnded(flow, note: "fixture")
+        await fulfillment(of: [emitted], timeout: 2)
+    }
+
+    private func makeMCPProject(name: String = "localDocs") throws -> URL {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("mcp-approved-\(UUID())", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        let json = #"{"mcpServers":{"\#(name)":{"url":"https://user:secret@mcp.example.test:8443/mcp?token=secret"},"ignored":{"enabled":false,"url":"https://mcp.example.test:8443/mcp"}},"projects":{"/outside":{"mcpServers":{"ignored":{"url":"https://mcp.example.test:8443/mcp"}}}}}"#
+        do { try Data(json.utf8).write(to: root.appendingPathComponent(".mcp.json")) }
+        catch { try? FileManager.default.removeItem(at: root); throw error }
+        return root
+    }
+
     func testStoreCapabilityBoundarySupportsInspectionWithoutDeveloperAutomation() {
         let capabilities = ProductCapabilities.current
         XCTAssertTrue(capabilities.proxyInspection)

@@ -66,9 +66,10 @@ enum PluginEngine {
 
     static func endpointScopes(_ profiles: [ProviderRuntimeProfile]) -> [String: Set<ProviderInspectionEndpoint>] {
         var scopes: [String: Set<ProviderInspectionEndpoint>] = [:]
+        let manifests = builtInManifests
         for profile in profiles {
-            guard profile.configuration.isEmpty, let endpoint = ProviderInspectionEndpoint(profile.endpoint) else { continue }
-            for manifest in builtInManifests where profile.applies(to: manifest) {
+            guard let endpoint = ProviderInspectionEndpoint(profile.endpoint) else { continue }
+            for manifest in manifests where profile.applies(to: manifest) {
                 scopes[manifest.id, default: []].insert(endpoint)
             }
         }

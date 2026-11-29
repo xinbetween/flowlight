@@ -46,7 +46,11 @@ struct CaptureView: View {
     /// The dot beside the status line. Three states, because there are three: nothing arriving, arriving from the
     /// source that was chosen, and arriving from the one that stepped in when that source gave up.
     private var statusColor: Color {
+        #if APP_STORE
+        if monitor.coverageCapture == .fellBack { return .yellow }
+        #else
         if monitor.extensionFellBack { return .yellow }
+        #endif
         return liveState.isReceiving ? FL.good : FL.warning
     }
 
@@ -190,6 +194,7 @@ struct CaptureView: View {
 
     private var statusHeadline: String {
         #if APP_STORE
+        if monitor.coverageCapture == .fellBack { return L("Sampling with nettop because the filter is unavailable") }
         if liveState.isReceiving { return L("Data is arriving") }
         if monitor.extensionFellBack { return L("The content filter is unavailable") }
         #else
@@ -218,7 +223,7 @@ struct CaptureView: View {
             extensionButtons
             recovery
             #if APP_STORE
-            if monitor.mode == .networkExtension && monitor.coverageCapture == .unavailable {
+            if monitor.mode == .networkExtension && monitor.coverageCapture != .filter {
                 Button(L("Use nettop sampler")) { monitor.setMode(.nettop) }
                     .controlSize(.small)
             }
