@@ -117,8 +117,11 @@ capture() {
   [ -z "$(exact_app_pids "$executable")" ] || { echo "    exact candidate is already running"; return 1; }
   # The always-monitor shot asks for the representative "these agents are being monitored" banner, which real
   # inspection state (absent under the demo database) would otherwise never show.
-  local banner=() visualization=() rules=()
+  local banner=() visualization=() rules=() agent_detail=()
   [ "$name" = "always-monitor" ] && banner=(-FLDemoBanner YES)
+  case "$name" in
+    agent-detail|agent-tools|mcp-servers) agent_detail=(-FLShowAgentDetail YES) ;;
+  esac
   [ "$name" = "visualize" ] && visualization=(-visualize.mode ai -visualize.presentation map -visualize.granularity hour)
   [ "$name" = "rules" ] && rules=(-FLRulesTab packs)
   # Ignore macOS scene state: this launch is a deterministic fixture, and restored sidebar selection can otherwise
@@ -129,7 +132,7 @@ capture() {
     -FLDemo YES -FLRenderLive YES -FLScreen "$screen" -FLAgentTab "${tab:-destinations}" \
     -FLWindow "${w}x${h}" -FLInspectSelect paste.example -inspection.enabled NO -inspection.store.enabled NO \
     -FLForceLightAppearance YES -FLPinScreenshotScreen YES -FLDisableMotion YES \
-    "${banner[@]}" "${visualization[@]}" "${rules[@]}" >/dev/null 2>&1 &
+    "${banner[@]}" "${visualization[@]}" "${rules[@]}" "${agent_detail[@]}" >/dev/null 2>&1 &
   local pid=$!
   local command=""
   for _ in {1..40}; do

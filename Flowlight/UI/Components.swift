@@ -1,6 +1,77 @@
 import AppKit
 import SwiftUI
 
+extension View {
+    /// Keep native segments sized to their localized labels instead of filling the available row.
+    func compactSegmentedPicker() -> some View {
+        pickerStyle(.segmented)
+            .fixedSize(horizontal: true, vertical: false)
+    }
+
+    /// Each main destination owns one trailing group. Keep settings last among page actions.
+    func mainPageActions<Actions: View>(for screen: SidebarItem, @ViewBuilder actions: () -> Actions) -> some View {
+        toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                actions()
+                Button { NSWorkspace.shared.open(Help.forScreen(screen)) } label: {
+                    Image(systemName: "questionmark.circle")
+                }
+                .help(L("Open the documentation for %@", screen.title))
+                .accessibilityLabel(L("Help"))
+                .accessibilityIdentifier("toolbar.help")
+            }
+        }
+    }
+
+    func mainPageActions(for screen: SidebarItem) -> some View {
+        mainPageActions(for: screen) { EmptyView() }
+    }
+}
+
+struct PageSettingsButton: View {
+    let title: String
+    let identifier: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) { Image(systemName: "gearshape") }
+            .help(title)
+            .accessibilityLabel(title)
+            .accessibilityIdentifier(identifier)
+    }
+}
+
+struct PageSettingsSheet<Content: View>: View {
+    let title: String
+    let identifier: String
+    @ViewBuilder let content: Content
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Label(title, systemImage: "gearshape")
+                .font(.title2.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+                .padding(Spacing.l)
+            Divider()
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Divider()
+            HStack {
+                Spacer()
+                Button(L("Done")) { dismiss() }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding(.horizontal, Spacing.l)
+            .padding(.vertical, Spacing.m)
+        }
+        .frame(width: 540, height: 460)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(identifier)
+    }
+}
+
 /// Keeps disclosure headers actionable across the entire row, including empty space after the label.
 struct FullWidthDisclosureStyle: DisclosureGroupStyle {
     func makeBody(configuration: Configuration) -> some View {

@@ -41,7 +41,7 @@ struct BodyView: View {
                         Text(L("Tree")).tag("tree")
                         Text(L("Raw")).tag("raw")
                     }
-                    .pickerStyle(.segmented).labelsHidden().frame(width: 120).controlSize(.small)
+                    .compactSegmentedPicker().labelsHidden().controlSize(.small)
                 }
                 Button { copy() } label: { Label(L("Copy"), systemImage: "doc.on.doc") }
                     .controlSize(.small)

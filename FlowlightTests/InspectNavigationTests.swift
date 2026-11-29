@@ -33,6 +33,95 @@ final class InspectNavigationTests: XCTestCase {
         XCTAssertEqual(request.appID, "com.example.agent")
         XCTAssertEqual(request.appName, "Example Agent")
         XCTAssertEqual(request.window, .hour)
+        XCTAssertNil(request.interval)
+    }
+
+    func testReplayInspectCarriesFixedBoundsAndReturnsToTheSelectedStepAndSessions() throws {
+        let nav = AppNavigation()
+        let sessionID = UUID()
+        let interval = DateInterval(start: Date(timeIntervalSince1970: 100), duration: 120)
+        nav.show(.agents)
+        nav.openAgentDetail("codex")
+        nav.agentDetailTab = .sessions
+        nav.openAgentSession(sessionID)
+        nav.replayReturnStepID = "step-42"
+
+        nav.showInspect(appIDs: ["agent", "agent-alias"], appName: "Agent", host: "api.example.com",
+                        hostIncludesSubdomains: false, includeAttributedChildren: true, interval: interval)
+
+        let request = try XCTUnwrap(nav.inspectRequest)
+        XCTAssertEqual(nav.selection, .inspect)
+        XCTAssertEqual(nav.backDestination, .agents)
+        XCTAssertNil(nav.replayReturnStepID)
+        XCTAssertEqual(request.appIDs, ["agent", "agent-alias"])
+        XCTAssertEqual(request.appName, "Agent")
+        XCTAssertEqual(request.host, "api.example.com")
+        XCTAssertFalse(request.hostIncludesSubdomains)
+        XCTAssertTrue(request.includeAttributedChildren)
+        XCTAssertEqual(request.interval, interval)
+        XCTAssertEqual(request.search, "")
+
+        nav.inspectRequest = nil
+        nav.goBack()
+        XCTAssertEqual(nav.selection, .agents)
+        XCTAssertEqual(nav.agentDetailPath, ["codex"])
+        XCTAssertEqual(nav.agentDetailTab, .sessions)
+        XCTAssertEqual(nav.replaySessionID, sessionID)
+        XCTAssertEqual(nav.replayReturnStepID, "step-42")
+
+        nav.goBackInAgents()
+        XCTAssertNil(nav.replaySessionID)
+        XCTAssertNil(nav.replayReturnStepID)
+        XCTAssertEqual(nav.agentDetailTab, .sessions)
+        nav.goBackInAgents()
+        XCTAssertTrue(nav.agentDetailPath.isEmpty)
+        XCTAssertEqual(nav.agentDetailTab, .overview)
+        XCTAssertEqual(nav.agentInventorySelection, "codex")
+    }
+
+    func testNewAgentAndSidebarRoutesResetToOverview() {
+        let nav = AppNavigation()
+        nav.show(.agents)
+        nav.openAgentDetail("codex")
+        nav.agentDetailTab = .sessions
+
+        nav.openAgentDetail("other-agent")
+        XCTAssertEqual(nav.agentDetailPath, ["other-agent"])
+        XCTAssertEqual(nav.agentDetailTab, .overview)
+
+        nav.openAgentDetail("codex", tab: .details)
+        XCTAssertEqual(nav.agentDetailTab, .details)
+        nav.show(.agents)
+        XCTAssertTrue(nav.agentDetailPath.isEmpty)
+        XCTAssertEqual(nav.agentDetailTab, .overview)
+    }
+
+    func testFocusNoticeUsesNeutralWordingForLocalSessionsAndReplay() {
+        let nav = AppNavigation()
+        let scope = FocusScope(bundleIDs: ["codex"], hosts: [])
+        nav.show(.agents)
+        XCTAssertTrue(nav.fullyAppliesFocus(scope))
+        nav.openAgentDetail("codex")
+        XCTAssertTrue(nav.fullyAppliesFocus(scope))
+
+        nav.agentDetailTab = .sessions
+        XCTAssertFalse(nav.fullyAppliesFocus(scope))
+
+        nav.agentDetailTab = .overview
+        nav.openAgentSession(UUID())
+        XCTAssertFalse(nav.fullyAppliesFocus(scope))
+        nav.goBackInAgents()
+        XCTAssertTrue(nav.fullyAppliesFocus(scope))
+    }
+
+    func testRelativeInspectHandoffReplacesFixedBounds() {
+        let nav = AppNavigation()
+        nav.show(.live)
+        let interval = DateInterval(start: Date(timeIntervalSince1970: 100), duration: 120)
+        nav.showInspect(host: "api.example.com", interval: interval)
+        nav.showInspect(host: "api.example.com", window: .hour)
+        XCTAssertNil(nav.inspectRequest?.interval)
+        XCTAssertEqual(nav.inspectRequest?.window, .hour)
     }
 
     /// The sidebar item has to exist for the request to land anywhere, and `SidebarItem` is what the help
@@ -106,10 +195,8 @@ final class InspectNavigationTests: XCTestCase {
         XCTAssertTrue(PolicySectionExpansion.isCollapsible(.agentAllowlist))
         XCTAssertTrue(PolicySectionExpansion.isCollapsible(.managedPack))
         XCTAssertFalse(PolicySectionExpansion.isCollapsible(.guardrail))
-        XCTAssertFalse(
-            PolicySectionExpansion.primaryDefaultExpanded,
-            "primary policy sections should open folded so the overview remains compact"
-        )
+        XCTAssertFalse(PolicySectionExpansion.primaryDefaultExpanded)
+        XCTAssertTrue(PolicySectionExpansion.managedPacksDefaultExpanded)
     }
 
     func testCollapsedPolicySummarySeparatesConfiguredIntentFromCurrentEffect() {

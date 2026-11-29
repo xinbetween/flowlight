@@ -1350,6 +1350,7 @@
 "Uploading more than" = "送信量が";
 "%@ MB/min" = "%@ MB/min";
 "Detection" = "検出";
+"Detection Settings" = "検出設定";
 "Keep per-second data" = "秒単位データの保持";
 "Minute rollups are kept 14 days, hourly 400 days, daily forever. Alerts are kept 90 days." = "分単位の集計は 14 日、時間単位は 400 日、日単位は無期限で保持します。アラートは 90 日です。";
 "Focus: %@" = "フォーカス: %@";

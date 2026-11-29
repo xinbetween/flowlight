@@ -40,6 +40,9 @@ struct AlertsView: View {
     @State private var rule: String = ""
     @State private var noteAlert: AlertRecord?
     @State private var noteDraft = ""
+    @State private var showingDetectionSettings = false
+
+    private var detectionSettingsTitle: String { L("Detection Settings") }
 
     private var rules: [String] { Array(Set(alerts.map(\.kind))).sorted() }
 
@@ -47,7 +50,6 @@ struct AlertsView: View {
         var version: Int
         var newAlerts: Int
         var focus: FocusScope
-        var tab: AlertsTab
         var filter: AlertTriageFilter
         var reviewRequestID: UUID?
     }
@@ -64,16 +66,6 @@ struct AlertsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker(L("Alerts"), selection: $nav.alertsTab) {
-                ForEach(AlertsTab.allCases) { item in Text(item.title).tag(item) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(maxWidth: 320)
-            .padding(.vertical, 10)
-
-            Divider()
-
             if let reviewSelectionStatus {
                 // Keep an explicit assistive-technology announcement outside the native Table. macOS can cache a
                 // Table cell's StaticText, while this status remains synchronized with the resolved review identity.
@@ -85,9 +77,7 @@ struct AlertsView: View {
             }
 
             Group {
-                if nav.alertsTab == .detection {
-                    DetectionSettingsView()
-                } else if visible.isEmpty {
+                if visible.isEmpty {
                     ContentUnavailableView(alerts.isEmpty ? L("No matching alerts") : L("Nothing matches this rule"),
                                            systemImage: "checkmark.shield",
                                            description: Text(emptyDescription))
@@ -98,8 +88,18 @@ struct AlertsView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .navigationTitle(L("Alerts"))
-        .navigationSubtitle(nav.alertsTab == .detection ? L("Detection") : alertSubtitle)
-        .toolbar { toolbar }
+        .navigationSubtitle(alertSubtitle)
+        .mainPageActions(for: .alerts) {
+            toolbarActions
+            PageSettingsButton(title: detectionSettingsTitle, identifier: "alerts.settings") {
+                showingDetectionSettings = true
+            }
+        }
+        .sheet(isPresented: $showingDetectionSettings) {
+            PageSettingsSheet(title: detectionSettingsTitle, identifier: "alerts.detection.settings") {
+                DetectionSettingsView()
+            }
+        }
         .onChange(of: nav.alertReviewRequest?.id, initial: true) { _, _ in
             prepareAlertReview()
         }
@@ -110,7 +110,7 @@ struct AlertsView: View {
             prepareAlertReview()
         }
         .task(id: LoadKey(version: monitor.dataVersion, newAlerts: monitor.unacknowledgedAlerts,
-                          focus: focus.scope, tab: nav.alertsTab, filter: triageFilter,
+                          focus: focus.scope, filter: triageFilter,
                           reviewRequestID: nav.alertReviewRequest?.id)) {
             await load()
         }
@@ -218,48 +218,42 @@ struct AlertsView: View {
         .id("alerts.table.\(reviewSelectionID ?? nav.alertReviewSelectionID ?? -1)")
     }
 
-    @ToolbarContentBuilder
-    private var toolbar: some ToolbarContent {
-        if nav.alertsTab == .alerts {
-            ToolbarItemGroup {
-                Menu {
-                    Picker(L("Status"), selection: $triageFilter) {
-                        ForEach(AlertTriageFilter.allCases, id: \.self) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.inline)
-                    Divider()
-                    Picker(L("Rule"), selection: $rule) {
-                        Text(L("All rules")).tag("")
-                        ForEach(rules, id: \.self) { Text(AnomalyEngine.Kind.localizedName($0)).tag($0) }
-                    }
-                    .pickerStyle(.inline)
-                } label: {
-                    Label(filterLabel, systemImage: isFiltered ? "line.3.horizontal.decrease.circle.fill"
-                                                               : "line.3.horizontal.decrease.circle")
-                }
-                .labelStyle(.titleAndIcon)
-                .accessibilityIdentifier("alerts.filter")
-                // MenuBarExtra review opens this filter through an identity-bearing navigation request. Publish the
-                // selected filter as the native control value so assistive technology and UI tests can observe the
-                // request after the asynchronous alert load completes.
-                .accessibilityValue(filterLabel)
-                .help(L("Filter which alerts are listed"))
-
-                Menu {
-                    triageActions(selection)
-                    Divider()
-                    Button(L("Acknowledge all new (%lld)", monitor.unacknowledgedAlerts)) {
-                        let scope = focus.scope
-                        Task { await monitor.acknowledgeAlerts(ids: nil, focus: scope) }
-                    }
-                    .disabled(monitor.unacknowledgedAlerts == 0)
-                } label: {
-                    Label(L("Triage"), systemImage: "checkmark.circle")
-                }
-                .labelStyle(.titleAndIcon)
-                .help(L("Update the selected alerts"))
+    @ViewBuilder
+    private var toolbarActions: some View {
+        Menu {
+            Picker(L("Status"), selection: $triageFilter) {
+                ForEach(AlertTriageFilter.allCases, id: \.self) { Text($0.title).tag($0) }
             }
+            .pickerStyle(.inline)
+            Divider()
+            Picker(L("Rule"), selection: $rule) {
+                Text(L("All rules")).tag("")
+                ForEach(rules, id: \.self) { Text(AnomalyEngine.Kind.localizedName($0)).tag($0) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Label(filterLabel, systemImage: isFiltered ? "line.3.horizontal.decrease.circle.fill"
+                                                       : "line.3.horizontal.decrease.circle")
         }
+        .labelStyle(.titleAndIcon)
+        .accessibilityIdentifier("alerts.filter")
+        // Publish the selected filter so assistive technology can observe a menu-bar review request.
+        .accessibilityValue(filterLabel)
+        .help(L("Filter which alerts are listed"))
+
+        Menu {
+            triageActions(selection)
+            Divider()
+            Button(L("Acknowledge all new (%lld)", monitor.unacknowledgedAlerts)) {
+                let scope = focus.scope
+                Task { await monitor.acknowledgeAlerts(ids: nil, focus: scope) }
+            }
+            .disabled(monitor.unacknowledgedAlerts == 0)
+        } label: {
+            Label(L("Triage"), systemImage: "checkmark.circle")
+        }
+        .labelStyle(.titleAndIcon)
+        .help(L("Update the selected alerts"))
     }
 
     @ViewBuilder
@@ -370,14 +364,14 @@ struct AlertsView: View {
 
     private func prepareAlertReview() {
         guard let request = nav.alertReviewRequest else { return }
-        nav.alertsTab = .alerts
+        showingDetectionSettings = false
         triageFilter = AlertReviewBehavior.filter(for: request.target)
         rule = ""
         selection.removeAll()
     }
 
     private func load() async {
-        guard nav.alertsTab == .alerts else { return }
+        guard nav.selection == .alerts else { return }
         let scope = focus.scope
         let filter = triageFilter
         let reviewRequest = nav.alertReviewRequest
@@ -389,7 +383,7 @@ struct AlertsView: View {
             // the badge action appear to succeed while leaving the person with an empty, non-reviewable screen.
             return
         }
-        guard !Task.isCancelled, nav.alertsTab == .alerts,
+        guard !Task.isCancelled, nav.selection == .alerts,
               focus.scope == scope, triageFilter == filter else { return }
         if let reviewRequest {
             guard nav.alertReviewRequest?.id == reviewRequest.id else { return }
@@ -414,7 +408,7 @@ struct AlertsView: View {
             if let reviewRequest {
                 DispatchQueue.main.async {
                     guard nav.alertReviewRequest?.id == reviewRequest.id,
-                          nav.alertsTab == .alerts else { return }
+                          nav.selection == .alerts else { return }
                     if let selectedID {
                         selection = [selectedID]
                     } else {

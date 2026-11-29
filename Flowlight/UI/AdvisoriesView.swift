@@ -7,7 +7,7 @@ struct AdvisoriesView: View {
     @ObservedObject var store: AdvisoryStore
     @ObservedObject var updater: AdvisoryCatalogUpdater
     @EnvironmentObject private var nav: AppNavigation
-    @Binding var settingsTab: AdvisoriesTab?
+    @State private var settingsTab: AdvisoriesTab?
     @State private var showsCoverage = false
     @State private var artifacts: [AdvisoryArtifact] = []
     @State private var sources: [AdvisoryInventorySourceResult] = []
@@ -102,6 +102,11 @@ struct AdvisoriesView: View {
                             ? L("Local agent metadata · bounded, no execution")
                             : navigationSubtitle)
         .toolbar { toolbar }
+        .mainPageActions(for: .advisories) {
+            PageSettingsButton(title: nav.advisoriesTab.settingsTitle, identifier: "advisories.settings") {
+                settingsTab = nav.advisoriesTab
+            }
+        }
         .onChange(of: nav.advisoriesTab) { _, tab in
             if settingsTab != tab { settingsTab = nil }
         }
@@ -174,7 +179,7 @@ struct AdvisoriesView: View {
                     Text(tab.title).tag(tab)
                 }
             }
-            .pickerStyle(.segmented)
+            .compactSegmentedPicker()
             .accessibilityIdentifier("advisories.tabs")
         }
     }
@@ -224,8 +229,7 @@ struct AdvisoriesView: View {
             Picker(L("Status"), selection: $statusFilter) {
                 ForEach(StatusFilter.allCases) { value in Text(value.title).tag(value) }
             }
-            .pickerStyle(.segmented)
-            .fixedSize()
+            .compactSegmentedPicker()
             .accessibilityIdentifier("advisories.filter")
             Picker(L("Kind"), selection: $kindFilter) {
                 ForEach(KindFilter.allCases) { value in Text(value.title).tag(value) }
@@ -236,7 +240,7 @@ struct AdvisoriesView: View {
     }
 
     private var softwareSettings: some View {
-        AdvisorySettingsSheet(title: AdvisoriesTab.software.settingsTitle, identifier: "advisories.software.settings") {
+        PageSettingsSheet(title: AdvisoriesTab.software.settingsTitle, identifier: "advisories.software.settings") {
             Form {
                 Section {
                     homeScanScope
@@ -651,37 +655,6 @@ extension AdvisoriesTab {
         case .agent: return L("Agent Advisories Settings")
         case .software: return L("Software Advisories Settings")
         }
-    }
-}
-
-struct AdvisorySettingsSheet<Content: View>: View {
-    let title: String
-    let identifier: String
-    @ViewBuilder let content: Content
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Label(title, systemImage: "gearshape")
-                .font(.title2.weight(.semibold))
-                .accessibilityAddTraits(.isHeader)
-                .padding(Spacing.l)
-            Divider()
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            Divider()
-            HStack {
-                Spacer()
-                Button(L("Done")) { dismiss() }
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-            }
-            .padding(.horizontal, Spacing.l)
-            .padding(.vertical, Spacing.m)
-        }
-        .frame(width: 540, height: 460)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(identifier)
     }
 }
 

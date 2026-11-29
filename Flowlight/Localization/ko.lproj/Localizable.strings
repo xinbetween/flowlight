@@ -1353,6 +1353,7 @@
 "Uploading more than" = "업로드가";
 "%@ MB/min" = "%@ MB/분";
 "Detection" = "탐지";
+"Detection Settings" = "탐지 설정";
 "Keep per-second data" = "초 단위 데이터 보관";
 "Minute rollups are kept 14 days, hourly 400 days, daily forever. Alerts are kept 90 days." = "분 단위 집계는 14일, 시간 단위는 400일, 일 단위는 무기한 보관합니다. 알림은 90일입니다.";
 "Focus: %@" = "집중: %@";

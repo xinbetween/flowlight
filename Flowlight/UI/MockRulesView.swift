@@ -138,7 +138,7 @@ struct MockRuleEditor: View {
                 Text(L("Request")).tag(Tab.request)
                 Text(L("Response")).tag(Tab.response)
             }
-            .pickerStyle(.segmented)
+            .compactSegmentedPicker()
             .labelsHidden()
 
             ScrollView {

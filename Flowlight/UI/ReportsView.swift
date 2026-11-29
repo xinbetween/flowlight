@@ -296,28 +296,25 @@ struct ReportsView: View {
         // detail viewport so the table takes the remaining height instead of pushing the report header under the bar.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .navigationTitle(L("History"))
-        .searchable(text: $query, placement: .toolbar, prompt: L("Filter table rows: app, domain, IP, port"))
-        .toolbar {
-            ToolbarItem {
-                Menu {
-                    Picker(L("Way out"), selection: $filter.channel) {
-                        Text(L("Every way out")).tag(NetworkChannel?.none)
-                        Divider()
-                        ForEach(NetworkChannel.allCases, id: \.self) { channel in
-                            Text(channel.localizedTitle).tag(NetworkChannel?.some(channel))
-                        }
+        .searchable(text: $query, placement: .toolbarPrincipal, prompt: L("Filter table rows: app, domain, IP, port"))
+        .mainPageActions(for: .reports) {
+            Menu {
+                Picker(L("Way out"), selection: $filter.channel) {
+                    Text(L("Every way out")).tag(NetworkChannel?.none)
+                    Divider()
+                    ForEach(NetworkChannel.allCases, id: \.self) { channel in
+                        Text(channel.localizedTitle).tag(NetworkChannel?.some(channel))
                     }
-                    .pickerStyle(.inline)
-                } label: { Label(L("Way out"), systemImage: filter.channel?.icon ?? "point.3.filled.connected.trianglepath.dotted") }
-                .help(L("Narrow to one way out of the Mac: the network, the peer-to-peer radio, this Mac, or a tunnel"))
-            }
-            ToolbarItem {
-                Menu {
-                    Button(L("Time series (CSV)…")) { export(csv: CSVExport.series(series, granularity: granularity), name: "flowlight-series") }
-                    Button(L("Breakdown (CSV)…")) { export(csv: CSVExport.breakdown(breakdownRows, query: query), name: "flowlight-breakdown") }
-                } label: { Label(L("Export"), systemImage: "square.and.arrow.up") }
-                .help(L("Export the current report as CSV"))
-            }
+                }
+                .pickerStyle(.inline)
+            } label: { Label(L("Way out"), systemImage: filter.channel?.icon ?? "point.3.filled.connected.trianglepath.dotted") }
+            .help(L("Narrow to one way out of the Mac: the network, the peer-to-peer radio, this Mac, or a tunnel"))
+
+            Menu {
+                Button(L("Time series (CSV)…")) { export(csv: CSVExport.series(series, granularity: granularity), name: "flowlight-series") }
+                Button(L("Breakdown (CSV)…")) { export(csv: CSVExport.breakdown(breakdownRows, query: query), name: "flowlight-breakdown") }
+            } label: { Label(L("Export"), systemImage: "square.and.arrow.up") }
+            .help(L("Export the current report as CSV"))
         }
         .task(id: ReloadKey(granularity: granularity,
                             duration: endDate.timeIntervalSince(startDate),
@@ -567,27 +564,24 @@ struct ReportsView: View {
             Picker(L("View"), selection: $lowerMode) {
                 ForEach(LowerMode.allCases) { Text($0.title).tag($0) }
             }
-            .pickerStyle(.segmented)
+            .compactSegmentedPicker()
             .labelsHidden()
-            .frame(width: 320)
             if lowerMode == .charts {
                 Spacer()
                 Text(L("Measure")).font(.caption).foregroundStyle(.secondary)
                 Picker(L("Measure"), selection: $metric) {
                     ForEach(InsightMetric.allCases) { Text($0.title).tag($0) }
                 }
-                .pickerStyle(.segmented)
+                .compactSegmentedPicker()
                 .labelsHidden()
-                .frame(width: 230)
             } else {
                 Spacer()
                 Text(L("Group by")).font(.caption).foregroundStyle(.secondary)
                 Picker(L("Group by"), selection: $grouping) {
                     ForEach(BreakdownGrouping.allCases) { Text($0.title).tag($0) }
                 }
-                .pickerStyle(.segmented)
+                .compactSegmentedPicker()
                 .labelsHidden()
-                .frame(width: 270)
                 .help(L("App › Domain › IP, Destination › App › IP, or IP › App"))
             }
         }

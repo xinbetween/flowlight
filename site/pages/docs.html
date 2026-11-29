@@ -128,7 +128,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
         <tr><td>Unnamed host</td><td>connects to a raw IP with no hostname on an unusual port</td><td>On</td></tr>
         <tr><td>Active while you're away</td><td>moves 1 MB or more in a minute after you stop using the keyboard and mouse</td><td>15 minutes</td></tr>
       </table>
-      <p>Agents get a 1-hour learning period before new-destination alerts start. Change any of this in <strong>Alerts › Detection</strong>.</p>
+      <p>Agents get a 1-hour learning period before new-destination alerts start. Change any of this in <strong>Alerts › Detection Settings</strong>.</p>
 
       <h2 id="tools">Tools &amp; MCP servers</h2>
       <p>Agents do much of their work through other processes: a shell tool runs <code>curl</code>, <code>git</code> or <code>npm</code>, and MCP
@@ -212,7 +212,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
       </ul>
       <p><strong>Apple's own apps are left out by default.</strong> macOS contacts Apple constantly — Software Update, iCloud,
       push, time, Maps tiles — on hosts and ports that are new the first time they appear, and listing all of it buries the one
-      line worth reading. Turn it off in <strong>Alerts › Detection › Rules</strong> if you want them. Either way the traffic is still
+      line worth reading. Turn it off in <strong>Alerts › Detection Settings › Rules</strong> if you want them. Either way the traffic is still
       recorded, still appears in Live, History and Ask, and is still subject to every rule, guardrail and allowlist: the setting
       decides what is listed, never what is allowed.</p>
 
@@ -276,7 +276,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
         allow, and everything else is replaced by its length before anything is stored. <strong>Remove Certificate &amp; Recorded Data</strong> deletes
         Flowlight-owned keys, generated certificates, and every recorded request. In the Store product, a public CA you imported remains user-owned;
         Inspect tells you to remove it separately in Keychain Access. Inspection is HTTP/1.1 only (Flowlight asks both sides for it) and is not available in demo mode.</p>
-      <p><strong>Local risk analysis is separate and off by default.</strong> In History or Alerts › Detection, you can ask
+      <p><strong>Local risk analysis is separate and off by default.</strong> In History or Alerts › Detection Settings, you can ask
         Apple’s on-device model to review only meaningful, already-recorded decrypted HTTP candidates after capture. It gets a
         bounded redacted description — never request or response bodies, header values, cookies, credentials or tool arguments —
         and nothing leaves the Mac. The result is a potential-harm hint, not proof of intent: Flowlight never blocks, changes,

@@ -170,6 +170,43 @@ final class VisualizeNavigationTests: XCTestCase {
         XCTAssertNil(nav.backDestination)
     }
 
+    func testCrossScreenBackRestoresTheAgentThatOpenedHistory() {
+        let nav = AppNavigation()
+        nav.show(.agents)
+        nav.agentDetailPath = ["codex"]
+
+        nav.showReport(filter: TrafficFilter(bundleID: "codex"))
+        XCTAssertEqual(nav.selection, .reports)
+        XCTAssertTrue(nav.agentDetailPath.isEmpty)
+        nav.goBack()
+
+        XCTAssertEqual(nav.selection, .agents)
+        XCTAssertEqual(nav.agentDetailPath, ["codex"])
+        nav.show(.live)
+        nav.show(.agents)
+        XCTAssertTrue(nav.agentDetailPath.isEmpty)
+    }
+
+    func testReturningFromReplayPreservesItsAgentAndClearsTheSessionRoute() {
+        let nav = AppNavigation()
+        let session = UUID()
+        nav.show(.agents)
+        nav.openAgentSession(session)
+        XCTAssertNil(nav.replaySessionID)
+
+        nav.openAgentDetail("codex")
+        nav.openAgentSession(session)
+        nav.showReport(filter: TrafficFilter(bundleID: "codex"))
+        XCTAssertNil(nav.replaySessionID)
+        nav.goBack()
+        XCTAssertEqual(nav.replaySessionID, session)
+        nav.goBackInAgents()
+        XCTAssertNil(nav.replaySessionID)
+        XCTAssertEqual(nav.agentDetailPath, ["codex"])
+        nav.goBackInAgents()
+        XCTAssertTrue(nav.agentDetailPath.isEmpty)
+    }
+
     func testCrossScreenBackPreservesAFollowingHistoryDurationAndPreset() {
         let nav = AppNavigation()
         nav.show(.reports)
@@ -207,15 +244,13 @@ final class VisualizeNavigationTests: XCTestCase {
         )
     }
 
-    func testReviewAlertsNavigationReturnsToTheAlertList() {
+    func testReviewAlertsNavigationOpensTheAlertListFromAnotherDestination() {
         let nav = AppNavigation()
-        nav.show(.alerts)
-        nav.alertsTab = .detection
+        nav.show(.live)
 
         nav.reviewAlerts()
 
         XCTAssertEqual(nav.selection, .alerts)
-        XCTAssertEqual(nav.alertsTab, .alerts)
         XCTAssertEqual(nav.alertReviewRequest?.target, .new)
     }
 

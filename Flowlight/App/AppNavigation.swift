@@ -173,15 +173,6 @@ enum SourcesTab: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// Alert review and its detection tuning share a destination, but app-wide alert links must still be able to select
-/// the review list explicitly instead of inheriting whichever tab happened to be visible.
-enum AlertsTab: String, CaseIterable, Identifiable {
-    case alerts, detection
-
-    var id: String { rawValue }
-    @MainActor var title: String { self == .alerts ? L("Alerts") : L("Detection") }
-}
-
 /// The two local inventories inside Advisories. Agent is intentionally first: it is the safest and most useful
 /// starting point for a new installation, while Software retains the existing signed-catalog inventory.
 enum AdvisoriesTab: String, CaseIterable, Identifiable, Equatable, Sendable {
@@ -219,6 +210,18 @@ enum RulesTab: String, CaseIterable, Identifiable {
 
     static func restoresManagedPackFocus(from rawValue: String?) -> Bool {
         rawValue == "packs"
+    }
+}
+
+enum AgentDetailTab: Hashable {
+    case overview, sessions, details
+
+    @MainActor var title: String {
+        switch self {
+        case .overview: return L("Overview")
+        case .sessions: return L("Sessions")
+        case .details: return L("Details")
+        }
     }
 }
 
@@ -298,7 +301,6 @@ final class AppNavigation: ObservableObject {
     }() {
         didSet { UserDefaults.standard.set(sourcesTab.rawValue, forKey: "FLSourcesTab") }
     }
-    @Published var alertsTab: AlertsTab = .alerts
     @Published var advisoriesTab: AdvisoriesTab = {
         let raw = UserDefaults.standard.string(forKey: "FLAdvisoriesTab")
         return AdvisoriesTab(rawValue: raw ?? "") ?? .agent
@@ -316,6 +318,48 @@ final class AppNavigation: ObservableObject {
             ? PolicyRequest(destination: .managedPack(nil)) : nil
     }()
     @Published var agentPolicyRequest: AgentPolicyRequest?
+    @Published var agentInventorySelection: String?
+    @Published var agentDetailPath: [String] = []
+    @Published var agentDetailTab: AgentDetailTab = .overview
+    @Published private(set) var replaySessionID: UUID?
+    @Published var replayReturnStepID: String?
+
+    func openAgentDetail(_ id: String, tab: AgentDetailTab = .overview) {
+        replayReturnStepID = nil
+        replaySessionID = nil
+        agentDetailTab = tab
+        agentDetailPath = [id]
+        agentInventorySelection = id
+    }
+
+    func openAgentSession(_ id: UUID) {
+        guard selection == .agents, !agentDetailPath.isEmpty else { return }
+        replayReturnStepID = nil
+        replaySessionID = id
+    }
+
+    func goBackInAgents() {
+        if replaySessionID != nil {
+            replayReturnStepID = nil
+            replaySessionID = nil
+        } else {
+            resetAgentRoute()
+        }
+    }
+
+    private func resetAgentRoute() {
+        replayReturnStepID = nil
+        replaySessionID = nil
+        agentDetailPath.removeAll()
+        agentDetailTab = .overview
+    }
+
+    func fullyAppliesFocus(_ scope: FocusScope) -> Bool {
+        // Local sessions and their replay events come from the approved folder, independently of traffic Focus.
+        if selection == .agents, !agentDetailPath.isEmpty,
+           replaySessionID != nil || agentDetailTab == .sessions { return false }
+        return selection.fullyAppliesFocus(scope)
+    }
     @Published private(set) var alertReviewRequest: AlertReviewRequest?
     /// Retains the active review target across multiple main-window scene instances and asynchronous loads.
     @Published private(set) var alertReviewTarget: AlertReviewTarget?
@@ -325,6 +369,10 @@ final class AppNavigation: ObservableObject {
     private struct TrailEntry {
         var item: SidebarItem
         var report: ReportRequest?
+        var agentDetailPath: [String]
+        var agentDetailTab: AgentDetailTab
+        var replaySessionID: UUID?
+        var replayReturnStepID: String?
     }
 
     private var trail: [TrailEntry] = []
@@ -340,7 +388,7 @@ final class AppNavigation: ObservableObject {
             alertReviewSelectionID = nil
         }
         trail.removeAll()
-        if item == .alerts { alertsTab = .alerts }
+        resetAgentRoute()
         if item == .rules { rulesTab = .rules }
         selection = item
     }
@@ -358,13 +406,22 @@ final class AppNavigation: ObservableObject {
     func goBack() {
         guard let entry = trail.popLast() else { return }
         if entry.item == .reports { reportRequest = entry.report }
+        agentDetailPath = entry.agentDetailPath
+        agentDetailTab = entry.agentDetailTab
+        replayReturnStepID = entry.replayReturnStepID
+        replaySessionID = entry.replaySessionID
         selection = entry.item
     }
 
     private func followLink(to item: SidebarItem) {
         guard SidebarItem.availableCases.contains(item), selection != item else { return }
         trail.append(TrailEntry(item: selection,
-                                report: selection == .reports ? currentReportScope : nil))
+                                report: selection == .reports ? currentReportScope : nil,
+                                agentDetailPath: selection == .agents ? agentDetailPath : [],
+                                agentDetailTab: selection == .agents ? agentDetailTab : .overview,
+                                replaySessionID: selection == .agents ? replaySessionID : nil,
+                                replayReturnStepID: selection == .agents ? replayReturnStepID : nil))
+        resetAgentRoute()
         selection = item
     }
 
@@ -461,14 +518,14 @@ final class AppNavigation: ObservableObject {
                      hostIncludesSubdomains: Bool = true,
                      includeAttributedChildren: Bool = false, agentParent: String? = nil,
                      mcpServer: String? = nil, potentialHarmOnly: Bool = false,
-                     window: AgentWindow = .day) {
+                     window: AgentWindow = .day, interval: DateInterval? = nil) {
         guard SidebarItem.availableCases.contains(.inspect) else { return }
         inspectRequest = InspectRequest(search: "", appID: app?.bundleID,
                                        appIDs: app == nil ? appIDs : [], appName: app?.name ?? appName, host: host,
                                        hostIncludesSubdomains: hostIncludesSubdomains,
                                        includeAttributedChildren: includeAttributedChildren,
                                        agentParent: agentParent, mcpServer: mcpServer,
-                                       potentialHarmOnly: potentialHarmOnly, window: window)
+                                       potentialHarmOnly: potentialHarmOnly, window: window, interval: interval)
         followLink(to: .inspect)
     }
 }
@@ -520,7 +577,9 @@ struct InspectRequest: Equatable {
     var policySection: InspectPolicySection? = nil
     /// The exact retained policy to edit. Nil keeps section-level navigation for generic setup links.
     var policyID: UUID? = nil
-    /// A bounded inspection interval carried by an investigation action. Existing links retain the day default.
+    /// The relative inspection window to use when the request has no fixed bounds.
     var window: AgentWindow = .day
+    /// A fixed investigation range, with an inclusive start and exclusive end.
+    var interval: DateInterval? = nil
     var id = UUID()
 }

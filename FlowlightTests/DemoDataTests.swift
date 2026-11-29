@@ -55,6 +55,23 @@ final class DemoDataTests: XCTestCase {
         XCTAssertFalse(DemoData.shouldSeedBulkHistory(isEnabled: true, isUITesting: false, showsAlertReview: true))
     }
 
+    func testAlertReviewFixtureLeavesTheSyntheticLiveFeedOff() {
+        let regular = DemoTrafficSource(alertReviewFixture: false)
+        let fixture = DemoTrafficSource(alertReviewFixture: true)
+        defer {
+            regular.stop()
+            fixture.stop()
+        }
+
+        let regularBatch = expectation(description: "The normal demo publishes a batch")
+        regularBatch.assertForOverFulfill = false
+        let fixtureBatch = expectation(description: "Live traffic cannot change the fixture alerts")
+        fixtureBatch.isInverted = true
+        fixture.start(sink: { _ in fixtureBatch.fulfill() }, status: { _ in })
+        regular.start(sink: { _ in regularBatch.fulfill() }, status: { _ in })
+        wait(for: [regularBatch, fixtureBatch], timeout: 2.5)
+    }
+
     func testUITestAppStorageNeverChangesTheNormalPreferenceDomain() throws {
         let launchSuite = "com.flowlight.tests.launch.\(UUID().uuidString)"
         let isolatedSuite = "com.flowlight.tests.policies.\(UUID().uuidString)"

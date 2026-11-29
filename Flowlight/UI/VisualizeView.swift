@@ -376,7 +376,8 @@ struct VisualizeView: View {
         }
         .background(FL.ground)
         .navigationTitle(L("Connections"))
-        .searchable(text: $query, placement: .toolbar, prompt: L("App, domain, or IP"))
+        .searchable(text: $query, placement: .toolbarPrincipal, prompt: L("App, domain, or IP"))
+        .mainPageActions(for: .visualize)
         .task { workspaceStore.refresh(gatewaysOnly: true) }
         .task(id: LoadKey(mode: mode, granularity: granularity, focus: focus.scope,
                           trafficVersion: monitor.dataVersion, ruleVersion: monitor.rules.version,
@@ -484,8 +485,7 @@ struct VisualizeView: View {
             Picker(L("Mode"), selection: Binding(get: { mode }, set: changeMode)) {
                 ForEach(Mode.allCases) { Label($0.title, systemImage: $0.icon).tag($0) }
             }
-            .pickerStyle(.segmented)
-            .frame(width: 220)
+            .compactSegmentedPicker()
             Picker(L("Period"), selection: Binding(get: { granularity }, set: changeGranularity)) {
                 ForEach(Granularity.allCases) { Text($0.title).tag($0) }
             }
@@ -494,8 +494,7 @@ struct VisualizeView: View {
             Picker(L("View"), selection: $presentation) {
                 ForEach(Presentation.allCases) { Label($0.title, systemImage: $0.icon).tag($0) }
             }
-            .pickerStyle(.segmented)
-            .frame(width: 170)
+            .compactSegmentedPicker()
         }
         .padding(.horizontal, Spacing.l).padding(.vertical, Spacing.m)
         .background(FL.surface)
@@ -1040,7 +1039,7 @@ private struct TrafficGraphAnimatedLaneGeometry {
     var receivedWidth: CGFloat
 }
 
-private struct TrafficGraphCanvas: View {
+struct TrafficGraphCanvas: View {
     var snapshot: TrafficGraphSnapshot
     @Binding var selectedNode: TrafficGraphNodeID?
     @Binding var selectedEdge: TrafficGraphEdgeID?

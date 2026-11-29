@@ -500,7 +500,7 @@ struct RulePackEditor: View {
             Picker("", selection: $draft.configuration.scope) {
                 Text(L("Every app")).tag(RulePackConfiguration.Scope.allApps)
                 Text(L("Only selected apps")).tag(RulePackConfiguration.Scope.selectedApps)
-            }.pickerStyle(.segmented).labelsHidden()
+            }.compactSegmentedPicker().labelsHidden()
             if draft.configuration.scope == .selectedApps {
                 HStack {
                     TextField(L("App name, bundle identifier, or process"), text: $draft.typedApp)

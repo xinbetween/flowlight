@@ -1353,6 +1353,7 @@
 "Uploading more than" = "上傳超過";
 "%@ MB/min" = "%@ MB/分鐘";
 "Detection" = "偵測";
+"Detection Settings" = "偵測設定";
 "Keep per-second data" = "保留每秒資料";
 "Minute rollups are kept 14 days, hourly 400 days, daily forever. Alerts are kept 90 days." = "分鐘彙總保留 14 天，小時彙總 400 天，每日彙總永久保留。警示保留 90 天。";
 "Focus: %@" = "焦點：%@";

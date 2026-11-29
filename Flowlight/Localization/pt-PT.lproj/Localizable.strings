@@ -1353,6 +1353,7 @@
 "Uploading more than" = "Envio superior a";
 "%@ MB/min" = "%@ MB/min";
 "Detection" = "Deteção";
+"Detection Settings" = "Definições de deteção";
 "Keep per-second data" = "Manter os dados por segundo";
 "Minute rollups are kept 14 days, hourly 400 days, daily forever. Alerts are kept 90 days." = "As agregações por minuto duram 14 dias, as horárias 400 dias e as diárias para sempre. Os alertas, 90 dias.";
 "Focus: %@" = "Foco: %@";

@@ -34,25 +34,23 @@ private struct AskContent: View {
         .navigationSubtitle(ask.sendsOffDevice
                             ? L("%@ · leaves this Mac", ask.provider.title)
                             : L("Answered on this Mac"))
-        .toolbar { toolbar }
+        .mainPageActions(for: .ask) { toolbarActions }
         .sheet(isPresented: $showingSettings) { AskSettingsSheet(ask: ask) }
         .onAppear { typing = true }
     }
 
-    @ToolbarContentBuilder
-    private var toolbar: some ToolbarContent {
-        ToolbarItemGroup {
-            if !ask.turns.isEmpty {
-                Button { ask.clear() } label: { Label(L("Clear"), systemImage: "trash") }
-                    .help(L("Forget this conversation"))
-            }
-            Button { showingSettings = true } label: {
-                Label(ask.provider.title, systemImage: ask.sendsOffDevice ? "cloud" : "desktopcomputer")
-            }
-            .help(ask.sendsOffDevice
-                  ? L("Answers are produced by %@. Your question and the query results leave this Mac.", ask.provider.title)
-                  : L("Answers are produced on this Mac. Nothing leaves it."))
+    @ViewBuilder
+    private var toolbarActions: some View {
+        if !ask.turns.isEmpty {
+            Button { ask.clear() } label: { Label(L("Clear"), systemImage: "trash") }
+                .help(L("Forget this conversation"))
         }
+        Button { showingSettings = true } label: {
+            Label(ask.provider.title, systemImage: ask.sendsOffDevice ? "cloud" : "desktopcomputer")
+        }
+        .help(ask.sendsOffDevice
+              ? L("Answers are produced by %@. Your question and the query results leave this Mac.", ask.provider.title)
+              : L("Answers are produced on this Mac. Nothing leaves it."))
     }
 
     // MARK: Nothing asked yet

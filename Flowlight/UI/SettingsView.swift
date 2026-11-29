@@ -76,6 +76,7 @@ struct DataPrivacySettingsTab: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             AdvisoryCatalogSettingsSection(updater: monitor.advisoryCatalog)
+            ReplaySettingsSection()
 
             Section {
                 LabeledContent(L("Database")) {

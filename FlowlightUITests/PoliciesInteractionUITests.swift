@@ -241,6 +241,19 @@ final class PoliciesInteractionUITests: XCTestCase {
         XCTAssertEqual(app.windows.count, 1,
                        "restoring alert review must not revive duplicate main scenes")
 
+        let settings = app.buttons["alerts.settings"]
+        let help = app.buttons["toolbar.help"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 3))
+        XCTAssertTrue(help.exists)
+        XCTAssertLessThan(settings.frame.midX, help.frame.midX)
+        settings.click()
+        let detectionSheet = element("alerts.detection.settings")
+        XCTAssertTrue(detectionSheet.waitForExistence(timeout: 3))
+        reviewNewAlertsFromMenuBar()
+        XCTAssertTrue(waitForDisappearance(detectionSheet, timeout: 3),
+                      "a new review request must dismiss Detection settings on the already selected Alerts page")
+        assertNewAlertReview()
+
         let alertWindow = waitForMainWindow(timeout: 10)
         XCTAssertTrue(alertWindow.exists)
         let close = alertWindow.buttons[XCUIIdentifierCloseWindow]

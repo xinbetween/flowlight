@@ -293,7 +293,7 @@ struct AgentAdvisoriesView: View {
     }
 
     private var agentSettings: some View {
-        AdvisorySettingsSheet(title: AdvisoriesTab.agent.settingsTitle, identifier: "advisories.agent.settings") {
+        PageSettingsSheet(title: AdvisoriesTab.agent.settingsTitle, identifier: "advisories.agent.settings") {
             Form {
                 Section {
                     scanScope

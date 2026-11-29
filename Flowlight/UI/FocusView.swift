@@ -113,7 +113,7 @@ struct FocusEditor: View {
                 Text(L("App")).tag(Adding.app)
                 Text(L("Destination")).tag(Adding.destination)
             }
-            .pickerStyle(.segmented).labelsHidden()
+            .compactSegmentedPicker().labelsHidden()
 
             HStack {
                 TextField(adding == .app ? L("Name or bundle identifier") : "api.example.com", text: $typed)

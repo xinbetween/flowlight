@@ -141,6 +141,11 @@ final class TrafficMonitor: ObservableObject {
     @Published var lastError: String?
 
     let db: TrafficDatabase
+    /// Independent of the capture and inspection lifecycles; uses the same data directory.
+    lazy var replay = DemoData.isEnabled
+        ? ReplayService(storageURL: db.url.deletingLastPathComponent().appendingPathComponent("demo-replay.sqlite"),
+                        persistGrant: false)
+        : ReplayService(database: db)
     /// Opt-in HTTPS inspection (off by default).
     let inspection = InspectionController()
     /// Everything Flowlight has been told to block or allow, and what those rules have done.
@@ -1484,6 +1489,7 @@ final class TrafficMonitor: ObservableObject {
     }
 
     func clearAllData() {
+        replay.clearReplayData()
         rulePacks.beginActivityClear()
         devices.beginHistoryClear()
         proxyRulePackEvents.invalidate { [weak self, db] in

@@ -1353,6 +1353,7 @@
 "Uploading more than" = "上传超过";
 "%@ MB/min" = "%@ MB/分钟";
 "Detection" = "检测";
+"Detection Settings" = "检测设置";
 "Keep per-second data" = "保留每秒数据";
 "Minute rollups are kept 14 days, hourly 400 days, daily forever. Alerts are kept 90 days." = "分钟汇总保留 14 天，小时汇总 400 天，每日汇总永久保留。提醒保留 90 天。";
 "Focus: %@" = "聚焦：%@";

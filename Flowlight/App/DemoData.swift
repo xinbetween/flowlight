@@ -454,8 +454,19 @@ final class DemoTrafficSource: TrafficSource, @unchecked Sendable {
     private var timer: DispatchSourceTimer?
     private var rng = SeededGenerator(seed: UInt64(Date().timeIntervalSince1970))
     private let stress = DemoData.isAgentsStress
+    private let alertReviewFixture: Bool
+
+    init(alertReviewFixture: Bool = DemoData.showsAlertReview) {
+        self.alertReviewFixture = alertReviewFixture
+    }
 
     func start(sink: @escaping ([TrafficBatch]) -> Void, status: @escaping (String) -> Void) {
+        // The live demo can synthesize a newer anomaly after the review fixture has been seeded.
+        // Keep the review test's three alerts deterministic for the whole launch.
+        if alertReviewFixture {
+            status("Demo mode · fixed alert review fixture")
+            return
+        }
         let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
         timer.schedule(deadline: .now() + 1, repeating: 1)
         timer.setEventHandler { [weak self] in

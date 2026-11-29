@@ -9,26 +9,43 @@ struct InspectView: View {
     }
 }
 
-enum InspectLinkQuery {
-    static func needsSupportingRows(search: String, app: String?, apps: [String] = [],
-                                    includeAttributedChildren: Bool,
-                                    agentParent: String?, mcpServer: String?) -> Bool {
+struct InspectExchangeQuery: Sendable {
+    var since: Date
+    var until: Date? = nil
+    var search = ""
+    var focus: FocusScope = .none
+    var app: String? = nil
+    var apps: [String] = []
+    var host: String? = nil
+    var hostIncludesSubdomains = true
+    var includeAttributedChildren = false
+    var agentParent: String? = nil
+    var mcpServer: String? = nil
+    var potentialHarmOnly = false
+
+    var needsSupportingRows: Bool {
         if !search.isEmpty { return true }
         if agentParent?.isEmpty == false { return true }
         return (app?.isEmpty == false || !apps.isEmpty)
             && (includeAttributedChildren || mcpServer?.isEmpty == false)
     }
 
-    static func load(from database: TrafficDatabase, since: Date, focus: FocusScope,
-                     app: String?, apps: [String] = [], host: String?, hostIncludesSubdomains: Bool = true,
-                     includeAttributedChildren: Bool, agentParent: String?,
-                     mcpServer: String?) throws -> [HTTPExchange] {
-        let visible = try database.exchanges(
-            since: since, focus: focus, app: app, apps: apps, host: host,
+    func load(from database: TrafficDatabase) throws -> [HTTPExchange] {
+        try database.exchanges(
+            since: since, search: search, focus: focus, app: app, apps: apps, host: host,
             hostIncludesSubdomains: hostIncludesSubdomains,
             includeAttributedChildren: includeAttributedChildren,
-            agentParent: agentParent, mcpServer: mcpServer
+            agentParent: agentParent, mcpServer: mcpServer,
+            potentialHarmOnly: potentialHarmOnly, until: until
         )
+    }
+
+    func loadSupportingRows(from database: TrafficDatabase) throws -> [HTTPExchange] {
+        var query = self
+        // Support tool links across search and risk filters without broadening the visible list.
+        query.search = ""
+        query.potentialHarmOnly = false
+        let visible = try query.load(from: database)
         let roots: [String]
         if let agentParent, !agentParent.isEmpty {
             roots = [agentParent]
@@ -44,7 +61,7 @@ enum InspectLinkQuery {
         var linked = visible
         var includedIDs = Set(visible.compactMap(\.id))
         for root in Set(roots).sorted() {
-            for exchange in try database.exchanges(since: since, app: root) {
+            for exchange in try database.exchanges(since: since, app: root, until: until) {
                 if let id = exchange.id, !includedIDs.insert(id).inserted { continue }
                 linked.append(exchange)
             }
@@ -87,6 +104,8 @@ private struct InspectContent: View {
     @State private var assessments: [Int64: RiskAssessment] = [:]
     @State private var pluginFindings: [Int64: [PluginFinding]] = [:]
     @State private var window: AgentWindow = .day
+    @State private var fixedInterval: DateInterval?
+    @State private var fixedRequestID: UUID?
     @State private var showSetup = false
     /// Plugin-originated guardrails are reviewed before they become settings.
     @State private var guardrailReview: GuardrailReview?
@@ -111,7 +130,8 @@ private struct InspectContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if (!inspection.enabled || showSetup) && !DemoData.isEnabled {
+            if let fixedInterval { fixedWindow(fixedInterval) }
+            if (showSetup || (!inspection.enabled && fixedInterval == nil)) && !DemoData.isEnabled {
                 ScrollView {
                     InspectionSetup(inspection: inspection, openMocks: openMocks, openRewrites: openRewrites,
                                     openResponseTransforms: openResponseTransforms,
@@ -164,25 +184,26 @@ private struct InspectContent: View {
         .navigationSubtitle(inspection.enabled ? (inspection.running ? L("Decrypting · %lld shown", exchanges.count)
                                                                     : L("Starting…"))
                                                : L("Off"))
-        .searchable(text: $search, placement: .toolbar, prompt: Text(L("Host, path, app, tool or anything in a body")))
-        #if !APP_STORE
-        .toolbar {
-            ToolbarItem {
-                Button { showPlugins = true } label: {
-                    Label(L("Plugins & Providers"), systemImage: "puzzlepiece.extension")
-                }
-                .help(L("Manage inspection plugins and local provider profiles"))
+        .searchable(text: $search, placement: .toolbarPrincipal, prompt: Text(L("Host, path, app, tool or anything in a body")))
+        .mainPageActions(for: .inspect) {
+            #if !APP_STORE
+            Button { showPlugins = true } label: {
+                Label(L("Plugins & Providers"), systemImage: "puzzlepiece.extension")
             }
+            .help(L("Manage inspection plugins and local provider profiles"))
+            #else
+            EmptyView()
+            #endif
         }
+        #if !APP_STORE
         .sheet(isPresented: $showPlugins) {
             PluginSettingsView(providerProfiles: monitor.providerProfiles)
                 .environmentObject(monitor)
         }
         #endif
-        // Arriving from a row somewhere else: the subject lands in the search field rather than in a hidden
-        // filter, so it is visible, editable and removable like anything else typed there.
         .onChange(of: nav.inspectRequest, initial: true) {
             guard let request = nav.inspectRequest else { return }
+            if fixedInterval != nil || request.interval != nil { clearLoadedExchanges() }
             search = request.search
             scopeApp = request.appID.map { (id: $0, name: request.appName ?? $0) }
             scopeAppIDs = request.appIDs
@@ -193,9 +214,10 @@ private struct InspectContent: View {
             scopeAgentParent = request.agentParent
             scopeMCPServer = request.mcpServer
             potentialHarmOnly = request.potentialHarmOnly
-            // Consume the trusted bounded interval before clearing the one-shot request. This keeps a Live
-            // handoff narrow without turning the app display name into a free-text body search.
             window = request.window
+            fixedInterval = request.interval
+            fixedRequestID = request.interval == nil ? nil : request.id
+            if request.interval != nil { showSetup = false }
             if let section = request.policySection {
                 showSetup = true
                 openMocks = section == .mocks
@@ -254,20 +276,26 @@ private struct InspectContent: View {
                 inspection.responseTransformRules[index] = saved
             }
         }
-        .task(id: LoadKey(version: monitor.inspectionVersion, localRiskVersion: monitor.localRiskVersion, pluginVersion: monitor.plugins.version,
-                          search: search, window: window, enabled: inspection.enabled,
-                          potentialHarmOnly: potentialHarmOnly, focus: focus.scope, app: scopeApp?.id,
-                          apps: scopeAppIDs, host: scopeHost, hostIncludesSubdomains: scopeHostIncludesSubdomains,
-                          includeChildren: scopeIncludesChildren, parent: scopeAgentParent, mcp: scopeMCPServer)) {
+        .task(id: loadKey) { [key = loadKey] in
             // Coalesce bursts of new exchanges.
-            try? await Task.sleep(for: .milliseconds(300))
-            await load()
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            await load(key)
         }
     }
 
+    private var loadKey: LoadKey {
+        LoadKey(version: monitor.inspectionVersion, localRiskVersion: monitor.localRiskVersion,
+                pluginVersion: monitor.plugins.version, search: search, window: window, interval: fixedInterval,
+                fixedRequestID: fixedRequestID, enabled: inspection.enabled, potentialHarmOnly: potentialHarmOnly,
+                focus: focus.scope, app: scopeApp?.id, apps: scopeAppIDs, host: scopeHost,
+                hostIncludesSubdomains: scopeHostIncludesSubdomains, includeChildren: scopeIncludesChildren,
+                parent: scopeAgentParent, mcp: scopeMCPServer)
+    }
+
     private struct LoadKey: Equatable {
-        var version: Int; var localRiskVersion: Int; var pluginVersion: Int; var search: String; var window: AgentWindow; var enabled: Bool
-        var potentialHarmOnly: Bool; var focus: FocusScope; var app: String?; var apps: [String]; var host: String?
+        var version: Int; var localRiskVersion: Int; var pluginVersion: Int; var search: String; var window: AgentWindow
+        var interval: DateInterval?; var fixedRequestID: UUID?; var enabled: Bool; var potentialHarmOnly: Bool
+        var focus: FocusScope; var app: String?; var apps: [String]; var host: String?
         var hostIncludesSubdomains: Bool; var includeChildren: Bool; var parent: String?; var mcp: String?
     }
 
@@ -346,19 +374,15 @@ private struct InspectContent: View {
         }
     }
 
-    private func load() async {
-        let since = Date().addingTimeInterval(-window.interval), term = search, scope = focus.scope
-        let app = scopeApp?.id, apps = scopeAppIDs
-        let host = scopeHost, hostIncludesSubdomains = scopeHostIncludesSubdomains
-        let includeChildren = scopeIncludesChildren
-        let parent = scopeAgentParent, mcp = scopeMCPServer
-        let harmOnly = potentialHarmOnly
-        let loaded = (try? await monitor.read {
-            try $0.exchanges(since: since, search: term, focus: scope, app: app, apps: apps, host: host,
-                             hostIncludesSubdomains: hostIncludesSubdomains,
-                             includeAttributedChildren: includeChildren, agentParent: parent, mcpServer: mcp,
-                             potentialHarmOnly: harmOnly)
-        }) ?? []
+    private func load(_ key: LoadKey) async {
+        let query = InspectExchangeQuery(
+            since: key.interval?.start ?? Date().addingTimeInterval(-key.window.interval), until: key.interval?.end,
+            search: key.search, focus: key.focus, app: key.app, apps: key.apps, host: key.host,
+            hostIncludesSubdomains: key.hostIncludesSubdomains, includeAttributedChildren: key.includeChildren,
+            agentParent: key.parent, mcpServer: key.mcp, potentialHarmOnly: key.potentialHarmOnly
+        )
+        let loaded = (try? await monitor.read { try query.load(from: $0) }) ?? []
+        guard !Task.isCancelled, key == loadKey else { return }
         let ids = loaded.compactMap(\.id)
         let risk = (try? await monitor.read {
             try $0.localRiskAssessments(exchangeIDs: ids)
@@ -366,6 +390,10 @@ private struct InspectContent: View {
         let findings = (try? await monitor.read {
             try $0.pluginFindings(exchangeIDs: ids)
         }) ?? [:]
+        let all = query.needsSupportingRows
+            ? ((try? await monitor.read { try query.loadSupportingRows(from: $0) }) ?? [])
+            : loaded
+        guard !Task.isCancelled, key == loadKey else { return }
         assessments = risk
         pluginFindings = findings
         exchanges = loaded
@@ -374,22 +402,44 @@ private struct InspectContent: View {
         if selection == nil, let wanted = UserDefaults.standard.string(forKey: "FLInspectSelect"), !wanted.isEmpty {
             selection = exchanges.first { $0.host.localizedCaseInsensitiveContains(wanted) }?.id
         }
-        // Drop only the text term for causal linking. Exact visible rows stay on screen, while an attributed child
-        // also receives its root agent's private supporting exchanges even when navigation supplied no search text.
-        let needsSupport = InspectLinkQuery.needsSupportingRows(
-            search: term, app: app, apps: apps, includeAttributedChildren: includeChildren,
-            agentParent: parent, mcpServer: mcp
-        )
-        let all = needsSupport ? ((try? await monitor.read {
-            try InspectLinkQuery.load(from: $0, since: since, focus: scope, app: app, apps: apps, host: host,
-                                      hostIncludesSubdomains: hostIncludesSubdomains,
-                                      includeAttributedChildren: includeChildren,
-                                      agentParent: parent, mcpServer: mcp)
-        }) ?? []) : exchanges
         links = ToolCallLinks.link(all)
         var found: [String: ToolResult] = [:]
         for e in all { for r in e.toolResults where found[r.callID] == nil { found[r.callID] = r } }
         results = found
+    }
+
+    private func clearLoadedExchanges() {
+        exchanges = []
+        links = [:]
+        results = [:]
+        assessments = [:]
+        pluginFindings = [:]
+        selection = nil
+    }
+
+    private func fixedWindow(_ interval: DateInterval) -> some View {
+        let format = Date.FormatStyle.dateTime.year().month(.abbreviated).day().hour()
+            .minute(.twoDigits).second(.twoDigits).timeZone()
+        return HStack(spacing: 6) {
+            Label(L("Window"), systemImage: "calendar").foregroundStyle(.secondary)
+            Text("\(interval.start.formatted(format)) – \(interval.end.formatted(format))")
+                .monospacedDigit()
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("inspect.fixedWindow")
+            Button {
+                clearLoadedExchanges()
+                fixedInterval = nil
+                fixedRequestID = nil
+            } label: {
+                Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L("Clear"))
+            .help(L("Clear"))
+        }
+        .font(.callout)
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
     }
 
     private var statusBar: some View {
@@ -415,15 +465,16 @@ private struct InspectContent: View {
             .disabled(!LocalRiskSettings.isActive)
             .help(LocalRiskSettings.isActive ? L("Show only medium and high local risk assessments")
                                              : L("Turn on Local risk analysis in History or Settings to use this filter"))
-            Picker(L("Window"), selection: $window) {
-                ForEach(AgentWindow.allCases) { Text($0.title).tag($0) }
+            if fixedInterval == nil {
+                Picker(L("Window"), selection: $window) {
+                    ForEach(AgentWindow.allCases) { Text($0.title).tag($0) }
+                }
+                .compactSegmentedPicker()
+                .labelsHidden()
+                .accessibilityLabel(L("Inspection time window"))
+                .accessibilityValue(window.title)
+                .accessibilityIdentifier("inspect.window")
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(width: 240)
-            .accessibilityLabel(L("Inspection time window"))
-            .accessibilityValue(window.title)
-            .accessibilityIdentifier("inspect.window")
             if !DemoData.isEnabled {
                 #if !APP_STORE
                 Button(L("Open Inspected Terminal")) { inspection.openInspectedTerminal() }
@@ -1198,7 +1249,7 @@ private struct ExchangeDetail: View {
                 Text(L("Request")).tag(0)
                 Text(L("Response")).tag(1)
             }
-            .pickerStyle(.segmented).labelsHidden()
+            .compactSegmentedPicker().labelsHidden()
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     let headers = tab == 0 ? exchange.requestHeaders : exchange.responseHeaders

@@ -1,5 +1,31 @@
 /* Flowlight — en. The key is the English text, so an untranslated string shows correct English. */
 
+/* AI Agents and Session Replay navigation */
+"Agent page" = "Agent page";
+"Overview" = "Overview";
+"Sessions" = "Sessions";
+"Details" = "Details";
+"Session Replay" = "Session Replay";
+"Recent sessions" = "Recent sessions";
+"All sessions" = "All sessions";
+"Sessions come from the approved Codex folder and are independent of traffic filters." = "Sessions come from the approved Codex folder and are independent of traffic filters.";
+"Graph view" = "Graph view";
+"Show graph" = "Show graph";
+"Hide graph" = "Hide graph";
+"Search steps" = "Search steps";
+"Clear step search" = "Clear step search";
+"No matching steps" = "No matching steps";
+"1 match" = "1 match";
+"%lld matches" = "%lld matches";
+"Step %lld · %@" = "Step %lld · %@";
+"Execution flow" = "Execution flow";
+"Relationships" = "Relationships";
+"Event" = "Event";
+"Recorded at" = "Recorded at";
+"Start: %@" = "Start: %@";
+"End: %@" = "End: %@";
+"Latest recorded: %@" = "Latest recorded: %@";
+
 /* Analysis/AnomalyEngine.swift */
 
 /* Software advisory details */
@@ -1282,6 +1308,7 @@
 "Uploading more than" = "Uploading more than";
 "%@ MB/min" = "%@ MB/min";
 "Detection" = "Detection";
+"Detection Settings" = "Detection Settings";
 "Keep per-second data" = "Keep per-second data";
 "Minute rollups are kept 14 days, hourly 400 days, daily forever. Alerts are kept 90 days." = "Minute rollups are kept 14 days, hourly 400 days, daily forever. Alerts are kept 90 days.";
 "Focus: %@" = "Focus: %@";

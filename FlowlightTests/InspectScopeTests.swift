@@ -96,51 +96,73 @@ final class InspectScopeTests: XCTestCase {
         _ = try db.insertExchange(exchange(app: ("node", "Node"), host: "api.github.com",
                                            agent: "claude", mcpServer: "filesystem"))
 
-        let set = try InspectLinkQuery.load(
-            from: db,
-            since: Date().addingTimeInterval(-60),
-            focus: FocusScope(bundleIDs: ["claude"]),
-            app: "node",
-            host: "api.github.com",
-            includeAttributedChildren: false,
-            agentParent: "claude",
-            mcpServer: "github"
-        )
+        let set = try InspectExchangeQuery(
+            since: now.addingTimeInterval(-60), focus: FocusScope(bundleIDs: ["claude"]),
+            app: "node", host: "api.github.com", agentParent: "claude", mcpServer: "github"
+        ).loadSupportingRows(from: db)
 
         XCTAssertEqual(set.filter { $0.bundleID == "node" }.count, 1,
                        "supporting rows must not widen the visible child scope")
         XCTAssertEqual(ToolCallLinks.link(set)[childID]?.call.callID, "call-1",
                        "the parent agent exchange carries the initiating tool call")
 
-        let rootSet = try InspectLinkQuery.load(
-            from: db,
-            since: Date().addingTimeInterval(-60),
-            focus: .none,
-            app: "claude",
-            host: nil,
-            includeAttributedChildren: true,
-            agentParent: nil,
-            mcpServer: nil
-        )
+        let rootSet = try InspectExchangeQuery(
+            since: now.addingTimeInterval(-60), app: "claude", includeAttributedChildren: true
+        ).loadSupportingRows(from: db)
         XCTAssertEqual(ToolCallLinks.link(rootSet)[childID]?.call.callID, "call-1",
                        "an agent-root scope also keeps its root exchanges for child linking")
     }
 
+    func testFixedInspectRangeKeepsBothBoundsAndFocusOnReload() throws {
+        let db = try database()
+        let start = Date(timeIntervalSince1970: 100)
+        let end = start.addingTimeInterval(60)
+        let exactHost = "api.example.com"
+        let app = ("agent", "Agent")
+        _ = try db.insertExchange(exchange(app: app, host: exactHost, started: start.addingTimeInterval(-1)))
+        let startID = try db.insertExchange(exchange(app: app, host: exactHost, started: start))
+        let childID = try db.insertExchange(exchange(app: ("node", "Node"), host: exactHost, agent: "agent",
+                                                     started: start.addingTimeInterval(1)))
+        _ = try db.insertExchange(exchange(app: app, host: "child.\(exactHost)", started: start))
+        _ = try db.insertExchange(exchange(app: ("alias", "Alias"), host: exactHost, started: start))
+        _ = try db.insertExchange(exchange(app: ("other", "Other"), host: exactHost, started: start))
+        _ = try db.insertExchange(exchange(app: app, host: exactHost, started: end))
+
+        let query = InspectExchangeQuery(
+            since: start, until: end, focus: FocusScope(bundleIDs: ["agent"]),
+            apps: ["agent", "alias"], host: exactHost, hostIncludesSubdomains: false,
+            includeAttributedChildren: true
+        )
+        XCTAssertEqual(try query.load(from: db).compactMap(\.id), [childID, startID])
+
+        _ = try db.insertExchange(exchange(app: app, host: exactHost, started: end.addingTimeInterval(1)))
+        let newID = try db.insertExchange(exchange(app: app, host: exactHost, started: end.addingTimeInterval(-1)))
+        XCTAssertEqual(try query.load(from: db).compactMap(\.id), [newID, childID, startID])
+    }
+
+    func testFixedInspectRangeAlsoBoundsSupportingRows() throws {
+        let db = try database()
+        let start = Date(timeIntervalSince1970: 100)
+        let end = start.addingTimeInterval(60)
+        let root = ("agent", "Agent")
+        let child = ("node", "Node")
+        _ = try db.insertExchange(exchange(app: root, host: "model.example.com", started: start.addingTimeInterval(-1)))
+        let rootID = try db.insertExchange(exchange(app: root, host: "model.example.com", started: start))
+        let childID = try db.insertExchange(exchange(app: child, host: "tool.example.com", agent: "agent", started: start))
+        _ = try db.insertExchange(exchange(app: root, host: "model.example.com", started: end))
+        _ = try db.insertExchange(exchange(app: child, host: "tool.example.com", agent: "agent", started: end))
+
+        let query = InspectExchangeQuery(since: start, until: end, app: "node", host: "tool.example.com",
+                                         agentParent: "agent")
+        XCTAssertEqual(try query.load(from: db).compactMap(\.id), [childID])
+        XCTAssertEqual(try query.loadSupportingRows(from: db).compactMap(\.id), [childID, rootID])
+    }
+
     func testEmptySearchStillLoadsParentSupportForCausalLinks() {
-        XCTAssertTrue(InspectLinkQuery.needsSupportingRows(
-            search: "",
-            app: "node",
-            includeAttributedChildren: false,
-            agentParent: "claude",
-            mcpServer: "github"
-        ))
-        XCTAssertFalse(InspectLinkQuery.needsSupportingRows(
-            search: "",
-            app: "Safari",
-            includeAttributedChildren: false,
-            agentParent: nil,
-            mcpServer: nil
-        ))
+        let since = Date(timeIntervalSince1970: 100)
+        XCTAssertTrue(InspectExchangeQuery(since: since, app: "node", agentParent: "claude",
+                                           mcpServer: "github").needsSupportingRows)
+        XCTAssertFalse(InspectExchangeQuery(since: since, app: "Safari").needsSupportingRows)
     }
 
     func testScopeSummaryDisclosesEveryActiveRestriction() {
