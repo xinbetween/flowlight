@@ -241,8 +241,10 @@ final class PoliciesInteractionUITests: XCTestCase {
         XCTAssertEqual(app.windows.count, 1,
                        "restoring alert review must not revive duplicate main scenes")
 
-        let settings = app.buttons["alerts.settings"]
-        let help = app.buttons["toolbar.help"]
+        let toolbar = app.windows.firstMatch.toolbars.firstMatch
+        // AppKit can expose each SwiftUI toolbar action as a native button wrapping a button with the same identifier.
+        let settings = toolbar.buttons.matching(identifier: "alerts.settings").firstMatch
+        let help = toolbar.buttons.matching(identifier: "toolbar.help").firstMatch
         XCTAssertTrue(settings.waitForExistence(timeout: 3))
         XCTAssertTrue(help.exists)
         XCTAssertLessThan(settings.frame.midX, help.frame.midX)
