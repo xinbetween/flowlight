@@ -689,6 +689,56 @@ final class CodexReplayBackendTests: XCTestCase {
     }
 
     @MainActor
+    func testDefaultCodexFolderRequiresReplayOptInAndHonorsHistoryChoice() async throws {
+        let fixture = try Fixture()
+        defer { try? FileManager.default.removeItem(at: fixture.base) }
+        let defaultRoot = fixture.base.appendingPathComponent(".codex", isDirectory: true)
+        let rollout = fixture.sessions.appendingPathComponent("rollout-existing.jsonl")
+        try Self.write(Self.metadata() + Self.item("item_started"), to: rollout)
+        try FileManager.default.moveItem(at: fixture.root, to: defaultRoot)
+
+        let liveOnly = ReplayService(storageURL: fixture.database)
+        liveOnly.start()
+        XCTAssertEqual(liveOnly.state, .disabled)
+        XCTAssertNil(liveOnly.grantedRoot)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.database.path))
+        liveOnly.grantDefaultCodexAccess(backfill: false, home: fixture.base)
+        try await waitUntil { liveOnly.state == .ready }
+        XCTAssertEqual(liveOnly.grantedRoot, defaultRoot)
+        XCTAssertTrue(liveOnly.sessions.isEmpty)
+        XCTAssertTrue(liveOnly.coverage.issues.contains(.liveOnly))
+
+        let backfill = ReplayService(storageURL: fixture.base.appendingPathComponent("backfill.sqlite"))
+        backfill.grantDefaultCodexAccess(backfill: true, home: fixture.base)
+        try await waitUntil { backfill.state == .ready }
+        XCTAssertEqual(backfill.grantedRoot, defaultRoot)
+        XCTAssertEqual(backfill.sessions.map(\.id), [Self.sessionID])
+        XCTAssertEqual(backfill.sessions.first?.eventCount, 1)
+    }
+
+    @MainActor
+    func testUnusableDefaultCodexFolderLeavesManualSelectionAvailable() async throws {
+        let fixture = try Fixture()
+        defer { try? FileManager.default.removeItem(at: fixture.base) }
+        let rollout = fixture.archived.appendingPathComponent("rollout-custom.jsonl")
+        try Self.write(Self.metadata() + Self.item("item_started"), to: rollout)
+        let defaultRoot = fixture.base.appendingPathComponent(".codex", isDirectory: true)
+        try FileManager.default.createDirectory(at: defaultRoot, withIntermediateDirectories: false)
+        try FileManager.default.createSymbolicLink(at: defaultRoot.appendingPathComponent("sessions"),
+                                                   withDestinationURL: fixture.archived)
+        let service = ReplayService(storageURL: fixture.database)
+        service.grantDefaultCodexAccess(backfill: true, home: fixture.base)
+        try await waitUntil { service.state == .unavailable }
+        XCTAssertNil(service.grantedRoot)
+        XCTAssertTrue(service.sessions.isEmpty)
+
+        service.grantCodexAccess(to: fixture.root, backfill: true)
+        try await waitUntil { service.state == .ready }
+        XCTAssertEqual(service.grantedRoot, fixture.root)
+        XCTAssertEqual(service.sessions.map(\.id), [Self.sessionID])
+    }
+
+    @MainActor
     func testServiceReadsFullBoundedSnapshotAndIncrementalTail() async throws {
         let fixture = try Fixture()
         defer { try? FileManager.default.removeItem(at: fixture.base) }

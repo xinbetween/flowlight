@@ -107,7 +107,7 @@ Documentation
 
  Using Flowlight
 
- Everything from the first launch to tuning the agent rules. Flowlight 0.19.0, macOS 15 or later.
+ Everything from the first launch to tuning the agent rules. Flowlight 0.19.1, macOS 15 or later.
 
  On this page
 
@@ -953,7 +953,7 @@ Open-source network intelligence · macOS 15+ · GPL-3.0 · No usage telemetry
 
  brew install --cask xinbetween/tap/flowlightCopy
 
- Apple notarizedLocal SQLiteUniversalv0.19.0
+ Apple notarizedLocal SQLiteUniversalv0.19.1
 
  connectionslive
 
@@ -1739,8 +1739,13 @@ Releases
 
  Downloads, checksums and full notes for each version are on GitHub Releases.
 
- 0.19.0
+ 0.19.1
 November 28, 2026Latest
+
+ Open saved Codex sessions from AI Agents. In Codex → Sessions, select Include existing sessions and use the default Codex folder if it is readable. Use the folder picker for a custom location or when macOS requires access. Replay starts after you approve the source.
+
+ 0.19.0
+November 28, 2026
 
  Find recent sessions in AI Agents. The compact inventory keeps health and traffic in view. Agent Overview puts recent sessions above Activity flow, and Codex has a dedicated Sessions view.
 

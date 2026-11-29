@@ -2193,6 +2193,10 @@
 "Session Replay" = "工作階段重播";
 "Sessions" = "工作階段";
 "Sessions come from the approved Codex folder and are independent of traffic filters." = "工作階段來自已授權的 Codex 資料夾，不受流量篩選條件影響。";
+"Include existing sessions" = "包含現有工作階段";
+"Use Default Codex Folder" = "使用預設 Codex 資料夾";
+"Choose Codex Folder…" = "選擇 Codex 資料夾…";
+"Indexing sessions…" = "正在為工作階段建立索引…";
 "Show graph" = "顯示圖表";
 "Start: %@" = "開始：%@";
 "Step %lld · %@" = "步驟 %lld · %@";

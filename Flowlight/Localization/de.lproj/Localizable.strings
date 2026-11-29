@@ -7,6 +7,10 @@
 "Recent sessions" = "Letzte Sitzungen";
 "All sessions" = "Alle Sitzungen";
 "Sessions come from the approved Codex folder and are independent of traffic filters." = "Die Sitzungen stammen aus dem freigegebenen Codex-Ordner und sind unabhängig von den Verkehrsfiltern.";
+"Include existing sessions" = "Vorhandene Sitzungen einbeziehen";
+"Use Default Codex Folder" = "Standardordner verwenden";
+"Choose Codex Folder…" = "Codex-Ordner auswählen …";
+"Indexing sessions…" = "Sitzungen werden indexiert …";
 "Graph view" = "Diagrammansicht";
 "Show graph" = "Diagramm einblenden";
 "Hide graph" = "Diagramm ausblenden";

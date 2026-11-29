@@ -3,14 +3,11 @@ import SwiftUI
 
 struct ReplaySettingsSection: View {
     @EnvironmentObject private var replay: ReplayService
-    @State private var includeHistory = false
     @State private var confirmClear = false
     @State private var confirmRevoke = false
 
     var body: some View {
         Section {
-            Toggle(L("Include existing sessions"), isOn: $includeHistory)
-                .disabled(replay.grantedRoot != nil)
             if let root = replay.grantedRoot {
                 LabeledContent(L("Codex folder"), value: root.path)
                     .lineLimit(2)
@@ -30,17 +27,38 @@ struct ReplaySettingsSection: View {
                         Button(L("Remove Codex access"), role: .destructive) { replay.revokeCodexAccess() }
                     }
             } else {
-                Button(L("Choose Codex Folder…"), action: chooseFolder)
-                    .accessibilityIdentifier("replay.choose-root")
-                if replay.state != .disabled {
-                    Text(replay.state.displayTitle).font(.caption).foregroundStyle(.secondary)
-                }
+                CodexReplaySetup()
             }
         } header: {
             Text(L("Session Replay"))
         } footer: {
             Text(L("Choose the local Codex folder that contains sessions or archived_sessions. Flowlight stores event metadata on this Mac. Prompt text, commands, and tool output are excluded."))
                 .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct CodexReplaySetup: View {
+    @EnvironmentObject private var replay: ReplayService
+    @State private var includeHistory = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            Toggle(L("Include existing sessions"), isOn: $includeHistory)
+                .accessibilityIdentifier("replay.include-history")
+            HStack {
+                Button(L("Use Default Codex Folder")) { replay.grantDefaultCodexAccess(backfill: includeHistory) }
+                    .accessibilityIdentifier("replay.use-default-root")
+                Button(L("Choose Codex Folder…"), action: chooseFolder)
+                    .accessibilityIdentifier("replay.choose-root")
+            }
+            .buttonStyle(.bordered)
+        }
+        .disabled(replay.state == .indexing)
+        if replay.state == .indexing {
+            ProgressView(L("Indexing sessions…")).controlSize(.small)
+        } else if replay.state != .disabled {
+            Text(replay.state.displayTitle).font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -91,9 +109,9 @@ struct AgentSessionsSection: View {
                 Text(L("Local session replay is available for Codex."))
                     .font(.callout).foregroundStyle(.secondary)
             } else if replay.grantedRoot == nil {
-                Text(L("Grant Flowlight access to a Codex folder in Data & Privacy to see its recorded sessions."))
+                Text(L("Choose the local Codex folder that contains sessions or archived_sessions. Flowlight stores event metadata on this Mac. Prompt text, commands, and tool output are excluded."))
                     .font(.callout).foregroundStyle(.secondary)
-                SettingsLink { Text(L("Open Settings")) }.buttonStyle(.link)
+                CodexReplaySetup()
             } else {
                 if !isPreview {
                     Text(L("Sessions come from the approved Codex folder and are independent of traffic filters."))

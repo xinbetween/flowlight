@@ -2194,6 +2194,10 @@
 "Session Replay" = "Reproducción de sesiones";
 "Sessions" = "Sesiones";
 "Sessions come from the approved Codex folder and are independent of traffic filters." = "Las sesiones proceden de la carpeta de Codex autorizada y son independientes de los filtros de tráfico.";
+"Include existing sessions" = "Incluir sesiones existentes";
+"Use Default Codex Folder" = "Usar la carpeta de Codex por defecto";
+"Choose Codex Folder…" = "Elegir carpeta de Codex…";
+"Indexing sessions…" = "Indexando sesiones…";
 "Show graph" = "Mostrar gráfico";
 "Start: %@" = "Inicio: %@";
 "Step %lld · %@" = "Paso %lld · %@";

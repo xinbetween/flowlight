@@ -2193,6 +2193,10 @@
 "Session Replay" = "세션 리플레이";
 "Sessions" = "세션";
 "Sessions come from the approved Codex folder and are independent of traffic filters." = "세션은 허용된 Codex 폴더에서 읽으며 트래픽 필터의 영향을 받지 않습니다.";
+"Include existing sessions" = "기존 세션 포함";
+"Use Default Codex Folder" = "기본 Codex 폴더 사용";
+"Choose Codex Folder…" = "Codex 폴더 선택…";
+"Indexing sessions…" = "세션을 인덱싱하는 중…";
 "Show graph" = "그래프 표시";
 "Start: %@" = "시작: %@";
 "Step %lld · %@" = "%lld단계 · %@";

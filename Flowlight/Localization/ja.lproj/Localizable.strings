@@ -2194,6 +2194,10 @@
 "Session Replay" = "セッションリプレイ";
 "Sessions" = "セッション";
 "Sessions come from the approved Codex folder and are independent of traffic filters." = "セッションは許可された Codex フォルダから読み込まれ、通信フィルタの影響を受けません。";
+"Include existing sessions" = "既存のセッションを含める";
+"Use Default Codex Folder" = "デフォルトのCodexフォルダを使う";
+"Choose Codex Folder…" = "Codexフォルダを選択…";
+"Indexing sessions…" = "セッションをインデックスに登録中…";
 "Show graph" = "グラフを表示";
 "Start: %@" = "開始：%@";
 "Step %lld · %@" = "ステップ %lld · %@";

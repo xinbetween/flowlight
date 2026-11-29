@@ -9,6 +9,10 @@
 "Recent sessions" = "Recent sessions";
 "All sessions" = "All sessions";
 "Sessions come from the approved Codex folder and are independent of traffic filters." = "Sessions come from the approved Codex folder and are independent of traffic filters.";
+"Include existing sessions" = "Include existing sessions";
+"Use Default Codex Folder" = "Use Default Codex Folder";
+"Choose Codex Folder…" = "Choose Codex Folder…";
+"Indexing sessions…" = "Indexing sessions…";
 "Graph view" = "Graph view";
 "Show graph" = "Show graph";
 "Hide graph" = "Hide graph";

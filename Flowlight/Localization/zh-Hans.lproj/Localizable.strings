@@ -2193,6 +2193,10 @@
 "Session Replay" = "会话回放";
 "Sessions" = "会话";
 "Sessions come from the approved Codex folder and are independent of traffic filters." = "会话来自已授权的 Codex 文件夹，不受流量筛选条件影响。";
+"Include existing sessions" = "包含已有会话";
+"Use Default Codex Folder" = "使用默认 Codex 文件夹";
+"Choose Codex Folder…" = "选择 Codex 文件夹…";
+"Indexing sessions…" = "正在索引会话…";
 "Show graph" = "显示图表";
 "Start: %@" = "开始：%@";
 "Step %lld · %@" = "步骤 %lld · %@";

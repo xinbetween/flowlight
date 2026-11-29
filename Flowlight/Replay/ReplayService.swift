@@ -63,7 +63,19 @@ final class ReplayService: ObservableObject {
         }
     }
 
+    /// Called only after the user opts in to Replay. A readable Home folder alone must
+    /// never start transcript indexing, and a sandboxed build may still need the picker.
+    func grantDefaultCodexAccess(backfill: Bool, home: URL = FileManager.default.homeDirectoryForCurrentUser) {
+        guard grantedRoot == nil, !changingGrant else { return }
+        let root = home.appendingPathComponent(".codex", isDirectory: true)
+        approveCodexAccess(to: root, backfill: backfill, requireSessionDirectory: true)
+    }
+
     func grantCodexAccess(to root: URL, backfill: Bool = false) {
+        approveCodexAccess(to: root, backfill: backfill, requireSessionDirectory: false)
+    }
+
+    private func approveCodexAccess(to root: URL, backfill: Bool, requireSessionDirectory: Bool) {
         started = true
         resetAccess()
         enqueueCleanup()
@@ -76,7 +88,8 @@ final class ReplayService: ObservableObject {
             guard let self else { return }
             do {
                 let (root, approved) = try await worker.approve(root, selectedAt: selectedAt, backfill: backfill,
-                                                               persist: persist, cancellation: token)
+                                                               persist: persist, requireSessionDirectory: requireSessionDirectory,
+                                                               cancellation: token)
                 guard token === cancellation else { return }
                 changingGrant = false
                 try save(approved)
@@ -290,11 +303,14 @@ final class ReplayWorker: @unchecked Sendable {
     }
 
     func approve(_ input: URL, selectedAt: Date, backfill: Bool, persist: Bool,
-                 cancellation: TrafficReadCancellation) async throws -> (URL, CodexReplayIngestor.Grant) {
+                 requireSessionDirectory: Bool, cancellation: TrafficReadCancellation) async throws -> (URL, CodexReplayIngestor.Grant) {
         try await run {
             try cancellation.check()
             return try Self.withAccess(input) {
-                let root = try CodexRolloutSource(root: input)
+                let root = try CodexRolloutSource(root: input, checkCancellation: cancellation.check)
+                if requireSessionDirectory {
+                    try root.validateSessionDirectory(checkCancellation: cancellation.check)
+                }
                 let bookmark: Data?
                 if persist {
                     #if APP_STORE
