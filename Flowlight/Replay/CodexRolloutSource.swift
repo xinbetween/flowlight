@@ -1,8 +1,8 @@
 import Darwin
 import Foundation
 
-/// Descriptor-relative access to the approved Codex rollout trees and fixed name index.
-/// Discovery names are locators, never evidence of a file's identity or a session's identity.
+/// Descriptor-relative access to an approved Replay store. Discovery names locate files.
+/// File identities come from open descriptors and session identities from concordant records.
 struct CodexRolloutSource: Sendable {
     struct Identity: Codable, Hashable, Sendable {
         let device: Int32
@@ -27,6 +27,7 @@ struct CodexRolloutSource: Sendable {
     struct Locator: Sendable {
         let components: [String]
         let identity: Identity
+        var parentIdentities: [Identity] = []
     }
 
     struct Inventory {
@@ -39,14 +40,17 @@ struct CodexRolloutSource: Sendable {
 
     let root: URL
     let identity: Identity
+    let layout: ReplaySourceKind
 
-    init(root: URL, expectedIdentity: Identity? = nil, checkCancellation: () throws -> Void = {}) throws {
+    init(root: URL, expectedIdentity: Identity? = nil, layout: ReplaySourceKind = .codex,
+         checkCancellation: () throws -> Void = {}) throws {
         guard root.isFileURL else { throw AccessError.permissionLost }
         // Keep the path returned by the picker/bookmark. A symlink at the selected root
         // is refused, and a future path replacement must match the original identity.
         self.root = root.standardizedFileURL
+        self.layout = layout
         try checkCancellation()
-        let fd = try Self.openRoot(self.root)
+        let fd = try Self.openRoot(self.root, isExport: layout.usesExportFile)
         defer { close(fd) }
         identity = Identity(try Self.info(fd))
         if let expectedIdentity, identity != expectedIdentity { throw AccessError.permissionLost }
@@ -61,6 +65,8 @@ struct CodexRolloutSource: Sendable {
     func validateSessionDirectory(checkCancellation: () throws -> Void) throws {
         let rootFD = try openValidatedRoot(checkCancellation: checkCancellation)
         defer { close(rootFD) }
+        // Non-Codex grants select the store itself, including an empty store.
+        if layout.usesLocatorIdentity || layout.usesExportFile { return }
         for tree in ["sessions", "archived_sessions"] {
             try checkCancellation()
             let fd = openat(rootFD, tree, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
@@ -74,12 +80,17 @@ struct CodexRolloutSource: Sendable {
     func discover(maximumEntries: Int, maximumFiles: Int, cancellation: TrafficReadCancellation) throws -> Inventory {
         let rootFD = try openValidatedRoot(checkCancellation: cancellation.check)
         defer { close(rootFD) }
+        if layout.usesExportFile {
+            // A file grant has one locator with no directory components or filename in the index.
+            return Inventory(files: maximumFiles > 0 ? [.init(components: [], identity: identity)] : [],
+                             issues: maximumFiles > 0 ? [] : [.discoveryLimit], foundStore: true)
+        }
         var inventory = Inventory()
         var remaining = maximumEntries
         var candidates: [(locator: Locator, modification: OpenFile.FileModification)] = []
 
         // The entry budget bounds traversal and candidate sorting independently of the file cap.
-        func scan(_ fd: Int32, prefix: [String]) throws {
+        func scan(_ fd: Int32, prefix: [String], parentIdentities: [Identity] = []) throws {
             let duplicate = dup(fd)
             guard duplicate >= 0 else { inventory.issues.insert(.inaccessibleSource); return }
             guard let directory = fdopendir(duplicate) else {
@@ -101,6 +112,10 @@ struct CodexRolloutSource: Sendable {
                     $0.withMemoryRebound(to: CChar.self, capacity: Int(MAXNAMLEN) + 1) { String(validatingCString: $0) }
                 }
                 guard let name, name != ".", name != ".." else { continue }
+                let path = prefix + [name]
+                let candidate = layout.allowsFile(path)
+                let directoryAllowed = layout.allowsDirectory(path)
+                guard candidate || directoryAllowed || layout == .codex else { continue }
                 var st = stat()
                 guard fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) == 0 else {
                     if errno != ENOENT { inventory.issues.insert(.inaccessibleSource) }
@@ -112,14 +127,20 @@ struct CodexRolloutSource: Sendable {
                 }
                 switch st.st_mode & S_IFMT {
                 case S_IFDIR:
-                    guard prefix.count < 7 else { inventory.issues.insert(.discoveryLimit); continue }
+                    guard directoryAllowed else {
+                        inventory.issues.insert(layout == .codex ? .discoveryLimit : .inaccessibleSource)
+                        continue
+                    }
                     children.append((name, Identity(st), Self.calendarPart(name, in: prefix), .init(st)))
-                case S_IFREG where Self.isRollout(name):
-                    // Hard links can expose a file whose other path was never granted.
+                case S_IFREG where candidate:
+                    // A file with multiple links could also be reachable outside the approved tree.
                     guard st.st_nlink == 1 else { inventory.issues.insert(.inaccessibleSource); continue }
-                    candidates.append((Locator(components: prefix + [name], identity: Identity(st)), .init(st)))
+                    candidates.append((Locator(components: path, identity: Identity(st),
+                                               parentIdentities: parentIdentities), .init(st)))
                 default:
-                    if Self.isRollout(name) { inventory.issues.insert(.inaccessibleSource) }
+                    if candidate || (layout.usesLocatorIdentity && directoryAllowed && st.st_mode & S_IFMT == S_IFLNK) {
+                        inventory.issues.insert(.inaccessibleSource)
+                    }
                 }
             }
             if remaining == 0 { inventory.issues.insert(.discoveryLimit); return }
@@ -137,23 +158,32 @@ struct CodexRolloutSource: Sendable {
                 guard opened >= 0 else { inventory.issues.insert(.inaccessibleSource); continue }
                 defer { close(opened) }
                 guard Identity(try Self.info(opened)) == child.identity else { continue }
-                try scan(opened, prefix: prefix + [child.name])
+                let parents = layout.usesLocatorIdentity ? parentIdentities + [child.identity] : []
+                try scan(opened, prefix: prefix + [child.name], parentIdentities: parents)
             }
         }
-        for tree in ["sessions", "archived_sessions"] {
-            try cancellation.check()
-            let fd = openat(rootFD, tree, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-            guard fd >= 0 else {
-                if errno != ENOENT { inventory.issues.insert(.inaccessibleSource) }
-                continue
+        switch layout {
+        case .codex:
+            for tree in ["sessions", "archived_sessions"] {
+                try cancellation.check()
+                let fd = openat(rootFD, tree, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                guard fd >= 0 else {
+                    if errno != ENOENT { inventory.issues.insert(.inaccessibleSource) }
+                    continue
+                }
+                defer { close(fd) }
+                guard try Self.info(fd).st_dev == identity.device else {
+                    inventory.issues.insert(.inaccessibleSource)
+                    continue
+                }
+                inventory.foundStore = true
+                try scan(fd, prefix: [tree])
             }
-            defer { close(fd) }
-            guard try Self.info(fd).st_dev == identity.device else {
-                inventory.issues.insert(.inaccessibleSource)
-                continue
-            }
+        case .claudeCode, .copilot, .cursor, .windsurf, .aider, .geminiCLI:
             inventory.foundStore = true
-            try scan(fd, prefix: [tree])
+            try scan(rootFD, prefix: [])
+        case .openCode, .goose:
+            break // Single-file discovery returned before opening any directory.
         }
         try cancellation.check()
         candidates.sort {
@@ -178,26 +208,38 @@ struct CodexRolloutSource: Sendable {
 
     func withFile<T>(_ locator: Locator, checkCancellation: @escaping () throws -> Void = {},
                      _ read: (OpenFile) throws -> T) throws -> T {
-        let rootFD = try openValidatedRoot(checkCancellation: checkCancellation)
-        defer { close(rootFD) }
-        let fd = try openFile(locator, from: rootFD, checkCancellation: checkCancellation)
+        func openLocatedFile() throws -> Int32 {
+            if layout.usesExportFile {
+                guard locator.components.isEmpty, locator.parentIdentities.isEmpty, locator.identity == identity else {
+                    throw AccessError.changed
+                }
+                return try openValidatedRoot(checkCancellation: checkCancellation)
+            }
+            let rootFD = try openValidatedRoot(checkCancellation: checkCancellation)
+            defer { close(rootFD) }
+            return try openFile(locator, from: rootFD, checkCancellation: checkCancellation)
+        }
+        let fd = try openLocatedFile()
         defer { close(fd) }
-        let file = try OpenFile(fd, checkCancellation: checkCancellation)
+        let file = try OpenFile(fd, isExport: layout.usesExportFile, checkCancellation: checkCancellation)
         let result = try read(file)
-        // Verify the locator still refers to the same regular file, inside the approved tree.
-        // Concurrent writers may append, but a shrink or an in-place rewrite aborts the batch.
-        let currentRoot = try openValidatedRoot(checkCancellation: checkCancellation)
-        defer { close(currentRoot) }
-        let currentFD = try openFile(locator, from: currentRoot, checkCancellation: checkCancellation)
+        // Verify the locator still refers to the approved regular file. Only live stores may append.
+        let currentFD = try openLocatedFile()
         defer { close(currentFD) }
         let current = try OpenFile(currentFD, checkCancellation: checkCancellation)
-        guard current.size >= file.size,
-              current.size != file.size || current.modification == file.modification else { throw AccessError.changed }
+        if layout.supportsLivePlayback && layout != .geminiCLI {
+            guard current.size >= file.size,
+                  current.size != file.size || current.modification == file.modification else { throw AccessError.changed }
+        } else {
+            guard current.size == file.size, current.modification == file.modification,
+                  layout != .geminiCLI || current.contentChange == file.contentChange else { throw AccessError.changed }
+        }
         try checkCancellation()
         return result
     }
 
     func sessionIndexTail() throws -> (bytes: Data, startsAtBeginning: Bool)? {
+        guard layout == .codex else { return nil }
         let name = "session_index.jsonl"
         let rootFD = try openValidatedRoot()
         defer { close(rootFD) }
@@ -227,22 +269,33 @@ struct CodexRolloutSource: Sendable {
 
     private func openFile(_ locator: Locator, from rootFD: Int32, checkCancellation: () throws -> Void) throws -> Int32 {
         let components = locator.components
-        guard (2...8).contains(components.count),
-              components[0] == "sessions" || components[0] == "archived_sessions",
-              let leaf = components.last, Self.isRollout(leaf),
+        guard let leaf = components.last,
               components.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." && !$0.utf8.contains(0) && !$0.utf8.contains(47) })
+        else { throw AccessError.unavailable }
+        guard layout.allowsFile(components),
+              !layout.usesLocatorIdentity || locator.parentIdentities.count == components.count - 1
         else { throw AccessError.unavailable }
         var directory = rootFD
         defer { if directory != rootFD { close(directory) } }
-        for component in components.dropLast() {
+        for (index, component) in components.dropLast().enumerated() {
             try checkCancellation()
             let next = openat(directory, component, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
             guard next >= 0 else { throw AccessError.unavailable }
             if directory != rootFD { close(directory) }
             directory = next
-            guard try Self.info(directory).st_dev == identity.device else { throw AccessError.unavailable }
+            let opened = try Self.info(directory)
+            guard opened.st_dev == identity.device else { throw AccessError.unavailable }
+            if layout.usesLocatorIdentity && Identity(opened) != locator.parentIdentities[index] {
+                throw AccessError.changed
+            }
         }
         try checkCancellation()
+        if layout.usesLocatorIdentity {
+            var entry = stat()
+            guard fstatat(directory, leaf, &entry, AT_SYMLINK_NOFOLLOW) == 0,
+                  Self.isSessionIndex(entry, device: identity.device), Identity(entry) == locator.identity
+            else { throw AccessError.changed }
+        }
         let fd = openat(directory, leaf, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         guard fd >= 0 else { throw AccessError.unavailable }
         do {
@@ -256,19 +309,28 @@ struct CodexRolloutSource: Sendable {
         }
     }
 
-    private static func isRollout(_ name: String) -> Bool { name.hasPrefix("rollout-") && name.hasSuffix(".jsonl") }
-
-    private static func openRoot(_ root: URL) throws -> Int32 {
-        let fd = root.withUnsafeFileSystemRepresentation { path in
-            path.map { open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC) } ?? -1
-        }
+    private static func openRoot(_ root: URL, isExport: Bool) throws -> Int32 {
+        guard !isExport || root.pathExtension.lowercased() == "json" else { throw AccessError.permissionLost }
+        let flags = O_RDONLY | O_NOFOLLOW | O_CLOEXEC | (isExport ? O_NONBLOCK : O_DIRECTORY)
+        let fd = root.withUnsafeFileSystemRepresentation { path in path.map { open($0, flags) } ?? -1 }
         guard fd >= 0 else { throw AccessError.permissionLost }
+        if isExport {
+            do {
+                let entry = try info(fd)
+                guard entry.st_mode & S_IFMT == S_IFREG, entry.st_nlink == 1, entry.st_size >= 0 else {
+                    throw AccessError.permissionLost
+                }
+            } catch {
+                close(fd)
+                throw error
+            }
+        }
         return fd
     }
 
     private func openValidatedRoot(checkCancellation: () throws -> Void = {}) throws -> Int32 {
         try checkCancellation()
-        let fd = try Self.openRoot(root)
+        let fd = try Self.openRoot(root, isExport: layout.usesExportFile)
         do {
             guard Identity(try Self.info(fd)) == identity else { throw AccessError.permissionLost }
             return fd
@@ -285,11 +347,12 @@ struct CodexRolloutSource: Sendable {
     }
 
     struct OpenFile {
-        private static let maximumReadChunk = 65_536
         private let fd: Int32
+        private let isExport: Bool
         private let checkCancellation: () throws -> Void
         let size: UInt64
         let modification: FileModification
+        let contentChange: FileModification
 
         struct FileModification: Codable, Comparable {
             let seconds: Int
@@ -299,26 +362,31 @@ struct CodexRolloutSource: Sendable {
                 (lhs.seconds, lhs.nanos) < (rhs.seconds, rhs.nanos)
             }
 
-            fileprivate init(_ info: stat) {
-                seconds = info.st_mtimespec.tv_sec
-                nanos = info.st_mtimespec.tv_nsec
+            fileprivate init(_ info: stat, contentChange: Bool = false) {
+                let time = contentChange ? info.st_ctimespec : info.st_mtimespec
+                seconds = time.tv_sec
+                nanos = time.tv_nsec
             }
         }
 
-        fileprivate init(_ fd: Int32, checkCancellation: @escaping () throws -> Void = {}) throws {
+        fileprivate init(_ fd: Int32, isExport: Bool = false, checkCancellation: @escaping () throws -> Void = {}) throws {
             try checkCancellation()
             let info = try CodexRolloutSource.info(fd)
             guard info.st_size >= 0 else { throw AccessError.changed }
             self.fd = fd
+            self.isExport = isExport
             self.checkCancellation = checkCancellation
             size = UInt64(info.st_size)
             modification = .init(info)
+            contentChange = .init(info, contentChange: true)
         }
 
         func read(at offset: UInt64, count: Int) throws -> Data {
             try checkCancellation()
-            // An authenticated excerpt can cover the framer's entire line, plus its LF.
-            guard offset <= size, (0...(ReplayJSONLFramer.defaultMaximumLineBytes + 1)).contains(count) else {
+            // Excerpt reads can cover one complete object or JSONL record.
+            let maximumReadBytes = isExport ? ReplayJSONExportReader.maximumObjectBytes : ReplayJSONLFramer.defaultMaximumLineBytes + 2
+            let maximumReadChunk = isExport ? ReplayJSONExportReader.maximumChunkBytes : 65_536
+            guard offset <= size, (0...maximumReadBytes).contains(count) else {
                 throw AccessError.changed
             }
             let target = Int(min(UInt64(count), size - offset))
@@ -329,7 +397,7 @@ struct CodexRolloutSource: Sendable {
                 var completed = 0
                 while completed < target {
                     try checkCancellation()
-                    let n = pread(fd, base.advanced(by: completed), min(Self.maximumReadChunk, target - completed),
+                    let n = pread(fd, base.advanced(by: completed), min(maximumReadChunk, target - completed),
                                   off_t(offset) + off_t(completed))
                     if n < 0 && errno == EINTR { continue }
                     guard n > 0 else { throw AccessError.changed }

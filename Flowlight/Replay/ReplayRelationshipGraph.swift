@@ -115,6 +115,7 @@ struct ReplayRelationshipGraph: Sendable {
         switch event.kind {
         case .userMessage: return [link(.user, .agent, .userMessage)]
         case .assistantMessage: return [link(.agent, .user, .agentMessage)]
+        case .transcriptBlock: return []
         case .turnStarted, .turnCompleted, .turnAborted: return [link(.agent, .agent, .lifecycle)]
         case .toolCall, .toolResult:
             let recorded = event.stepMetadata?.entities ?? []

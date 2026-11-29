@@ -411,6 +411,65 @@ final class CodexReplayBackendTests: XCTestCase {
         }
     }
 
+    func testCappedLegacyCheckpointRecoversLaterRecordsOnlyWithBackfillConsent() throws {
+        for backfill in [true, false] {
+            try withFixture { fixture in
+                let file = fixture.sessions.appendingPathComponent("rollout-legacy-capped.jsonl")
+                let user = Self.event("user_message", extra: #", "message":"earlier""#)
+                let assistant = Self.event("agent_message", extra: #", "message":"later""#)
+                try Self.write(Self.metadata(), to: file)
+                let grant = try fixture.grant(backfill: backfill)
+                let ingestor = fixture.ingestor()
+                _ = try fixture.scan(ingestor, grant)
+                try Self.append(String(repeating: user, count: 2_000), to: file)
+                var capped = try fixture.scan(ingestor, grant)
+                for _ in 0..<8 where capped.sessions.first?.eventCount != 2_000 {
+                    capped = try fixture.scan(ingestor, grant)
+                }
+                let first = try XCTUnwrap(capped.sessions.first)
+                XCTAssertEqual(first.eventCount, 2_000)
+                let inspector = try SQLiteConnection(path: fixture.database.path)
+                let firstRows = try inspector.query("""
+                    SELECT file_id, event_id, sequence, metadata FROM replay_event ORDER BY sequence LIMIT 3
+                    """, map: { row in
+                    [SQLValue.text(row.text(0)), .text(row.text(1)), .int(row.int(2)), .blob(row.blob(3))]
+                })
+                let earlyCursor = try XCTUnwrap(ReplayIndex(url: fixture.database).checkpoints().values.first)
+                try Self.append(String(repeating: assistant, count: 3), to: file)
+                let rolled = try fixture.scan(ingestor, grant)
+                XCTAssertEqual(rolled.sessions.first?.eventWindowStart, 3)
+
+                // In 0.19.1, the cursor advanced past these three records but the index
+                // kept the first 2,000 rows and did not persist an eviction count.
+                var legacy = try XCTUnwrap(ReplayIndex(url: fixture.database).checkpoints().values.first)
+                legacy.discardedEventCount = nil
+                XCTAssertTrue(legacy.issues.contains(.indexLimit))
+                try inspector.transaction {
+                    try inspector.run("DELETE FROM replay_event WHERE sequence >= ?", [.int(Int64(earlyCursor.offset))])
+                    for row in firstRows { try inspector.run("INSERT INTO replay_event VALUES (?, ?, ?, ?)", row) }
+                    try inspector.run("UPDATE replay_checkpoint SET state = ?", [.blob(try JSONEncoder().encode(legacy))])
+                }
+
+                let reopened = fixture.ingestor()
+                var migrated = try fixture.scan(reopened, grant)
+                for _ in 0..<8 where migrated.state == .indexing { migrated = try fixture.scan(reopened, grant) }
+                let session = try XCTUnwrap(migrated.sessions.first)
+                XCTAssertEqual(session.eventCount, 2_000)
+                XCTAssertEqual(session.eventWindowStart, backfill ? 3 : 0)
+                XCTAssertEqual(session.sourceRevision == first.sourceRevision, !backfill)
+                XCTAssertFalse(session.isLive)
+                XCTAssertEqual(try fixture.events(reopened, grant, offset: 1_997).map(\.kind),
+                               Array(repeating: backfill ? .assistantMessage : .userMessage, count: 3))
+                try Self.append(assistant, to: file)
+                let appended = try XCTUnwrap(fixture.scan(reopened, grant).sessions.first)
+                XCTAssertEqual(appended.sourceRevision, session.sourceRevision)
+                XCTAssertEqual(appended.eventWindowStart, backfill ? 4 : 1)
+                XCTAssertTrue(appended.isLive)
+                XCTAssertEqual(try fixture.events(reopened, grant, offset: 1_999).map(\.kind), [.assistantMessage])
+            }
+        }
+    }
+
     func testBatchedBackfillAndOversizedRecordMakeProgress() throws {
         try withFixture { fixture in
             let file = fixture.sessions.appendingPathComponent("rollout-batches.jsonl")
@@ -956,15 +1015,77 @@ final class CodexReplayBackendTests: XCTestCase {
 
         try Self.append(String(repeating: event, count: 847), to: file)
         service.refresh(session.sourceID)
-        try await waitUntil { service.sessions.first?.eventCount == 2_000 }
-        let tail = await service.events(for: session.route, offset: history.count + appended.count, limit: 2_000,
-                                        expectedSourceRevision: session.sourceRevision)
-        XCTAssertEqual(tail.count, 797)
-        let complete = await service.events(for: session.route, limit: Int.max, expectedSourceRevision: session.sourceRevision)
+        try await waitUntil { service.sessions.first?.eventWindowStart == 50 }
+        let complete = await service.events(for: session.route, limit: Int.max, expectedSourceRevision: session.sourceRevision,
+                                            expectedWindowStart: 50)
         XCTAssertEqual(complete.count, 2_000)
-        XCTAssertEqual(complete, history + appended + tail)
+        XCTAssertEqual(Array(complete.prefix(1_153)), Array((history + appended).dropFirst(50)))
+        let oldWindow = await service.events(for: session.route, expectedSourceRevision: session.sourceRevision,
+                                             expectedWindowStart: 0)
+        XCTAssertTrue(oldWindow.isEmpty)
+        try Self.append(event, to: file)
+        service.refresh(session.sourceID)
+        try await waitUntil { service.sessions.first?.eventWindowStart == 51 }
+        XCTAssertEqual(service.sessions.first?.sourceRevision, session.sourceRevision)
+        XCTAssertEqual(service.sessions.first?.isLive, true)
+        let newest = await service.events(for: session.route, offset: 1_999, limit: 1,
+                                          expectedSourceRevision: session.sourceRevision, expectedWindowStart: 51)
+        XCTAssertEqual(newest.count, 1)
+        XCTAssertGreaterThan(try XCTUnwrap(newest.first?.sequence), try XCTUnwrap(complete.last?.sequence))
         let stale = await service.events(for: session.route, offset: 1, expectedSourceRevision: UUID())
         XCTAssertTrue(stale.isEmpty)
+    }
+
+    func testStreamsLargeRolloutAcrossRestartAndFollowsCompletedAppend() throws {
+        try withFixture { fixture in
+            let url = fixture.sessions.appendingPathComponent("rollout-large-stream.jsonl")
+            try Self.write(Self.metadata(), to: url)
+            let payload = String(repeating: "x", count: 208 * 1024)
+            let record = Self.event("user_message", extra: ",\"message\":\"\(payload)\"")
+            let historicalCount = 512
+            let bytes = Data(record.utf8)
+            do {
+                let handle = try FileHandle(forWritingTo: url)
+                defer { try? handle.close() }
+                try handle.seekToEnd()
+                for _ in 0..<historicalCount { try handle.write(contentsOf: bytes) }
+            }
+            let size = try XCTUnwrap(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize)
+            XCTAssertGreaterThanOrEqual(size, 100 * 1024 * 1024)
+
+            let grant = try fixture.grant()
+            var ingestor: CodexReplayIngestor? = fixture.ingestor()
+            let first = try XCTUnwrap(try fixture.scan(XCTUnwrap(ingestor), grant).sessions.first)
+            XCTAssertEqual(first.eventCount, 1, "One scan must stay within its byte budget")
+            XCTAssertFalse(first.isLive)
+            ingestor = nil
+
+            let restarted = fixture.ingestor()
+            let resumed = try XCTUnwrap(try fixture.scan(restarted, grant).sessions.first)
+            XCTAssertEqual(resumed.sourceRevision, first.sourceRevision)
+            XCTAssertEqual(resumed.eventCount, first.eventCount + 1)
+            var complete = resumed
+            for _ in 0..<historicalCount where complete.eventCount < historicalCount {
+                complete = try XCTUnwrap(try fixture.scan(restarted, grant).sessions.first)
+            }
+            XCTAssertEqual(complete.eventCount, historicalCount)
+            XCTAssertFalse(complete.isLive)
+
+            let appended = Self.event("agent_message", extra: #", "message":"new tail""#)
+            try Self.append(String(appended.dropLast()), to: url)
+            let partial = try XCTUnwrap(try fixture.scan(restarted, grant).sessions.first)
+            XCTAssertEqual(partial.eventCount, historicalCount)
+            XCTAssertFalse(partial.isLive)
+            try Self.append("\n", to: url)
+            let live = try XCTUnwrap(try fixture.scan(restarted, grant).sessions.first)
+            XCTAssertEqual(live.sourceRevision, first.sourceRevision)
+            XCTAssertEqual(live.eventCount, historicalCount + 1)
+            XCTAssertTrue(live.isLive)
+            let tail = try fixture.events(restarted, grant, offset: historicalCount, expectedSourceRevision: first.sourceRevision)
+            XCTAssertEqual(tail.map(\.kind), [.assistantMessage])
+            XCTAssertEqual(tail.first?.sequence, Int64(size))
+            XCTAssertEqual(try fixture.scan(restarted, grant).sessions.first?.eventCount, historicalCount + 1)
+        }
     }
 
     @MainActor

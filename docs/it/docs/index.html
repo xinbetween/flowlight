@@ -76,7 +76,7 @@
   <section class="page-head"><div class="wrap">
     <p class="eyebrow">Documentazione</p>
     <h1>Usare Flowlight</h1>
-    <p class="lede">Tutto, dal primo avvio alla messa a punto delle regole per gli agenti. Flowlight 0.19.1, macOS 15 o successivo.</p>
+    <p class="lede">Tutto, dal primo avvio alla messa a punto delle regole per gli agenti. Flowlight 0.19.2, macOS 15 o successivo.</p>
   </div></section>
   <div class="wrap prose-wrap">
     <nav class="toc" aria-label="In questa pagina">
@@ -195,8 +195,9 @@ open build/Build/Products/Release/Flowlight.app</pre>
       </table>
       <p>Gli agenti hanno un periodo di apprendimento di 1 ora prima che scattino gli avvisi sulle nuove destinazioni. Puoi cambiare tutto questo in <strong>Avvisi › Impostazioni di rilevamento</strong>.</p>
 
-      <h2 id="session-replay">Riproduzione delle sessioni di Codex</h2>
-      <p>Autorizza la cartella di Codex in Impostazioni → Dati e privacy → Riproduzione delle sessioni. Poi apri Agenti IA → Codex → Sessioni. Scegli se includere le sessioni precedenti e aprine una. Passa dal flusso di esecuzione alle relazioni, cerca un passaggio o segui una sessione attiva. Flowlight legge i dati sul tuo Mac. Il traffico in Ispeziona o Cronologia offre indizi e non verifica quale passaggio lo ha generato.</p>
+      <h2 id="session-replay">Riproduzione delle sessioni</h2>
+      <p>Apri <strong>Agenti IA</strong>, seleziona un agente e apri <strong>Sessioni</strong>. Concedi una sola volta l’accesso in lettura oppure scegli un file di esportazione compatibile. Usa l’ingranaggio nell’intestazione di Sessioni per gestire le fonti di quell’agente. Attiva il monitoraggio in diretta, se disponibile, per vedere le nuove voci non appena vengono registrate per intero.</p>
+      <p>Flowlight indicizza i 2.000 eventi supportati più recenti di ogni sessione. Gli eventi precedenti rimangono nei file di origine. <a href="/docs/#session-replay">Agenti, fonti e formati supportati (in inglese)</a>.</p>
 
       <h2 id="tools">Strumenti e server MCP</h2>
       <p>Gli agenti svolgono molto del loro lavoro tramite altri processi: uno strumento shell esegue <code>curl</code>, <code>git</code> o <code>npm</code>, e i server
@@ -744,7 +745,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
     </div>
     <div class="legal">
       <span>© 2026 Chi contribuisce a Flowlight. Flowlight è software libero, distribuito sotto la <a href="https://github.com/xinbetween/flowlight/blob/main/LICENSE">GNU General Public License v3.0</a>.</span>
-      <span>Versione 0.19.1 · Non affiliato ad Apple né ad alcun fornitore di IA citato in questo sito.</span>
+      <span>Versione 0.19.2 · Non affiliato ad Apple né ad alcun fornitore di IA citato in questo sito.</span>
     </div>
   </div>
 </footer>

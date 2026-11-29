@@ -76,7 +76,7 @@
   <section class="page-head"><div class="wrap">
     <p class="eyebrow">문서</p>
     <h1>Flowlight 사용하기</h1>
-    <p class="lede">첫 실행부터 에이전트 규칙 조정까지 전부. Flowlight 0.19.1, macOS 15 이상.</p>
+    <p class="lede">첫 실행부터 에이전트 규칙 조정까지 전부. Flowlight 0.19.2, macOS 15 이상.</p>
   </div></section>
   <div class="wrap prose-wrap">
     <nav class="toc" aria-label="이 페이지 안에서">
@@ -194,8 +194,9 @@ open build/Build/Products/Release/Flowlight.app</pre>
       </table>
       <p>에이전트는 새 목적지 알림이 시작되기까지 학습 기간이 1시간입니다. 이 모든 값은 <strong>알림 › 탐지 설정</strong>에서 바꿀 수 있습니다.</p>
 
-      <h2 id="session-replay">Codex 세션 리플레이</h2>
-      <p>설정 → 데이터 및 개인정보 보호 → 세션 리플레이에서 Codex 폴더 접근을 허용한 뒤 AI 에이전트 → Codex → 세션을 여세요. 이전 세션을 포함할지 선택한 뒤 세션을 여세요. 실행 흐름과 관계를 전환하고, 단계를 검색하거나, 진행 중인 세션을 따라갈 수 있습니다. Flowlight는 Mac에서 기록을 읽습니다. 검사 또는 기록에 표시된 관련 트래픽은 단서이며 어느 단계에서 발생했는지를 확정하지 않습니다.</p>
+      <h2 id="session-replay">세션 리플레이</h2>
+      <p><strong>AI 에이전트</strong>에서 에이전트를 선택한 뒤 <strong>세션</strong>을 여세요. 읽기 접근을 한 번 허용하거나 지원되는 내보내기 파일을 선택하세요. 세션 화면 상단의 톱니바퀴에서 해당 에이전트의 기록 소스를 관리할 수 있습니다. 실시간 추적이 지원되는 경우 켜 두면 새 기록이 완료되는 대로 볼 수 있습니다.</p>
+      <p>Flowlight는 세션마다 지원되는 최근 이벤트를 최대 2,000개까지 인덱싱합니다. 이전 이벤트는 원본 파일에 남습니다. <a href="/docs/#session-replay">지원 에이전트, 소스 및 형식(영어)</a>.</p>
 
       <h2 id="tools">도구와 MCP 서버</h2>
       <p>에이전트는 일의 상당 부분을 다른 프로세스로 처리합니다. 셸 도구가 <code>curl</code>이나 <code>git</code>, <code>npm</code>을 실행하고,
@@ -732,7 +733,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
     </div>
     <div class="legal">
       <span>© 2026 Flowlight 기여자들. Flowlight는 <a href="https://github.com/xinbetween/flowlight/blob/main/LICENSE">GNU General Public License v3.0</a> 아래 배포되는 자유 소프트웨어입니다.</span>
-      <span>버전 0.19.1 · Apple 및 이 사이트에 언급된 어떤 AI 제공업체와도 무관합니다.</span>
+      <span>버전 0.19.2 · Apple 및 이 사이트에 언급된 어떤 AI 제공업체와도 무관합니다.</span>
     </div>
   </div>
 </footer>

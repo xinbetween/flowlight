@@ -113,6 +113,8 @@ check_store_entitlements() {
   plist_true "$app_entitlements" com.apple.security.device.camera ||
     fail "signed Store app is missing camera status access"
   check_user_selected_write_access "$app_entitlements"
+  plist_true "$app_entitlements" com.apple.security.files.bookmarks.app-scope ||
+    fail "signed Store app is missing app-scoped bookmarks for restoring session access"
 
   plist_true "$extension_entitlements" com.apple.security.network.client ||
     fail "signed Store extension is missing network.client"
@@ -120,6 +122,7 @@ check_store_entitlements() {
   require_absent "$extension_entitlements" com.apple.security.device.camera "signed Store extension"
   require_absent "$extension_entitlements" com.apple.security.files.user-selected.read-write "signed Store extension"
   require_absent "$extension_entitlements" com.apple.security.files.user-selected.read-only "signed Store extension"
+  require_absent "$extension_entitlements" com.apple.security.files.bookmarks.app-scope "signed Store extension"
 }
 
 project_value() {
@@ -176,6 +179,7 @@ make_entitlement_fixture() {
   /usr/libexec/PlistBuddy -c 'Add :com.apple.security.network.server bool true' "$app_entitlements"
   /usr/libexec/PlistBuddy -c 'Add :com.apple.security.device.camera bool true' "$app_entitlements"
   /usr/libexec/PlistBuddy -c 'Add :com.apple.security.files.user-selected.read-write bool true' "$app_entitlements"
+  /usr/libexec/PlistBuddy -c 'Add :com.apple.security.files.bookmarks.app-scope bool true' "$app_entitlements"
 }
 
 make_info_fixture() {
@@ -348,6 +352,15 @@ if [ "${1:-}" = --self-test-read-only ]; then
   /usr/libexec/PlistBuddy -c 'Add :com.apple.security.files.user-selected.read-only bool true' "$read_only"
   check_user_selected_write_access "$read_only"
   fail "read-only file-access self-test was not rejected"
+fi
+
+if [ "${1:-}" = --self-test-missing-replay-bookmarks ]; then
+  app_entitlements="$temporary/app-entitlements.plist"
+  extension_entitlements="$temporary/extension-entitlements.plist"
+  make_entitlement_fixture "$app_entitlements" "$extension_entitlements"
+  /usr/libexec/PlistBuddy -c 'Delete :com.apple.security.files.bookmarks.app-scope' "$app_entitlements"
+  check_store_entitlements "$app_entitlements" "$extension_entitlements"
+  fail "missing-replay-bookmarks self-test was not rejected"
 fi
 
 if [ "${1:-}" = --self-test-missing-proxy-server ]; then

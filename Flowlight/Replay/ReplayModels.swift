@@ -17,10 +17,10 @@ struct ReplayCoverage: Equatable, Sendable {
 }
 
 enum ReplayEventKind: String, Codable, Sendable {
-    case userMessage, assistantMessage, toolCall, toolResult, turnStarted, turnCompleted, turnAborted
+    case userMessage, assistantMessage, toolCall, toolResult, turnStarted, turnCompleted, turnAborted, transcriptBlock
 }
 
-enum ReplayEventSource: String, Codable, Sendable { case responseItem, eventMessage, turnItem }
+enum ReplayEventSource: String, Codable, Sendable { case responseItem, eventMessage, turnItem, transcript }
 enum ReplayToolFamily: String, Codable, Sendable { case function, custom, shell, mcp, patch, dynamic }
 enum ReplayOutcome: String, Codable, Sendable { case completed, succeeded, failed, denied }
 
@@ -103,6 +103,8 @@ struct ReplaySessionSummary: Identifiable, Equatable, Sendable {
     var isLive: Bool = false
     var sourceID: UUID
     var sourceName = ""
+    /// Number of earlier projected events evicted from this recording's bounded index.
+    var eventWindowStart = 0
     var route: ReplaySessionRoute { .init(sourceID: sourceID, sessionID: id) }
 }
 

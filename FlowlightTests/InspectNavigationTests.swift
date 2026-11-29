@@ -45,9 +45,9 @@ final class InspectNavigationTests: XCTestCase {
         nav.show(.agents)
         nav.openAgentDetail("codex")
         nav.agentDetailTab = .sessions
-        nav.openAgentSession(otherCopy)
+        nav.openAgentSession(otherCopy, from: .codex)
         nav.replayReturnStepID = "step-in-other-copy"
-        nav.openAgentSession(session)
+        nav.openAgentSession(session, from: .codex)
         XCTAssertEqual(nav.replaySessionRoute, session)
         XCTAssertNotEqual(nav.replaySessionRoute, otherCopy)
         XCTAssertNil(nav.replayReturnStepID)
@@ -86,6 +86,64 @@ final class InspectNavigationTests: XCTestCase {
         XCTAssertEqual(nav.agentInventorySelection, "codex")
     }
 
+    func testReplayOpensOnlyFromTheSelectedAgentLayout() {
+        let nav = AppNavigation()
+        let sessionID = UUID()
+        let codex = ReplaySessionRoute(sourceID: UUID(), sessionID: sessionID)
+        let claudeCode = ReplaySessionRoute(sourceID: UUID(), sessionID: sessionID)
+        nav.show(.agents)
+        nav.openAgentDetail("Codex", tab: .sessions)
+        XCTAssertEqual(nav.agentReplayLayout, .codex)
+        nav.openAgentSession(codex, from: .codex)
+        nav.openAgentSession(claudeCode, from: .claudeCode)
+        XCTAssertEqual(nav.replaySessionRoute, codex)
+
+        nav.openAgentDetail("claude-code", tab: .sessions)
+        XCTAssertEqual(nav.agentReplayLayout, .claudeCode)
+        nav.openAgentSession(codex, from: .codex)
+        XCTAssertNil(nav.replaySessionRoute)
+        nav.openAgentSession(claudeCode, from: .claudeCode)
+        XCTAssertEqual(nav.replaySessionRoute, claudeCode)
+
+        nav.openAgentDetail("Claude", tab: .sessions)
+        XCTAssertNil(nav.agentReplayLayout)
+        nav.openAgentSession(claudeCode, from: .claudeCode)
+        XCTAssertNil(nav.replaySessionRoute)
+
+        nav.openAgentDetail("com.anthropic.claudefordesktop", tab: .sessions)
+        XCTAssertNil(nav.agentReplayLayout)
+        nav.openAgentDetail("CLAUDE", tab: .sessions)
+        XCTAssertNil(nav.agentReplayLayout)
+        nav.openAgentDetail("claude", tab: .sessions)
+        XCTAssertEqual(nav.agentReplayLayout, .claudeCode)
+    }
+
+    func testClaudeCodeReplayBackFromInspectRestoresItsOwnRouteAndStep() {
+        let nav = AppNavigation()
+        let session = ReplaySessionRoute(sourceID: UUID(), sessionID: UUID())
+        nav.show(.agents)
+        nav.openAgentDetail("claude", tab: .sessions)
+        nav.openAgentSession(session, from: .claudeCode)
+        nav.replayReturnStepID = "claude-step"
+        nav.showInspect(appIDs: ["claude", "claude-code"], appName: "Claude Code", host: "api.example.com")
+        XCTAssertEqual(nav.inspectRequest?.appIDs, ["claude", "claude-code"])
+
+        nav.goBack()
+        XCTAssertEqual(nav.selection, .agents)
+        XCTAssertEqual(nav.agentReplayLayout, .claudeCode)
+        XCTAssertEqual(nav.replaySessionRoute, session)
+        XCTAssertEqual(nav.replayReturnStepID, "claude-step")
+        nav.goBackInAgents()
+        XCTAssertNil(nav.replaySessionRoute)
+        XCTAssertNil(nav.replayReturnStepID)
+        XCTAssertEqual(nav.agentDetailTab, .sessions)
+    }
+
+    func testReplayAccessOfferKeysArePerLayoutAndPreserveCodexPreference() {
+        XCTAssertEqual(AgentSessionsPage.defaultAccessOfferKey(for: .codex), "FLReplayDefaultAccessOffered")
+        XCTAssertEqual(AgentSessionsPage.defaultAccessOfferKey(for: .claudeCode), "FLReplayDefaultAccessOffered.claudeCode")
+    }
+
     func testNewAgentAndSidebarRoutesResetToOverview() {
         let nav = AppNavigation()
         nav.show(.agents)
@@ -115,7 +173,7 @@ final class InspectNavigationTests: XCTestCase {
         XCTAssertFalse(nav.fullyAppliesFocus(scope))
 
         nav.agentDetailTab = .overview
-        nav.openAgentSession(ReplaySessionRoute(sourceID: UUID(), sessionID: UUID()))
+        nav.openAgentSession(ReplaySessionRoute(sourceID: UUID(), sessionID: UUID()), from: .codex)
         XCTAssertFalse(nav.fullyAppliesFocus(scope))
         nav.goBackInAgents()
         XCTAssertTrue(nav.fullyAppliesFocus(scope))
