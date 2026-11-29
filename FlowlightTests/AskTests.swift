@@ -163,6 +163,27 @@ final class AskTests: XCTestCase {
         }
     }
 
+    func testAskJoinsPiTrafficAndChildrenWithoutConflatingAnotherPiProcess() throws {
+        let pi = AgentCatalog.pi
+        var child = key("curl", "uploads.example")
+        child.parentAgent = try XCTUnwrap(pi.packageIDs.last)
+        child.parentAgentName = pi.name
+        try db.insert([TrafficBatch(timestamp: t0 + 1, records: [
+            TrafficRecord(key: key(pi.canonicalID, "registry.npmjs.org", name: pi.name),
+                          counters: FlowCounters(bytesOut: 13, flows: 1)),
+            TrafficRecord(key: child, counters: FlowCounters(bytesOut: 7, flows: 1)),
+            TrafficRecord(key: key("pi", "unrelated.example"), counters: FlowCounters(bytesOut: 99, flows: 1)),
+        ])])
+        let result = try AskQueryRunner.run(
+            AskCall(query: .agents, arguments: ["from": window.from, "to": window.to, "granularity": "second"]), db: db
+        )
+        let rows = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(result.json.utf8)) as? [[String: String]])
+        XCTAssertEqual(rows.map { $0["agent"] }, [pi.name])
+        XCTAssertEqual(rows.first?["sent"], "20")
+        XCTAssertTrue(rows.first?["otherDestinations"]?.contains("uploads.example") == true)
+        XCTAssertFalse(result.json.contains("unrelated.example"))
+    }
+
     func testAgentsIgnoreQuarantinedParentsButKeepCorrectedAttribution() throws {
         db = try TrafficDatabase(url: makePreviouslyPromotedKey4Database(named: "ask-attribution"))
         var child = key("node", "api.github.com")

@@ -35,6 +35,35 @@ final class AgentTests: XCTestCase {
         XCTAssertNil(AgentCatalog.provider(domain: "", owner: "Cloudflare, Inc."))
     }
 
+    func testPiIdentityNeedsAnOfficialPackageOrItsLauncherEvidence() {
+        let current = "/opt/homebrew/Cellar/pi-coding-agent/1.7.0/libexec/lib/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js"
+        let legacy = "/opt/npm/lib/node_modules/@mariozechner/pi-coding-agent/dist/cli.js"
+        let node = "/opt/homebrew/bin/node"
+        XCTAssertEqual(AgentCatalog.pi.canonicalID, "@earendil-works/pi-coding-agent")
+        XCTAssertTrue(AgentCatalog.sameAgentIdentity(AgentCatalog.pi.canonicalID, "@mariozechner/pi-coding-agent"))
+        XCTAssertTrue(AgentCatalog.sameAgentIdentity(AgentCatalog.pi.canonicalID, "Pi Coding Agent"))
+        XCTAssertNil(AgentCatalog.knownAgent(identity: "pi"))
+        XCTAssertNil(AgentCatalog.knownAgent(identity: "node"))
+        XCTAssertNil(AgentCatalog.pi.configRecipe)
+        XCTAssertNil(AgentCatalog.provider(domain: "pi.dev"))
+        XCTAssertTrue(ProcessNaming.identifiesPi(path: current, arguments: { [] }))
+        XCTAssertTrue(ProcessNaming.identifiesPi(path: node, arguments: { [node, legacy, "-p", "fixture"] }))
+        XCTAssertTrue(ProcessNaming.identifiesPi(path: node, arguments: { [node, "--", current] }))
+        XCTAssertTrue(ProcessNaming.piEntryPoint("/fixture/node_modules/.bin/pi", resolveSymlink: { _ in current }))
+        XCTAssertFalse(ProcessNaming.identifiesPi(path: "/usr/local/bin/pi", arguments: { ["pi"] }))
+        XCTAssertFalse(ProcessNaming.identifiesPi(path: node, arguments: { [node, "/fixture/other.js", current] }))
+        XCTAssertFalse(ProcessNaming.identifiesPi(path: node, arguments: { [node, "-e", current] }))
+        XCTAssertFalse(ProcessNaming.identifiesPi(path: "/bin/zsh", arguments: { ["zsh", current] }))
+        XCTAssertFalse(ProcessNaming.piEntryPoint("/fixture/node_modules/@other/pi-coding-agent/dist/bundle/cli.js"))
+        XCTAssertFalse(ProcessNaming.piEntryPoint("/fixture/not-node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js"))
+    }
+
+    @MainActor
+    func testPiDoesNotOfferUnverifiedProxyRelaunch() {
+        XCTAssertNil(ProxyRelaunch.target(bundleID: AgentCatalog.pi.canonicalID, name: AgentCatalog.pi.name,
+                                         appPath: "/opt/homebrew/bin/node"))
+    }
+
     func testModelFindsKnownAndDiscoveredAgentsButNotBrowsers() {
         func row(_ app: String, _ domain: String, _ ip: String, out: Int64, proto: String = "https", port: String = "443") -> BreakdownRow {
             BreakdownRow(bundleID: app, appName: app, appPath: "", domain: domain, remoteIP: ip, ports: port, protocols: proto,

@@ -8,6 +8,7 @@ final class ResponseGate {
     struct Intervention {
         var transform: (Context, HTTPHead, Data) -> Replacement?
         var shouldTransform: (Context) -> Bool
+        var acceptsResponseHead: (Context, HTTPHead) -> Bool = { _, _ in true }
     }
 
     static let holdLimit = 4 * 1024 * 1024
@@ -15,6 +16,7 @@ final class ResponseGate {
     /// Evaluated as soon as a final response is paired to its request, so unrelated fixed responses preserve their
     /// streaming behaviour instead of being buffered merely because another endpoint on this host has a rule.
     var shouldTransform: (Context) -> Bool
+    private let acceptsResponseHead: (Context, HTTPHead) -> Bool
 
     private let request = HTTPStreamParser(direction: .request, limit: 64 * 1024)
     private var requests: [Context] = []
@@ -26,9 +28,11 @@ final class ResponseGate {
 
     private enum State { case head, fixed(Int), passthroughFixed(Int), opaque }
 
-    init(transform: @escaping (Context, HTTPHead, Data) -> Replacement?, shouldTransform: @escaping (Context) -> Bool = { _ in true }) {
+    init(transform: @escaping (Context, HTTPHead, Data) -> Replacement?, shouldTransform: @escaping (Context) -> Bool = { _ in true },
+         acceptsResponseHead: @escaping (Context, HTTPHead) -> Bool = { _, _ in true }) {
         self.transform = transform
         self.shouldTransform = shouldTransform
+        self.acceptsResponseHead = acceptsResponseHead
         request.onHead = { [weak self] in self?.requests.append(Context(head: $0)) }
     }
 
@@ -70,29 +74,11 @@ final class ResponseGate {
             if context.head.method == "HEAD" || status == 204 || status == 304 {
                 out.append((rawHead, nil)); clear(); return true
             }
-            guard shouldTransform(context) else {
-                out.append((rawHead, nil))
-                // Transfer-Encoding defines framing when present. A conflicting Content-Length must not make an
-                // untouched chunked response look fixed-length, or later bytes could be mistaken for a new head.
-                if head.value("Transfer-Encoding") != nil {
-                    state = .opaque
-                } else if let length = head.value("Content-Length").flatMap(Int.init), length >= 0 {
-                    state = .passthroughFixed(length)
-                } else {
-                    state = .opaque
-                }
-                return true
-            }
-            let encoding = head.value("Content-Encoding")?.trimmingCharacters(in: .whitespaces).lowercased() ?? "identity"
-            if head.value("Transfer-Encoding")?.lowercased().contains("chunked") == true {
-                // Chunk boundaries and trailers are part of the original wire representation. Keeping them intact
-                // means this connection cannot safely return to HTTP framing after an unsupported streamed reply.
+            guard let length = Self.fixedLength(headers: head.headers) else {
                 out.append((rawHead, nil)); state = .opaque; return true
             }
-            guard let length = head.value("Content-Length").flatMap(Int.init), length >= 0 else {
-                out.append((rawHead, nil)); state = .opaque; return true
-            }
-            guard length <= Self.holdLimit, encoding == "identity" else {
+            guard length <= Self.holdLimit, Self.hasIdentityEncoding(headers: head.headers),
+                  shouldTransform(context), acceptsResponseHead(context, head) else {
                 // A known fixed-size response can still be skipped without losing later keep-alive responses.
                 out.append((rawHead, nil)); state = .passthroughFixed(length); return true
             }
@@ -132,6 +118,19 @@ final class ResponseGate {
 
     private func clear() { state = .head; responseHead = nil; current = nil; held.removeAll(keepingCapacity: true) }
     private func take(_ n: Int) -> Data { let end = buffer.index(buffer.startIndex, offsetBy: n); let value = Data(buffer[..<end]); buffer.removeSubrange(..<end); return value }
+
+    static func fixedLength(headers: [HTTPHeader]) -> Int? {
+        // Any transfer coding takes precedence over length. Ambiguous lengths also stay opaque.
+        guard !headers.contains(where: { $0.name.caseInsensitiveCompare("Transfer-Encoding") == .orderedSame }) else { return nil }
+        let lengths = headers.filter { $0.name.caseInsensitiveCompare("Content-Length") == .orderedSame }
+        guard lengths.count == 1, let length = Int(lengths[0].value.trimmingCharacters(in: .whitespaces)), length >= 0 else { return nil }
+        return length
+    }
+
+    static func hasIdentityEncoding(headers: [HTTPHeader]) -> Bool {
+        let encodings = headers.filter { $0.name.caseInsensitiveCompare("Content-Encoding") == .orderedSame }
+        return encodings.isEmpty || (encodings.count == 1 && encodings[0].value.trimmingCharacters(in: .whitespaces).lowercased() == "identity")
+    }
 
     private static func parseHead(_ raw: Data) -> HTTPHead? {
         guard let text = String(data: raw, encoding: .utf8) else { return nil }

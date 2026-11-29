@@ -219,6 +219,26 @@ final class AgentWorkspaceScannerTests: XCTestCase {
         XCTAssertFalse(names.contains("sneaky"), "node_modules is skipped")
     }
 
+    func testSelectedConfigurationFolderDoesNotReadItsParent() throws {
+        let project = home.appendingPathComponent("Projects/app")
+        let root = project.appendingPathComponent(".claude")
+        let settings = root.appendingPathComponent("settings.local.json")
+        try #"{"env":{"ANTHROPIC_BASE_URL":"http://127.0.0.1:3425"}}"#
+            .write(to: settings, atomically: true, encoding: .utf8)
+        let selection = [root]
+        let workspaces = AgentWorkspaceScanner.scan(home: home, extraRoots: selection)
+        let found = try XCTUnwrap(workspaces.first { $0.isProject })
+        XCTAssertEqual(found.root, "~/Projects/app/.claude")
+        XCTAssertEqual(found.gateways.first?.endpoint.port, 3425)
+        XCTAssertTrue(found.mcpServers.isEmpty, "the parent's .mcp.json is outside the selected folder")
+        XCTAssertTrue(found.of(.instructions).isEmpty, "the parent's AGENTS.md is outside the selected folder")
+        let refreshed = AgentWorkspaceScanner.scanGatewaySettings(home: home, extraRoots: selection)
+        XCTAssertEqual(refreshed.first(where: \.isProject)?.gateways.first?.endpoint.port, 3425)
+        let both = AgentWorkspaceScanner.scan(home: home, extraRoots: [root, project]).filter(\.isProject)
+        XCTAssertEqual(both.map(\.root), [found.root])
+        XCTAssertEqual(both.first?.mcpServers.map(\.name), ["github"])
+    }
+
     func testProjectCodexGatewayIsDiscoveredDuringGatewayRefresh() throws {
         let project = home.appendingPathComponent("Projects/new-app")
         let root = project.appendingPathComponent(".codex")

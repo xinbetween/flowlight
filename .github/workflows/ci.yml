@@ -409,17 +409,7 @@ jobs:
       - name: Prove Store product gates reject unsafe fixtures
         run: |
           set -euo pipefail
-          for fixture in \
-            --self-test-read-only \
-            --self-test-missing-replay-bookmarks \
-            --self-test-missing-proxy-server \
-            --self-test-missing-proxy-attribution \
-            --self-test-forbidden-symbol; do
-            if scripts/check_app_store_product.sh "$fixture"; then
-              echo "::error::Store product fixture unexpectedly passed: $fixture"
-              exit 1
-            fi
-          done
+          python3 -I scripts/test_app_store_product.py
 
       # This compiles a different product graph and activation path from the Developer ID build. The build clears
       # protected entitlements because CI has no Store profiles; the next step re-signs the isolated product with the
@@ -443,7 +433,7 @@ jobs:
         run: |
           set -euo pipefail
           APP="$RUNNER_TEMP/store-build/Build/Products/AppStore/Flowlight.app"
-          EXTENSION="$APP/Contents/PlugIns/com.flowlight.app.filter.appex"
+          EXTENSION="$APP/Contents/Library/SystemExtensions/com.flowlight.app.filter.systemextension"
           codesign --force --sign - --entitlements FlowlightExtension/FlowlightExtension-AppStore.entitlements "$EXTENSION"
           codesign --force --sign - --entitlements Flowlight/Flowlight-AppStore.entitlements "$APP"
           scripts/check_app_store_product.sh "$APP"

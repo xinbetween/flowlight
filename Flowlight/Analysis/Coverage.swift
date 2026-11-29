@@ -16,7 +16,7 @@ struct AppCoverage: Identifiable, Equatable, Sendable {
     var bundleID: String
     var appName: String
     var bytes: Int64
-    /// How its flows reach Flowlight.
+    /// The current capture state. The historical breakdown may contain records from other sources.
     var capture: Capture
     /// The share of this app's bytes whose destination has a hostname rather than a bare address.
     var named: Double
@@ -30,9 +30,10 @@ struct AppCoverage: Identifiable, Equatable, Sendable {
         /// The sampler reads counters once a second: a connection that opens and closes between two readings
         /// is never counted, which is a gap no percentage can show.
         case sampler
-        /// The filter is the chosen source but isn't delivering — another content filter holds the slot, or it
-        /// hasn't been installed — so what is on screen came from the sampler instead.
+        /// The Developer collector switched from the filter to the sampler.
         case fellBack
+        /// The selected collector is not delivering data.
+        case unavailable
         case demo
     }
 
@@ -63,8 +64,7 @@ enum CoverageReport {
     /// is a bigger hole than a hundred unnamed connections carrying a kilobyte each, and a count would rank
     /// them the other way round.
     static func build(rows: [BreakdownRow], inspected: Set<String>, excluded: Set<String>,
-                      mode: CaptureMode, fellBack: Bool, inspectionOn: Bool, isDemo: Bool,
-                      limit: Int = 60) -> [AppCoverage] {
+                      capture: AppCoverage.Capture, inspectionOn: Bool, limit: Int = 60) -> [AppCoverage] {
         var bytes: [String: Int64] = [:]
         var namedBytes: [String: Int64] = [:]
         var names: [String: String] = [:]
@@ -75,12 +75,9 @@ enum CoverageReport {
                 names[row.bundleID] = row.appName.isEmpty ? row.bundleID : row.appName
             }
         }
-        let capture: AppCoverage.Capture = isDemo ? .demo
-            : mode == .nettop ? .sampler : (fellBack ? .fellBack : .filter)
-
         return bytes.map { bundleID, total in
             let inspection: AppCoverage.Inspection
-            if isDemo || !inspectionOn { inspection = .off }
+            if capture == .demo || !inspectionOn { inspection = .off }
             else if inspected.contains(bundleID) { inspection = .reading }
             else if excluded.contains(bundleID) { inspection = .excluded }
             else { inspection = .notRouted }

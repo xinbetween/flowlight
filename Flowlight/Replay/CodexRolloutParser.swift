@@ -38,9 +38,9 @@ struct CodexSessionMetadata: Equatable, Encodable, Sendable {
 struct CodexEventMetadata: Equatable, Sendable {
     enum Kind: String, Encodable, Sendable {
         case userMessage, assistantMessage, toolCall, toolResult
-        case turnStarted, turnCompleted, turnAborted
+        case turnStarted, turnCompleted, turnAborted, transcriptBlock
     }
-    enum Source: String, Encodable, Sendable { case responseItem, eventMessage, turnItem }
+    enum Source: String, Encodable, Sendable { case responseItem, eventMessage, turnItem, transcript }
     enum ToolFamily: String, Encodable, Sendable { case function, custom, shell, mcp, patch, dynamic }
     enum Outcome: String, Encodable, Sendable { case completed, succeeded, failed, denied }
     enum AbortReason: String, Encodable, Sendable {
@@ -721,12 +721,19 @@ struct CodexReplayStep: Equatable, Sendable {
         metadata.resultUTF8Bytes = analyzeBlocks(&blocks, field: .toolResult, types: ["text"])
     }
 
-    fileprivate struct CommandArguments: Decodable {
+    struct CommandArguments: Decodable {
         let command: String?
-        enum CodingKeys: String, CodingKey { case command = "cmd" }
+        let workingDirectory: String?
+        enum CodingKeys: String, CodingKey { case command = "cmd", workingDirectory = "workdir" }
+
+        init(from decoder: Decoder) throws {
+            let fields = try decoder.container(keyedBy: CodingKeys.self)
+            command = try fields.decodeIfPresent(String.self, forKey: .command)
+            workingDirectory = try? fields.decode(String.self, forKey: .workingDirectory)
+        }
     }
 
-    fileprivate static func commandArguments(_ text: String) -> CommandArguments? {
+    static func commandArguments(_ text: String) -> CommandArguments? {
         guard text.utf8.count <= maxAnalysisBytes else { return nil }
         let bytes = Array(text.utf8)
         var syntax = JSONSyntax(bytes: bytes, allowNewlines: true)
@@ -749,9 +756,8 @@ struct CodexReplayStep: Equatable, Sendable {
             guard bytes <= Self.maxAnalysisBytes else { return }
             words.append(word)
         }
-        if words.count == 3, ["/bin/sh", "/bin/bash", "/bin/zsh"].contains(words[0]),
-           ["-c", "-lc"].contains(words[1]) {
-            analyzeCommand(words[2])
+        if let command = ReplayShellSyntax.wrappedCommand(words) {
+            analyzeCommand(command)
         } else {
             for word in words { _ = analyzeText(word, field: .command) }
             // A structured argv already records one executable and its literal arguments.
@@ -762,7 +768,7 @@ struct CodexReplayStep: Equatable, Sendable {
     fileprivate mutating func analyzeCommand(_ command: String) {
         guard command.utf8.count <= Self.maxAnalysisBytes else { return }
         _ = analyzeText(command, field: .command)
-        if let words = Self.simpleCommand(command) { analyzeCommandWords(words) }
+        if let words = ReplayShellSyntax.literalWords(command) { analyzeCommandWords(words) }
     }
 
     fileprivate mutating func addCommandResult(_ fields: Fields, outcome: CodexEventMetadata.Outcome?) {
@@ -846,45 +852,8 @@ struct CodexReplayStep: Equatable, Sendable {
         return found
     }
 
-    // Single literal command only. Expansions, shell operators, escaped content, and
-    // executable wrappers are outside this recognizer's coverage.
-    private static func simpleCommand(_ command: String) -> [String]? {
-        var quote: UInt8?
-        var current: [UInt8] = []
-        var words: [String] = []
-        var inWord = false
-        for byte in command.utf8 {
-            if let active = quote {
-                if byte == active { quote = nil }
-                else if byte < 32 || (active == 34 && [36, 92, 96].contains(byte)) { return nil }
-                else { current.append(byte) }
-            } else if byte == 32 || byte == 9 {
-                if inWord {
-                    words.append(String(decoding: current, as: UTF8.self))
-                    guard words.count < 64 else { return nil }
-                    current.removeAll(keepingCapacity: true)
-                    inWord = false
-                }
-            } else if byte == 34 || byte == 39 {
-                quote = byte
-                inWord = true
-            } else {
-                guard byte >= 32, ![35, 36, 38, 40, 41, 42, 59, 60, 62, 63, 91, 92, 96, 123, 124, 125, 126].contains(byte) else { return nil }
-                current.append(byte)
-                inWord = true
-            }
-        }
-        guard quote == nil else { return nil }
-        if inWord { words.append(String(decoding: current, as: UTF8.self)) }
-        return words
-    }
-
     private mutating func analyzeCommandWords(_ words: [String]) {
-        guard let executable = words.first else { return }
-        let knownApplications: Set<String> = ["curl", "wget", "git", "swift", "xcodebuild", "python3", "node", "npm", "rg", "ls", "cat", "sed", "jq"]
-        let name = executable.split(separator: "/").last.map(String.init) ?? executable
-        let trustedPaths = [name, "/bin/\(name)", "/usr/bin/\(name)", "/usr/local/bin/\(name)", "/opt/homebrew/bin/\(name)"]
-        guard knownApplications.contains(name), trustedPaths.contains(executable) else { return }
+        guard let name = ReplayShellSyntax.programLabel(words) else { return }
         addEntity(.application, name)
         if name == "curl", let request = Self.curlRequest(words.dropFirst()) {
             addHost(request.host)
@@ -940,6 +909,165 @@ struct CodexReplayStep: Equatable, Sendable {
         } else {
             let entity = PrivateEntity(kind: .domain, identifier: host)
             if !privateEntities.contains(entity) { privateEntities.append(entity) }
+        }
+    }
+}
+
+/// Recognizes one literal shell command and returns names only from a fixed allowlist.
+enum ReplayShellSyntax {
+    private static let programs: Set<String> = ["curl", "wget", "git", "swift", "xcodebuild", "python3", "node", "npm", "rg", "ls", "cat", "sed", "jq"]
+
+    static func wrappedCommand(_ words: [String]) -> String? {
+        guard words.count == 3, ["/bin/sh", "/bin/bash", "/bin/zsh"].contains(words[0]),
+              ["-c", "-lc"].contains(words[1]) else { return nil }
+        return words[2]
+    }
+
+    static func programLabel(_ words: [String]) -> String? {
+        guard let executable = words.first,
+              let name = executable.split(separator: "/").last.map(String.init), programs.contains(name),
+              [name, "/bin/\(name)", "/usr/bin/\(name)", "/usr/local/bin/\(name)", "/opt/homebrew/bin/\(name)"].contains(executable)
+        else { return nil }
+        return name
+    }
+
+    // Expansions, shell operators, escaped content, and executable wrappers are outside this recognizer's coverage.
+    static func literalWords(_ command: String) -> [String]? {
+        var quote: UInt8?
+        var current: [UInt8] = []
+        var words: [String] = []
+        var inWord = false
+        for byte in command.utf8 {
+            if let active = quote {
+                if byte == active { quote = nil }
+                else if byte < 32 || (active == 34 && [36, 92, 96].contains(byte)) { return nil }
+                else { current.append(byte) }
+            } else if byte == 32 || byte == 9 {
+                if inWord {
+                    words.append(String(decoding: current, as: UTF8.self))
+                    guard words.count < 64 else { return nil }
+                    current.removeAll(keepingCapacity: true)
+                    inWord = false
+                }
+            } else if byte == 34 || byte == 39 {
+                quote = byte
+                inWord = true
+            } else {
+                guard byte >= 32, ![35, 36, 38, 40, 41, 42, 59, 60, 62, 63, 91, 92, 96, 123, 124, 125, 126].contains(byte) else { return nil }
+                current.append(byte)
+                inWord = true
+            }
+        }
+        guard quote == nil else { return nil }
+        if inWord { words.append(String(decoding: current, as: UTF8.self)) }
+        return words
+    }
+}
+
+/// Display-only extraction of the observed Code Mode wrapper. All bytes must match
+/// the supported grammar. In particular, nothing evaluates JavaScript or substitutes arguments.
+struct CodexCodeModeShell {
+    let command: String
+    let workingDirectory: String?
+
+    static func decode(_ source: String) -> Self? {
+        guard source.utf8.count <= 16 * 1024 else { return nil }
+        var scanner = Scanner(bytes: Array(source.utf8))
+        scanner.skipWhitespace()
+        if scanner.take("const") {
+            // A recorded form assigns the result to `r` without using it elsewhere.
+            guard scanner.skipWhitespace(), scanner.take("r"), scanner.token("=") else { return nil }
+            scanner.skipWhitespace()
+        }
+        guard scanner.take("await"), scanner.skipWhitespace(), scanner.take("tools.exec_command"),
+              scanner.token("("), scanner.token("{") else { return nil }
+
+        var seen: Set<String> = []
+        var command: String?
+        var workingDirectory: String?
+        while !scanner.token("}") {
+            guard let key = scanner.key(), seen.insert(key).inserted, scanner.token(":") else { return nil }
+            scanner.skipWhitespace()
+            switch key {
+            case "cmd":
+                guard let value = scanner.string() else { return nil }
+                command = value
+            case "workdir":
+                guard let value = scanner.string() else { return nil }
+                workingDirectory = value
+            case "yield_time_ms", "max_output_tokens":
+                guard scanner.unsignedInteger() else { return nil }
+            default: return nil
+            }
+            if !scanner.token(",") {
+                guard scanner.take("}") else { return nil }
+                break
+            }
+        }
+        guard scanner.token(")") else { return nil }
+        _ = scanner.token(";")
+        scanner.skipWhitespace()
+        guard scanner.atEnd, let command, let words = ReplayShellSyntax.literalWords(command),
+              let executable = words.first, !executable.isEmpty else { return nil }
+        return .init(command: command, workingDirectory: workingDirectory)
+    }
+
+    private struct Scanner {
+        let bytes: [UInt8]
+        private var next = 0
+        private var peek: UInt8? { next < bytes.count ? bytes[next] : nil }
+        var atEnd: Bool { next == bytes.count }
+
+        init(bytes: [UInt8]) { self.bytes = bytes }
+
+        @discardableResult
+        mutating func skipWhitespace() -> Bool {
+            let start = next
+            while let byte = peek, [9, 10, 13, 32].contains(byte) { next += 1 }
+            return next != start
+        }
+
+        mutating func token(_ value: String) -> Bool {
+            skipWhitespace()
+            return take(value)
+        }
+
+        mutating func take(_ value: String) -> Bool {
+            guard bytes[next...].starts(with: value.utf8) else { return false }
+            next += value.utf8.count
+            return true
+        }
+
+        mutating func key() -> String? {
+            if peek == 34 { return string() }
+            let start = next
+            while let byte = peek, (97...122).contains(byte) || byte == 95 { next += 1 }
+            return start == next ? nil : String(decoding: bytes[start..<next], as: UTF8.self)
+        }
+
+        mutating func string() -> String? {
+            let start = next
+            guard take("\"") else { return nil }
+            while let byte = peek {
+                next += 1
+                if byte == 34 {
+                    // JSON escapes are a narrow subset of JavaScript string literal escapes.
+                    return try? JSONDecoder().decode(String.self, from: Data(bytes[start..<next]))
+                }
+                if byte == 92 {
+                    guard !atEnd else { return nil }
+                    next += 1
+                }
+            }
+            return nil
+        }
+
+        mutating func unsignedInteger() -> Bool {
+            let start = next
+            if take("0") { return true }
+            while let byte = peek, (48...57).contains(byte) { next += 1 }
+            guard (1...10).contains(next - start) else { return false }
+            return UInt32(String(decoding: bytes[start..<next], as: UTF8.self)) != nil
         }
     }
 }

@@ -13,12 +13,14 @@ import Foundation
 final class USBMonitor: PeripheralMonitoring, @unchecked Sendable {
     var onDevices: ([PeripheralDevice], UInt64) -> Void = { _, _ in }
     var onEvents: ([DeviceEvent], UInt64) -> Void = { _, _ in }
+    var onUSBAvailability: (Bool, UInt64) -> Void = { _, _ in }
 
     private let queue = DispatchQueue(label: "flowlight.usb", qos: .utility)
     private let lifecycle = PeripheralMonitorLifecycle()
     private var timer: DispatchSourceTimer?
-    private var known: [PeripheralDevice] = []
-    private var sawAnything = false
+    private var knownVolumes: [PeripheralDevice]?
+    private var knownUSB: [PeripheralDevice] = []
+    private var usbAvailable = false
     private var running = false
     private var generation: UInt64 = 0
     private var observers: [NSObjectProtocol] = []
@@ -61,8 +63,9 @@ final class USBMonitor: PeripheralMonitoring, @unchecked Sendable {
         timer = nil
         observers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
         observers.removeAll()
-        known = []
-        sawAnything = false
+        knownVolumes = nil
+        knownUSB = []
+        usbAvailable = false
     }
 
     func refresh() { queue.async { [weak self] in self?.sample() } }
@@ -70,7 +73,7 @@ final class USBMonitor: PeripheralMonitoring, @unchecked Sendable {
     private func sample() {
         let sampleGeneration = generation
         guard running, lifecycle.isCurrent(sampleGeneration) else { return }
-        var devices = readVolumes()
+        let volumes = readVolumes()
         guard lifecycle.isCurrent(sampleGeneration) else { return }
         let data: Data?
         if let read {
@@ -82,13 +85,24 @@ final class USBMonitor: PeripheralMonitoring, @unchecked Sendable {
             )
         }
         guard running, lifecycle.isCurrent(sampleGeneration) else { return }
-        if let data, let usb = Self.parse(data) { devices += usb }
-        devices.sort { ($0.kind.rawValue, $0.name.lowercased()) < ($1.kind.rawValue, $1.name.lowercased()) }
-        let events = DeviceDiff.events(from: known, to: devices, firstSighting: !sawAnything)
-        known = devices
-        sawAnything = true
+        let now = Date()
+        var events = DeviceDiff.events(from: knownVolumes ?? [], to: volumes, at: now,
+                                       firstSighting: knownVolumes == nil)
+        knownVolumes = volumes
+        if let usb = data.flatMap(Self.parse) {
+            // Recover from a failed read with a fresh baseline. Changes during the gap cannot be timed.
+            events += DeviceDiff.events(from: knownUSB, to: usb, at: now, firstSighting: !usbAvailable)
+            knownUSB = usb
+            usbAvailable = true
+        } else {
+            usbAvailable = false
+        }
+        let devices = (volumes + knownUSB).sorted {
+            ($0.kind.rawValue, $0.name.lowercased()) < ($1.kind.rawValue, $1.name.lowercased())
+        }
+        onUSBAvailability(usbAvailable, sampleGeneration)
         onDevices(devices, sampleGeneration)
-        if !events.isEmpty { onEvents(events, sampleGeneration) }
+        if !events.isEmpty { onEvents(events.sorted { $0.name < $1.name }, sampleGeneration) }
     }
 
     // MARK: USB

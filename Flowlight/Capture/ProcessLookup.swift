@@ -6,18 +6,6 @@ import Foundation
 final class ProcessLookup: @unchecked Sendable {
     struct Info { var bundleID: String; var name: String; var path: String }
 
-    /// Reads the exec path from `KERN_PROCARGS2` (layout: argc, exec path, NUL padding, argv…).
-    static func execPathFromArguments(pid: Int32) -> String? {
-        var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
-        var size = 0
-        guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return nil }
-        var bytes = [UInt8](repeating: 0, count: size)
-        guard sysctl(&mib, 3, &bytes, &size, nil, 0) == 0 else { return nil }
-        let start = MemoryLayout<Int32>.size
-        guard let end = bytes[start..<size].firstIndex(of: 0), end > start else { return nil }
-        return String(decoding: bytes[start..<end], as: UTF8.self)
-    }
-
     private var cache: [Int32: (info: Info, at: Date)] = [:]
     private let lock = NSLock()
 
@@ -30,10 +18,13 @@ final class ProcessLookup: @unchecked Sendable {
         let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
         // proc_pidpath fails once the executable is deleted (e.g. replaced by an update);
         // the exec path recorded in the process arguments survives.
-        let path = length > 0 ? String(cString: buffer) : (Self.execPathFromArguments(pid: pid) ?? "")
+        let launch = length > 0 ? nil : ProcessNaming.launchArguments(pid: pid)
+        let path = length > 0 ? String(cString: buffer) : (launch?.path ?? "")
         var info: Info
         let components = path.split(separator: "/")
-        if let appIndex = components.firstIndex(where: { $0.hasSuffix(".app") }) {
+        if ProcessNaming.identifiesPi(path: path, arguments: { (launch ?? ProcessNaming.launchArguments(pid: pid))?.argv ?? [] }) {
+            info = Info(bundleID: AgentCatalog.pi.canonicalID, name: AgentCatalog.pi.name, path: path)
+        } else if let appIndex = components.firstIndex(where: { $0.hasSuffix(".app") }) {
             let appPath = "/" + components[...appIndex].joined(separator: "/")
             let name = String(components[appIndex].dropLast(4))
             info = Info(bundleID: Bundle(path: appPath)?.bundleIdentifier ?? name, name: name, path: path)

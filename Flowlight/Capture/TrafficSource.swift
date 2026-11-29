@@ -26,7 +26,7 @@ extension TrafficSource {
     func setRulePacks(_ snapshot: RulePackSnapshot?) {}
 }
 
-/// A truthful fail-closed capture source for builds that cannot use their only supported provider.
+/// Reports that the selected Network Extension cannot provide capture.
 final class UnavailableTrafficSource: TrafficSource {
     let message: String
     var displayName: String { L("Network Extension") }

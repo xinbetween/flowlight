@@ -56,6 +56,10 @@ struct ReplayStepEntity: Codable, Hashable, Identifiable, Sendable {
     var id: Self { self }
 }
 
+enum ReplayPiBranchTransition: String, Codable, Sendable {
+    case differentParent, newRoot, summary
+}
+
 /// Optional display metadata projected from a single recognized record.
 struct ReplayStepMetadata: Codable, Equatable, Sendable {
     var builtInTool: ReplayBuiltInTool?
@@ -68,6 +72,7 @@ struct ReplayStepMetadata: Codable, Equatable, Sendable {
     var elapsedMilliseconds: Int?
     var findings: [ReplayStepFinding] = []
     var entities: [ReplayStepEntity]?
+    var piBranchTransition: ReplayPiBranchTransition?
 
     var ifPresent: Self? { self == Self() ? nil : self }
 }
@@ -92,6 +97,34 @@ struct ReplaySessionRoute: Hashable, Sendable {
     let sessionID: UUID
 }
 
+struct ReplayProjectRoute: Hashable, Sendable {
+    let sourceID: UUID
+    let folderID: String
+}
+
+struct ReplaySessionProject: Equatable, Sendable {
+    let route: ReplayProjectRoute
+    let folderName: String
+}
+
+struct ReplayProjectSessions: Identifiable {
+    let project: ReplaySessionProject
+    let sessions: [ReplaySessionSummary]
+
+    var id: ReplayProjectRoute { project.route }
+
+    /// The input order determines both project order and the order of sessions within a project.
+    static func grouped(_ sessions: [ReplaySessionSummary]) -> [Self] {
+        let byProject = Dictionary(grouping: sessions) { $0.project?.route }
+        var seen = Set<ReplayProjectRoute>()
+        return sessions.compactMap { session in
+            guard let project = session.project, seen.insert(project.route).inserted,
+                  let members = byProject[project.route] else { return nil }
+            return Self(project: project, sessions: members)
+        }
+    }
+}
+
 struct ReplaySessionSummary: Identifiable, Equatable, Sendable {
     let id: UUID
     let sourceRevision: UUID
@@ -107,7 +140,30 @@ struct ReplaySessionSummary: Identifiable, Equatable, Sendable {
     var eventWindowStart = 0
     /// An already opened session may be waiting for a complete, authenticated snapshot.
     var isPendingUpdate = false
+    /// Pairing requires all retained rows and no unread source tail.
+    var canPairCalls = true
+    var project: ReplaySessionProject? = nil
     var route: ReplaySessionRoute { .init(sourceID: sourceID, sessionID: id) }
+}
+
+enum ReplayTimelinePaging {
+    static let pageSize = 64
+
+    static func requestedPages(selectedIndex: Int, viewportPage: Int, eventCount: Int) -> [Int] {
+        guard eventCount > 0 else { return [] }
+        let selected = min(selectedIndex, eventCount - 1) / pageSize
+        let last = (eventCount - 1) / pageSize
+        let priority = [selected, viewportPage, viewportPage + 1, viewportPage - 1, selected + 1, selected - 1]
+        var visited = Set<Int>()
+        return priority.filter { (0...last).contains($0) && visited.insert($0).inserted }
+    }
+
+    static func selectionAfterUpdate(_ selectedIndex: Int, eventCount: Int, dropped: Int,
+                                     sameRevision: Bool, followingLive: Bool) -> Int {
+        guard sameRevision, eventCount > 0 else { return 0 }
+        if followingLive { return eventCount - 1 }
+        return min(max(0, selectedIndex - dropped), eventCount - 1)
+    }
 }
 
 struct ReplayEvent: Identifiable, Codable, Equatable, Sendable {
@@ -129,6 +185,13 @@ struct ReplayEvent: Identifiable, Codable, Equatable, Sendable {
     var excerptLocator: ReplayExcerptLocator? = nil
 }
 
+struct ReplayIndexedCallPair: Equatable, Sendable {
+    let call: ReplayEvent
+    let result: ReplayEvent
+    let callPosition: Int
+    let resultPosition: Int
+}
+
 struct ReplayExcerptLocator: Codable, Equatable, Sendable {
     let byteCount: Int
     let proof: Data
@@ -147,13 +210,23 @@ struct ReplayStepSearch {
         }
     }
 
-    static func matches(_ query: String, in entries: [Entry], stepLabel: String) -> [Int] {
+    static func stepNumber(_ query: String, stepLabel: String) -> Int? {
         let terms = Array(words(String(query.prefix(96))).prefix(8))
-        guard !terms.isEmpty else { return [] }
         let labels = Set(words("step \(stepLabel)").filter { !$0.allSatisfy(\.isNumber) })
-        if let number = terms.last.flatMap(Int.init), terms.dropLast().allSatisfy(labels.contains) {
+        guard let number = terms.last.flatMap(Int.init), terms.dropLast().allSatisfy(labels.contains) else { return nil }
+        return number
+    }
+
+    static func matches(_ query: String, in entries: [Entry], stepLabel: String) -> [Int] {
+        if let number = stepNumber(query, stepLabel: stepLabel) {
             return number > 0 && number <= entries.count ? [number - 1] : []
         }
+        return rankedMatches(query, in: entries).map(\.position)
+    }
+
+    static func rankedMatches(_ query: String, in entries: [Entry]) -> [(position: Int, rank: Int)] {
+        let terms = Array(words(String(query.prefix(96))).prefix(8))
+        guard !terms.isEmpty else { return [] }
 
         // Typical rollouts repeat the same labels across hundreds of steps.
         // Score each distinct token at most once per term, including misses.
@@ -182,7 +255,7 @@ struct ReplayStepSearch {
             }
             if rank > 0 { matches.append((position, rank)) }
         }
-        return matches.sorted { $0.rank != $1.rank ? $0.rank > $1.rank : $0.position < $1.position }.map(\.position)
+        return matches.sorted { $0.rank != $1.rank ? $0.rank > $1.rank : $0.position < $1.position }
     }
 
     private static func words(_ text: String) -> [String] {

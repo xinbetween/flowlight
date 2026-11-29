@@ -322,9 +322,11 @@ final class AppNavigation: ObservableObject {
     @Published var agentDetailPath: [String] = []
     @Published var agentDetailTab: AgentDetailTab = .overview
     @Published private(set) var replaySessionRoute: ReplaySessionRoute?
+    @Published private(set) var replayProjectRoute: ReplayProjectRoute?
     @Published var replayReturnStepID: String?
 
     func openAgentDetail(_ id: String, tab: AgentDetailTab = .overview) {
+        replayProjectRoute = nil
         replayReturnStepID = nil
         replaySessionRoute = nil
         agentDetailTab = tab
@@ -345,16 +347,29 @@ final class AppNavigation: ObservableObject {
         replaySessionRoute = route
     }
 
+    func openReplayProject(_ project: ReplayProjectRoute) {
+        guard selection == .agents, agentReplayLayout == .claudeCode, replaySessionRoute == nil else { return }
+        replayProjectRoute = project
+        agentDetailTab = .sessions
+    }
+
+    func showReplayProjects() {
+        replayProjectRoute = nil
+    }
+
     func goBackInAgents() {
         if replaySessionRoute != nil {
             replayReturnStepID = nil
             replaySessionRoute = nil
+        } else if agentDetailTab == .sessions, replayProjectRoute != nil {
+            showReplayProjects()
         } else {
             resetAgentRoute()
         }
     }
 
     private func resetAgentRoute() {
+        replayProjectRoute = nil
         replayReturnStepID = nil
         replaySessionRoute = nil
         agentDetailPath.removeAll()
@@ -379,6 +394,7 @@ final class AppNavigation: ObservableObject {
         var agentDetailPath: [String]
         var agentDetailTab: AgentDetailTab
         var replaySessionRoute: ReplaySessionRoute?
+        var replayProjectRoute: ReplayProjectRoute?
         var replayReturnStepID: String?
     }
 
@@ -416,6 +432,7 @@ final class AppNavigation: ObservableObject {
         agentDetailPath = entry.agentDetailPath
         agentDetailTab = entry.agentDetailTab
         replayReturnStepID = entry.replayReturnStepID
+        replayProjectRoute = entry.replayProjectRoute
         replaySessionRoute = entry.replaySessionRoute
         selection = entry.item
     }
@@ -427,6 +444,7 @@ final class AppNavigation: ObservableObject {
                                 agentDetailPath: selection == .agents ? agentDetailPath : [],
                                 agentDetailTab: selection == .agents ? agentDetailTab : .overview,
                                 replaySessionRoute: selection == .agents ? replaySessionRoute : nil,
+                                replayProjectRoute: selection == .agents ? replayProjectRoute : nil,
                                 replayReturnStepID: selection == .agents ? replayReturnStepID : nil))
         resetAgentRoute()
         selection = item
@@ -491,6 +509,12 @@ final class AppNavigation: ObservableObject {
         followLink(to: .agents)
     }
 
+    func showInspectionSetup() {
+        guard SidebarItem.availableCases.contains(.inspect) else { return }
+        inspectRequest = InspectRequest(search: "", opensSetup: true)
+        followLink(to: .inspect)
+    }
+
     func showInspectionPolicy(_ section: InspectPolicySection, policyID: UUID? = nil) {
         guard SidebarItem.availableCases.contains(.inspect) else { return }
         inspectRequest = InspectRequest(search: "", policySection: section, policyID: policyID)
@@ -525,14 +549,15 @@ final class AppNavigation: ObservableObject {
                      hostIncludesSubdomains: Bool = true,
                      includeAttributedChildren: Bool = false, agentParent: String? = nil,
                      mcpServer: String? = nil, potentialHarmOnly: Bool = false,
-                     window: AgentWindow = .day, interval: DateInterval? = nil) {
+                     window: AgentWindow = .day, interval: DateInterval? = nil, exchangeID: Int64? = nil) {
         guard SidebarItem.availableCases.contains(.inspect) else { return }
         inspectRequest = InspectRequest(search: "", appID: app?.bundleID,
                                        appIDs: app == nil ? appIDs : [], appName: app?.name ?? appName, host: host,
                                        hostIncludesSubdomains: hostIncludesSubdomains,
                                        includeAttributedChildren: includeAttributedChildren,
                                        agentParent: agentParent, mcpServer: mcpServer,
-                                       potentialHarmOnly: potentialHarmOnly, window: window, interval: interval)
+                                       potentialHarmOnly: potentialHarmOnly, window: window, interval: interval,
+                                       exchangeID: interval == nil ? nil : exchangeID)
         followLink(to: .inspect)
     }
 }
@@ -580,6 +605,8 @@ struct InspectRequest: Equatable {
     var mcpServer: String? = nil
     /// Explicitly displayed and removable in Inspect; Reports uses it for the potential-harm drill-in.
     var potentialHarmOnly = false
+    /// Opens the general setup page without selecting a policy editor.
+    var opensSetup = false
     /// Opens setup on the contextual editor that owns this kind of policy.
     var policySection: InspectPolicySection? = nil
     /// The exact retained policy to edit. Nil keeps section-level navigation for generic setup links.
@@ -588,5 +615,7 @@ struct InspectRequest: Equatable {
     var window: AgentWindow = .day
     /// A fixed investigation range, with an inclusive start and exclusive end.
     var interval: DateInterval? = nil
+    /// Select only if this exchange is still present in the visible, scoped result.
+    var exchangeID: Int64? = nil
     var id = UUID()
 }

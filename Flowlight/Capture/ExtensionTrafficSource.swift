@@ -137,8 +137,8 @@ final class ExtensionTrafficSource: NSObject, TrafficSource, FlowlightAppXPC, @u
     /// Successful registration proved that the running extension is not the exact build embedded in this app.
     /// Separate from a generic version probe so connection failures never become false update diagnoses.
     var onIdentityMismatch: ((ExtensionIdentityMismatch) -> Void)?
-    /// Asked when generic redialling has stopped being worth it and the Developer product should query installed
-    /// system-extension properties. The Store product has no equivalent properties API.
+    /// Asked when generic redialling has stopped being worth it and the app should query installed
+    /// system-extension properties. Both distribution channels use the same public lifecycle API.
     var onVersionProbeRequested: (() -> Void)?
     /// The extension isn't going to answer. Whoever owns the source should capture some other way and say so.
     var onGaveUp: ((String) -> Void)?
@@ -339,6 +339,7 @@ final class ExtensionTrafficSource: NSObject, TrafficSource, FlowlightAppXPC, @u
             self.connection = nil
             #if APP_STORE
             self.resetAttributionReadiness()
+            self.onFilterAvailabilityChanged?(false, nil)
             #endif
             // Let go of it properly rather than just dropping the reference: a connection whose registration was
             // refused is still live, and the extension goes on holding a client it will never hear from again.

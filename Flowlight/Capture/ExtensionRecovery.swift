@@ -1,8 +1,7 @@
 import Foundation
 
 /// An exact registration reply proved that macOS is running a different filter build from the one embedded in the
-/// current app. This is stronger evidence than an enabled preference or a failed XPC connection and is therefore the
-/// only Store-safe reason to call an outage an update mismatch.
+/// current app. A failed XPC connection alone cannot establish a mismatch.
 struct ExtensionIdentityMismatch: Equatable, Sendable {
     var actual: String
     var expected: String
@@ -16,6 +15,16 @@ struct ExtensionUpdateIncident: Identifiable, Equatable, Sendable {
     var kind: Kind
     var actual: String?
     var expected: String
+
+    var diagnosis: String {
+        switch kind {
+        case .identityMismatch:
+            L("The installed filter is %@, but this app includes %@.", actual ?? L("unknown"), expected)
+        case .heldCopies:
+            L("macOS still lists an earlier filter copy while filter %@ is installed.", expected)
+        }
+    }
+
     var id: String {
         switch kind {
         case .identityMismatch: return "identity:\(actual ?? "unknown")->\(expected)"
@@ -97,6 +106,27 @@ struct ExtensionRecovery {
     /// registers and drops again on a loop would otherwise clear the ladder every time and never reach its end.
     static let maxTotalAttempts = 12
 
+    /// A fresh bounded connection attempt after the source had to switch to nettop or report unavailable.
+    static func outerRetryDelay(attempt: Int) -> TimeInterval {
+        let delays: [TimeInterval] = [20, 60, 180, 600]
+        return delays[min(attempt, delays.count - 1)]
+    }
+
+    #if APP_STORE
+    enum StoreRetry: Equatable {
+        case reconnect, wait, stop
+
+        static func afterOutage(state: ExtensionManager.State, blocked: Bool, hasUpdateIncident: Bool) -> Self {
+            guard !blocked, !hasUpdateIncident else { return .stop }
+            switch state {
+            case .enabled: return .reconnect
+            case .unknown, .installing, .awaitingApproval: return .wait
+            case .needsReboot, .disabled, .notInstalled, .failed: return .stop
+            }
+        }
+    }
+    #endif
+
     /// Failures since the last time the extension registered.
     private(set) var attempts = 0
     /// Failures since the source started, which no success resets.
@@ -124,15 +154,11 @@ struct ExtensionRecovery {
             return .fallBack
         }
         let after = Self.delay(forAttempt: attempts)
-        #if APP_STORE
-        return .redial(after: after)
-        #else
         if attempts >= Self.attemptsBeforeVersionCheck, !versionChecked {
             versionChecked = true
             return .repairVersion(after: after)
         }
         return .redial(after: after)
-        #endif
     }
 
     /// The connection came up and the extension registered. The ladder starts again from the bottom, but what

@@ -26,7 +26,9 @@ final class NettopTrafficSource: TrafficSource, @unchecked Sendable {
     static let sampleLimit: TimeInterval = 8
 
     func start(sink: @escaping ([TrafficBatch]) -> Void, status: @escaping (String) -> Void) {
+        #if !APP_STORE
         Self.killStrayNettops()
+        #endif
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now(), repeating: 1, leeway: .milliseconds(50))
         timer.setEventHandler { [weak self] in self?.sampleOnce(sink: sink, status: status) }

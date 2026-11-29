@@ -88,6 +88,23 @@ final class GeminiReplayParserTests: XCTestCase {
         XCTAssertEqual(try excerpt(state, state.messages[2].text, from: third).map(\.text), ["Second user prompt"])
     }
 
+    func testShellCommandUsesItsVerifiedArgumentField() throws {
+        var state = try state()
+        let shellArgs = #"{"command":"git worktree list --porcelain","description":"metadata only","dir_path":"/synthetic/project"}"#
+        let other = #"{"id":"other","name":"read_file","args":\#(shellArgs),"status":"success","timestamp":"\#(time)"}"#
+        let shell = #"{"id":"shell","name":"run_shell_command","args":\#(shellArgs),"result":"recorded result","status":"success","timestamp":"\#(time)"}"#
+        let line = Line(message("g", type: "gemini", fields: #", "toolCalls":[\#(other),\#(shell)]"#), at: 256)
+        try state.apply(line.parse())
+        let tools = try XCTUnwrap(state.messages.first?.tools)
+        XCTAssertEqual(tools[1].arguments?.utf8Bytes, tools[0].arguments?.utf8Bytes)
+        XCTAssertEqual(try excerpt(state, tools[0].arguments, from: line).map(\.kind), [.arguments])
+        XCTAssertEqual(try excerpt(state, tools[1].arguments, from: line), [
+            .init(kind: .command, text: "git worktree list --porcelain", truncated: false, programLabel: "git"),
+            .init(kind: .arguments, text: "Working directory: /synthetic/project", truncated: false)
+        ])
+        XCTAssertEqual(try excerpt(state, tools[1].result, from: line).map(\.text), ["recorded result"])
+    }
+
     func testDuplicateSnapshotsReplaceInPlaceIncludingTools() throws {
         var state = try state()
         let original = Line(message("g", type: "gemini", content: #""old display""#,

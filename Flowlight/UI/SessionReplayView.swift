@@ -259,6 +259,7 @@ private struct ReplayFolderSection: View {
 
 struct AgentSessionsSection: View {
     @EnvironmentObject private var replay: ReplayService
+    @EnvironmentObject private var nav: AppNavigation
     var onShowAll: (() -> Void)? = nil
     var onRequestAccess: (() -> Void)? = nil
     var onShowSettings: (() -> Void)? = nil
@@ -266,19 +267,29 @@ struct AgentSessionsSection: View {
     @State private var visibleCount = 8
 
     private var isPreview: Bool { onShowAll != nil }
+    private var usesProjects: Bool { replay.layout == .claudeCode }
 
     var body: some View {
         let ordered = replay.sessions.filter(\.isLive) + replay.sessions.filter { !$0.isLive }
-        let sessions = ordered.prefix(isPreview ? 3 : visibleCount)
+        let projects = usesProjects ? ReplayProjectSessions.grouped(ordered) : []
+        let selectedProject = isPreview ? nil : nav.replayProjectRoute
+        let project = projects.first { $0.id == selectedProject }
+        let showsProjects = usesProjects && selectedProject == nil
+        let sessions = usesProjects ? project?.sessions ?? [] : ordered
         VStack(alignment: .leading, spacing: Spacing.s) {
             HStack {
-                Text(isPreview ? L("Recent sessions") : L("Sessions"))
+                Text(showsProjects ? (isPreview ? L("Recent projects") : L("Projects"))
+                     : (isPreview ? L("Recent sessions") : L("Sessions")))
                     .font(.headline).accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("agents.sessions")
                 Spacer()
                 if let onShowAll {
-                    Button(L("All sessions"), action: onShowAll).buttonStyle(.link)
-                        .accessibilityIdentifier("agents.all-sessions")
+                    Button(showsProjects ? L("All projects") : L("All sessions")) {
+                        if showsProjects { nav.showReplayProjects() }
+                        onShowAll()
+                    }
+                    .buttonStyle(.link)
+                    .accessibilityIdentifier("agents.all-sessions")
                 } else {
                     if replay.state != .disabled {
                         Text(replay.state.displayTitle).font(.caption).foregroundStyle(.secondary)
@@ -295,6 +306,9 @@ struct AgentSessionsSection: View {
                         .font(.caption).foregroundStyle(.secondary)
                 } else if replay.layout == .aider {
                     Text(L("Aider project history appears as transcript blocks in file order."))
+                        .font(.caption).foregroundStyle(.secondary)
+                } else if replay.layout == .pi {
+                    Text(L("Pi Replay reads v3 session files in append order, including entries from different branches."))
                         .font(.caption).foregroundStyle(.secondary)
                 } else {
                     Text(L("Sessions come from approved %@ folders and are independent of traffic filters.", replay.layout.displayName))
@@ -316,11 +330,26 @@ struct AgentSessionsSection: View {
                         .accessibilityIdentifier("replay.choose-root")
                 }
             }
-            if sessions.isEmpty {
+            if let selectedProject {
+                HStack {
+                    Button { nav.showReplayProjects() } label: {
+                        Label(L("All projects"), systemImage: "chevron.backward")
+                    }
+                    .buttonStyle(.link)
+                    if let project {
+                        Text(verbatim: project.project.folderName)
+                            .font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                }
+                .id(selectedProject)
+            }
+            if showsProjects ? projects.isEmpty : sessions.isEmpty {
                 if replay.state == .indexing || !isPreview && replay.isAddingFolder {
                     ProgressView(L("Indexing sessions…")).controlSize(.small)
                 } else if isPreview {
-                    Text(L("Open Sessions to see recorded %@ sessions.", replay.layout.displayName))
+                    Text(showsProjects ? L("Open Sessions to see recorded projects.")
+                         : L("Open Sessions to see recorded %@ sessions.", replay.layout.displayName))
                         .font(.callout).foregroundStyle(.secondary)
                 } else if replay.sources.isEmpty && replay.defaultAccess != .approved {
                     Text(replay.layout.usesExportFile ? L("No session exports are connected.")
@@ -330,18 +359,57 @@ struct AgentSessionsSection: View {
                     Text(L("No replayable events in the index."))
                         .font(.callout).foregroundStyle(.secondary)
                 }
-            } else {
+            } else if showsProjects {
+                let shown = projects.prefix(isPreview ? 3 : visibleCount)
                 LazyVStack(spacing: 0) {
-                    ForEach(sessions, id: \.route) { session in
-                        sessionRow(session)
-                        if session.route != sessions.last?.route { Divider().padding(.leading, 34) }
+                    ForEach(shown) { project in
+                        projectRow(project)
+                        if project.id != shown.last?.id { Divider().padding(.leading, 34) }
                     }
                 }
-                if !isPreview && visibleCount < ordered.count {
+                if !isPreview && visibleCount < projects.count {
+                    Button(L("Show more projects")) { visibleCount += 8 }.buttonStyle(.link)
+                }
+            } else {
+                let shown = sessions.prefix(isPreview ? 3 : visibleCount)
+                LazyVStack(spacing: 0) {
+                    ForEach(shown, id: \.route) { session in
+                        sessionRow(session)
+                        if session.route != shown.last?.route { Divider().padding(.leading, 34) }
+                    }
+                }
+                if !isPreview && visibleCount < sessions.count {
                     Button(L("Show more sessions")) { visibleCount += 8 }.buttonStyle(.link)
                 }
             }
         }
+        .onChange(of: selectedProject) { visibleCount = 8 }
+    }
+
+    private func projectRow(_ group: ReplayProjectSessions) -> some View {
+        Button { nav.openReplayProject(group.id) } label: {
+            HStack(spacing: Spacing.m) {
+                Image(systemName: "folder").foregroundStyle(FL.accent)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: group.project.folderName)
+                        .font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+                        .help(group.project.folderName)
+                    if let source = group.sessions.first?.sourceName {
+                        Text(verbatim: source).font(.caption).foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.middle)
+                    }
+                }
+                Spacer()
+                Text(group.sessions.count == 1 ? L("1 session") : L("%lld sessions", group.sessions.count))
+                    .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, Spacing.s)
+            .padding(.vertical, isPreview ? Spacing.s : Spacing.m)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("replay.project.\(group.id.sourceID.uuidString).\(group.id.folderID)")
     }
 
     private func sessionRow(_ session: ReplaySessionSummary) -> some View {
@@ -382,24 +450,29 @@ struct SessionReplayView: View {
     let route: ReplaySessionRoute
     let trafficIdentities: [String]
 
-    @State private var events: [ReplayEvent] = []
-    @State private var relationships = ReplayRelationshipGraph()
-    @State private var callPairs: [ReplayCallPair] = []
-    @State private var dayStarts: Set<Int> = []
+    private static let pageSize = ReplayTimelinePaging.pageSize
+    private static let maximumCachedPages = 8
+    @State private var pages: [Int: [ReplayEvent]] = [:]
+    @State private var pairRequestLoaded: PairRequest?
+    @State private var indexedPairs: [String: ReplayIndexedCallPair] = [:]
+    @State private var failedPages: Set<Int> = []
+    @State private var viewportPage = 0
     @State private var selectedIndex = 0
     @State private var playing = false
     @State private var followingLive = false
-    @State private var isLoading = true
-    @State private var loadID = UUID()
     @State private var retryID = UUID()
     @State private var displayedRevision: UUID?
     @State private var displayedWindowStart = 0
+    @State private var missingReturnStep = false
     @State private var showsGraph = true
     @State private var graphMode = GraphMode.execution
     @State private var relationshipPresentation = ReplayRelationshipsView.Presentation.graph
     @State private var stepQuery = ""
-    @State private var searchEntries: [ReplayStepSearch.Entry] = []
-    @State private var matchingSteps: [Int] = []
+    @State private var matchingSteps: [SearchMatch] = []
+    @State private var searchResultCount = 0
+    @State private var searchedQuery = ""
+    @State private var isSearchingIndex = false
+    @State private var searchIncomplete = false
     @FocusState private var stepSearchFocused: Bool
 
     private var isSearchingSteps: Bool { !stepQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -414,6 +487,11 @@ struct SessionReplayView: View {
         let retry: UUID
     }
 
+    private struct PairRequest: Equatable {
+        let snapshot: SnapshotKey
+        let callIDs: [String]
+    }
+
     private var session: ReplaySessionSummary? {
         // The injected service belongs to the open agent detail. Match the source and session together
         // in this index, even when another agent has a session with the same ID.
@@ -423,18 +501,11 @@ struct SessionReplayView: View {
     var body: some View {
         Group {
             if let session {
-                if session.isPendingUpdate || displayedRevision != session.sourceRevision || isLoading && events.isEmpty {
+                if session.isPendingUpdate || displayedRevision != session.sourceRevision
+                    || displayedWindowStart != session.eventWindowStart || nav.replayReturnStepID != nil {
                     ProgressView(L("Loading recorded events…"))
-                } else if events.isEmpty {
-                    if session.eventCount == 0 {
-                        ContentUnavailableView(L("No recorded events"), systemImage: "clock.arrow.circlepath")
-                    } else {
-                        ContentUnavailableView {
-                            Label(L("Could not load recorded events"), systemImage: "clock.badge.exclamationmark")
-                        } actions: {
-                            Button(L("Retry")) { retryID = UUID() }
-                        }
-                    }
+                } else if session.eventCount == 0 {
+                    ContentUnavailableView(L("No recorded events"), systemImage: "clock.arrow.circlepath")
                 } else {
                     timeline(session)
                 }
@@ -453,51 +524,91 @@ struct SessionReplayView: View {
                         eventCount: $0.eventCount, pending: $0.isPendingUpdate, retry: retryID)
         }) {
             guard let session, !session.isPendingUpdate else { return }
-            if displayedRevision != session.sourceRevision {
-                events = []
-                searchEntries = []
-                updateStepSearch()
-                callPairs = []
-                relationships = ReplayRelationshipGraph()
-                dayStarts = []
-                selectedIndex = 0
-                playing = false
-                followingLive = false
+            if displayedRevision != session.sourceRevision || displayedWindowStart != session.eventWindowStart {
+                let sameRevision = displayedRevision == session.sourceRevision
+                let dropped = max(0, session.eventWindowStart - displayedWindowStart)
+                selectedIndex = ReplayTimelinePaging.selectionAfterUpdate(selectedIndex, eventCount: session.eventCount,
+                                                                          dropped: dropped, sameRevision: sameRevision,
+                                                                          followingLive: followingLive && session.isLive)
+                viewportPage = selectedIndex / Self.pageSize
+                if !sameRevision {
+                    playing = false
+                    followingLive = false
+                    missingReturnStep = false
+                }
+                pages = [:]
                 displayedRevision = session.sourceRevision
                 displayedWindowStart = session.eventWindowStart
-            } else if displayedWindowStart != session.eventWindowStart {
-                let dropped = max(0, session.eventWindowStart - displayedWindowStart)
-                let retained = min(dropped, events.count)
-                events.removeFirst(retained)
-                searchEntries.removeFirst(retained)
-                dayStarts = Set(dayStarts.compactMap { $0 >= retained ? $0 - retained : nil })
-                if !events.isEmpty { dayStarts.insert(0) }
-                selectedIndex = max(0, selectedIndex - retained)
-                displayedWindowStart = session.eventWindowStart
-                rebuildRelationships(totalCount: session.eventCount)
-                updateStepSearch()
             }
-            await loadNewEvents(session)
+            failedPages = []
+            if let returnID = nav.replayReturnStepID {
+                let offset = await replay.eventOffset(for: route, revision: session.sourceRevision, eventID: returnID,
+                                                      expectedWindowStart: session.eventWindowStart)
+                guard !Task.isCancelled, self.session?.sourceRevision == session.sourceRevision,
+                      self.session?.eventWindowStart == session.eventWindowStart,
+                      nav.replayReturnStepID == returnID else { return }
+                selectedIndex = offset ?? 0
+                viewportPage = selectedIndex / Self.pageSize
+                missingReturnStep = offset == nil
+                nav.replayReturnStepID = nil
+            } else {
+                selectedIndex = ReplayTimelinePaging.selectionAfterUpdate(selectedIndex, eventCount: session.eventCount,
+                                                                          dropped: 0, sameRevision: true,
+                                                                          followingLive: followingLive && session.isLive)
+            }
+        }
+        .task(id: pageRequest) {
+            guard let session, let request = pageRequest else { return }
+            for page in request.pages {
+                guard !Task.isCancelled else { return }
+                await loadPage(page, snapshot: session)
+            }
         }
         .task(id: playing) {
             guard playing else { return }
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
-                guard session != nil, selectedIndex < events.count - 1 else { playing = false; return }
-                selectedIndex += 1
+                guard let session, selectedIndex < session.eventCount - 1 else { playing = false; return }
+                if cachedEvent(at: selectedIndex + 1) != nil { selectedIndex += 1 }
             }
         }
         .onChange(of: session?.isLive) { _, live in
             if live != true { followingLive = false }
         }
-        .onDisappear { loadID = UUID(); playing = false; followingLive = false }
+        .onDisappear { playing = false; followingLive = false }
     }
 
     private func timeline(_ session: ReplaySessionSummary) -> some View {
-        let position = min(max(0, selectedIndex), events.count - 1)
-        let event = events[position]
+        let position = min(selectedIndex, session.eventCount - 1)
+        let (start, events) = playbackWindow(at: position)
+        let local = position - start
+        let event = events.indices.contains(local) ? events[local] : nil
+        let request = pairRequest(for: session, events: events)
+        let verified = request != nil && request == pairRequestLoaded ? indexedPairs : [:]
+        let pairs = verified.values.compactMap { pair -> ReplayCallPair? in
+            let call = pair.callPosition - start
+            let result = pair.resultPosition - start
+            guard events.indices.contains(call), events[call].id == pair.call.id,
+                  events.indices.contains(result), events[result].id == pair.result.id else { return nil }
+            return .init(call: call, result: result)
+        }.sorted { $0.call < $1.call }
+        let counterpart = event.flatMap { selected -> (event: ReplayEvent, position: Int)? in
+            guard let id = selected.callID, let pair = verified[id] else { return nil }
+            if pair.call.id == selected.id { return (pair.result, pair.resultPosition) }
+            if pair.result.id == selected.id { return (pair.call, pair.callPosition) }
+            return nil
+        }
         return VStack(alignment: .leading, spacing: Spacing.m) {
             sessionHeader(session)
+            if missingReturnStep {
+                Text(L("The previously selected step is unavailable. Showing the first replayable event."))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if session.coverage.issues.contains(.liveOnly) {
+                Text(L("This source includes new activity only. Include saved sessions in Session settings to replay earlier records."))
+                    .font(.caption).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("replay.consent-boundary")
+            }
             if session.eventWindowStart > 0 {
                 Label(L("Showing the latest %lld events. Earlier events remain in the source file.", session.eventCount),
                       systemImage: "clock.arrow.circlepath")
@@ -509,14 +620,35 @@ struct SessionReplayView: View {
             GeometryReader { geometry in
                 let compact = geometry.size.height < 500 || geometry.size.width < 780
                 VStack(alignment: .leading, spacing: compact ? Spacing.s : Spacing.m) {
-                    if showsGraph {
-                        graphPanel(session, position: position, compact: compact)
+                    if replay.layout != .pi, showsGraph, event != nil {
+                        graphPanel(session, events: events, start: start, position: local, pairs: pairs, compact: compact)
                             .frame(height: graphPanelHeight(available: geometry.size.height, compact: compact))
                     }
-                    timelineSplit(session, event: event, position: position)
+                    timelineSplit(session, event: event, events: events, start: start, position: position,
+                                  counterpart: counterpart)
                 }
             }
         }
+        .task(id: request) {
+            pairRequestLoaded = nil
+            indexedPairs = [:]
+            guard let request else { return }
+            let pairs = await replay.callPairs(for: route, revision: request.snapshot.revision,
+                                               expectedEventCount: request.snapshot.eventCount,
+                                               expectedWindowStart: request.snapshot.eventWindowStart,
+                                               callIDs: request.callIDs)
+            guard !Task.isCancelled else { return }
+            indexedPairs = pairs
+            pairRequestLoaded = request
+        }
+    }
+
+    private func pairRequest(for session: ReplaySessionSummary, events: [ReplayEvent]) -> PairRequest? {
+        guard session.canPairCalls, !session.isPendingUpdate, session.eventWindowStart == 0 else { return nil }
+        let ids = Set(events.compactMap(\.callID)).sorted()
+        guard !ids.isEmpty else { return nil }
+        return PairRequest(snapshot: .init(revision: session.sourceRevision, eventWindowStart: session.eventWindowStart,
+                                           eventCount: session.eventCount, pending: false, retry: retryID), callIDs: ids)
     }
 
     private func graphPanelHeight(available: CGFloat, compact: Bool) -> CGFloat {
@@ -528,7 +660,8 @@ struct SessionReplayView: View {
         return min(preferred, available * (compact ? 0.42 : 0.55))
     }
 
-    private func graphPanel(_ session: ReplaySessionSummary, position: Int, compact: Bool) -> some View {
+    private func graphPanel(_ session: ReplaySessionSummary, events: [ReplayEvent], start: Int,
+                            position: Int, pairs: [ReplayCallPair], compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
             Picker(L("Graph view"), selection: $graphMode) {
                 Text(L("Execution flow")).tag(GraphMode.execution)
@@ -540,24 +673,35 @@ struct SessionReplayView: View {
             switch graphMode {
             case .execution:
                 ScrollView {
-                    ReplayStepGraph(events: events, position: position, totalCount: session.eventCount,
-                                    callPairs: callPairs, select: selectStep, compact: compact)
+                    ReplayStepGraph(events: events, position: position, totalCount: session.eventCount, start: start,
+                                    callPairs: pairs, select: { selectStep(start + $0) }, compact: compact)
                 }
             case .relationships:
-                ReplayRelationshipsView(graph: relationships, position: position, loadedCount: events.count,
-                                        totalCount: session.eventCount, select: selectStep, compact: compact,
+                ReplayRelationshipsView(graph: ReplayRelationshipGraph(events: events, pairs: pairs),
+                                        position: position, loadedCount: events.count, totalCount: session.eventCount,
+                                        start: start, select: { selectStep(start + $0) }, compact: compact,
                                         presentation: $relationshipPresentation)
             }
         }
     }
 
-    private func timelineSplit(_ session: ReplaySessionSummary, event: ReplayEvent, position: Int) -> some View {
+    private func timelineSplit(_ session: ReplaySessionSummary, event: ReplayEvent?, events: [ReplayEvent],
+                               start: Int, position: Int,
+                               counterpart: (event: ReplayEvent, position: Int)?) -> some View {
         HSplitView {
             VStack(alignment: .leading, spacing: 0) {
                 stepSearchField
                 HStack {
                     if isSearchingSteps {
-                        Text(matchingSteps.count == 1 ? L("1 match") : L("%lld matches", matchingSteps.count))
+                        if searchedQuery != stepQuery || isSearchingIndex {
+                            ProgressView().controlSize(.small).accessibilityLabel(L("Searching steps"))
+                        } else if searchIncomplete {
+                            Text(L("Search incomplete"))
+                        } else if searchResultCount > matchingSteps.count {
+                            Text(L("Top %lld of %lld matches", matchingSteps.count, searchResultCount))
+                        } else {
+                            Text(searchResultCount == 1 ? L("1 match") : L("%lld matches", searchResultCount))
+                        }
                     } else {
                         Text(L("Event"))
                     }
@@ -574,12 +718,20 @@ struct SessionReplayView: View {
                 }
             }
             .frame(minWidth: 290, maxWidth: .infinity, maxHeight: .infinity)
-            ScrollView {
-                eventDetail(event, position: position, pairs: callPairs)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(Spacing.m)
+            Group {
+                if let event {
+                    ScrollView {
+                        eventDetail(event, events: events, start: start, position: position, counterpart: counterpart)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(Spacing.m)
+                    }
+                    .id(event.id)
+                } else if failedPages.contains(selectedIndex / Self.pageSize) {
+                    Button(L("Retry loading events")) { retryID = UUID() }
+                } else {
+                    ProgressView(L("Loading recorded events…")).controlSize(.small)
+                }
             }
-            .id(event.id)
             .frame(minWidth: 250, idealWidth: 330, maxWidth: 440, maxHeight: .infinity)
         }
         .background(FL.surface, in: RoundedRectangle(cornerRadius: Radius.card))
@@ -593,30 +745,30 @@ struct SessionReplayView: View {
                     .disabled(position == 0)
                 playbackButton(playing ? L("Pause") : L("Play"), icon: playing ? "pause.fill" : "play.fill", id: "replay.play") {
                     followingLive = false
-                    if !playing && position == events.count - 1 { selectedIndex = 0 }
+                    if !playing && position == session.eventCount - 1 { selectedIndex = 0 }
                     playing.toggle()
-                }.disabled(events.count < 2)
+                }.disabled(session.eventCount < 2)
                 playbackButton(L("Next event"), icon: "forward.end.fill", id: "replay.next") { step(1) }
-                    .disabled(position == events.count - 1)
-                if events.count > 1 {
+                    .disabled(position == session.eventCount - 1)
+                if session.eventCount > 1 {
                     // A step parameter gives the macOS slider a tick for each event.
                     // Round the continuous position here to keep selection on whole events.
                     Slider(value: Binding(get: { Double(position) }, set: { value in
                         selectStep(Int(value.rounded()))
-                    }), in: 0...Double(events.count - 1)) { Text(L("Event position")) }
+                    }), in: 0...Double(session.eventCount - 1)) { Text(L("Event position")) }
                         .labelsHidden()
                         .accessibilityIdentifier("replay.scrubber")
                 } else {
                     Spacer()
                 }
-                Text(L("Event %lld of %lld", position + 1, events.count)).monospacedDigit().font(.caption)
+                Text(L("Event %lld of %lld", position + 1, session.eventCount)).monospacedDigit().font(.caption)
                     .accessibilityIdentifier("replay.position")
                 if session.isLive {
                     Toggle(isOn: Binding(get: { followingLive }, set: { follow in
                         followingLive = follow
                         if follow {
                             playing = false
-                            selectedIndex = events.count - 1
+                            selectedIndex = session.eventCount - 1
                         }
                     })) {
                         Label(L("Follow live"), systemImage: "arrow.right.to.line")
@@ -672,18 +824,24 @@ struct SessionReplayView: View {
             }
             .font(.caption)
             .foregroundStyle(FL.muted)
-            HStack(alignment: .firstTextBaseline, spacing: Spacing.m) {
-                Text(L("Transcript playback. Nearby traffic links open retained Flowlight records."))
+            if replay.layout == .pi {
+                Text(L("Replay follows file order across recorded branches. Pi keeps its current branch selection in memory. This timeline shows supported messages, tool records, and branch summaries."))
                     .font(.caption).foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-                Button {
-                    showsGraph.toggle()
-                } label: {
-                    Label(showsGraph ? L("Hide graph") : L("Show graph"), systemImage: "point.3.connected.trianglepath.dotted")
+                    .accessibilityIdentifier("replay.pi-branch-disclosure")
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: Spacing.m) {
+                    Text(L("Transcript playback. Nearby traffic links open retained Flowlight records."))
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    Button {
+                        showsGraph.toggle()
+                    } label: {
+                        Label(showsGraph ? L("Hide graph") : L("Show graph"), systemImage: "point.3.connected.trianglepath.dotted")
+                    }
+                    .controlSize(.small)
+                    .fixedSize()
+                    .accessibilityIdentifier("replay.graph-toggle")
                 }
-                .controlSize(.small)
-                .fixedSize()
-                .accessibilityIdentifier("replay.graph-toggle")
             }
             if !session.coverage.issues.isEmpty {
                 Label(session.coverage.displaySummary, systemImage: "info.circle")
@@ -721,9 +879,8 @@ struct SessionReplayView: View {
                 .textFieldStyle(.plain)
                 .focused($stepSearchFocused)
                 .accessibilityIdentifier("replay.search")
-                .onChange(of: stepQuery) { _, _ in updateStepSearch() }
                 .onSubmit {
-                    if let first = matchingSteps.first { openSearchResult(first) }
+                    if searchedQuery == stepQuery, let first = matchingSteps.first { openSearchResult(first.index) }
                 }
                 .onExitCommand {
                     if isSearchingSteps { stepQuery = "" }
@@ -745,27 +902,79 @@ struct SessionReplayView: View {
         .padding(.horizontal, Spacing.m).padding(.top, Spacing.s)
     }
 
+    private struct SearchMatch {
+        let index: Int
+        let rank: Int
+        let event: ReplayEvent
+    }
+
+    private struct SearchRequest: Equatable {
+        let query: String
+        let revision: UUID
+        let windowStart: Int
+    }
+
     private var stepSearchResults: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 2) {
-                if matchingSteps.isEmpty {
-                    Text(L("No matching steps"))
-                        .font(.callout).foregroundStyle(.secondary).padding(Spacing.m)
-                }
-                ForEach(matchingSteps, id: \.self) { index in
-                    if events.indices.contains(index) {
-                        eventRow(index, isResult: true)
+                if searchedQuery == stepQuery {
+                    if matchingSteps.isEmpty && !isSearchingIndex && !searchIncomplete {
+                        Text(L("No matching steps"))
+                            .font(.callout).foregroundStyle(.secondary).padding(Spacing.m)
+                    }
+                    ForEach(matchingSteps, id: \.index) { match in
+                        eventRow(match.event, index: match.index, isResult: true)
                     }
                 }
             }
             .padding(.trailing, Spacing.s)
         }
         .id(stepQuery)
+        .task(id: session.map { SearchRequest(query: stepQuery, revision: $0.sourceRevision, windowStart: $0.eventWindowStart) }) {
+            guard let session else { return }
+            await searchSteps(stepQuery, snapshot: session)
+        }
     }
 
-    private func updateStepSearch() {
-        matchingSteps = isSearchingSteps
-            ? ReplayStepSearch.matches(stepQuery, in: searchEntries, stepLabel: L("Step %lld", 0)) : []
+    @MainActor private func searchSteps(_ query: String, snapshot: ReplaySessionSummary) async {
+        matchingSteps = []
+        searchResultCount = 0
+        searchedQuery = query
+        isSearchingIndex = true
+        searchIncomplete = false
+        do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+        let number = ReplayStepSearch.stepNumber(query, stepLabel: L("Step %lld", 0))
+        if let number, !(1...max(1, snapshot.eventCount)).contains(number) {
+            isSearchingIndex = false
+            return
+        }
+        var offset = number.map { $0 - 1 } ?? 0
+        let end = number ?? snapshot.eventCount
+        while offset < end {
+            let count = min(128, end - offset)
+            let page = await replay.events(for: route, offset: offset, limit: count,
+                                           expectedSourceRevision: snapshot.sourceRevision,
+                                           expectedWindowStart: snapshot.eventWindowStart)
+            guard !Task.isCancelled, stepQuery == query, session?.sourceRevision == snapshot.sourceRevision,
+                  session?.eventWindowStart == snapshot.eventWindowStart else { return }
+            let matches = number == nil ? ReplayStepSearch.rankedMatches(query, in: page.map(makeSearchEntry))
+                : page.indices.map { (position: $0, rank: 1) }
+            if !matches.isEmpty {
+                searchResultCount += matches.count
+                let ranked = matchingSteps + matches.map {
+                    SearchMatch(index: offset + $0.position, rank: $0.rank, event: page[$0.position])
+                }
+                matchingSteps = Array(ranked.sorted {
+                    $0.rank == $1.rank ? $0.index < $1.index : $0.rank > $1.rank
+                }.prefix(100))
+            }
+            if page.count < count {
+                searchIncomplete = true
+                break
+            }
+            offset += page.count
+        }
+        isSearchingIndex = false
     }
 
     private func openSearchResult(_ index: Int) {
@@ -791,50 +1000,67 @@ struct SessionReplayView: View {
         ScrollViewReader { reader in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
-                    ForEach(events.indices, id: \.self) { index in
-                        let event = events[index]
-                        if dayStarts.contains(index), let date = event.timestamp {
-                            Text(date.formatted(date: .complete, time: .omitted))
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(FL.muted)
-                                .padding(.horizontal, Spacing.m)
-                                .padding(.top, Spacing.s)
-                                .accessibilityAddTraits(.isHeader)
-                                .accessibilityIdentifier("replay.timeline-date.\(index + 1)")
-                        }
-                        eventRow(index).id(index)
-                    }
-                    if events.count < session.eventCount {
-                        if isLoading {
-                            ProgressView(L("Loading recorded events…")).controlSize(.small).padding(Spacing.s)
-                        } else {
-                            Button(L("Retry loading events")) { retryID = UUID() }
-                                .buttonStyle(.link).padding(Spacing.s)
-                        }
+                    ForEach(0..<session.eventCount, id: \.self) { index in
+                        timelineRow(index)
                     }
                 }
+                .scrollTargetLayout()
                 .padding(.trailing, Spacing.s)
+            }
+            .onScrollTargetVisibilityChange(idType: Int.self, threshold: 0.1) { indices in
+                if let first = indices.min() { viewportPage = first / Self.pageSize }
             }
             .task(id: selectedIndex) { [index = selectedIndex] in
                 await Task.yield()
                 guard !Task.isCancelled else { return }
-                reader.scrollTo(index, anchor: .center)
-            }
-            .onScrollGeometryChange(for: CGFloat.self, of: { $0.containerSize.height }) { _, _ in
-                reader.scrollTo(selectedIndex, anchor: .center)
+                reader.scrollTo(index, anchor: index == 0 ? .top : .center)
             }
         }
     }
 
-    private func eventRow(_ index: Int, isResult: Bool = false) -> some View {
-        let event = events[index]
-        return Button {
+    private func timelineRow(_ index: Int) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let event = cachedEvent(at: index) {
+                if let date = event.timestamp, startsDay(date, at: index) {
+                    Text(date.formatted(date: .complete, time: .omitted))
+                        .font(.caption.weight(.semibold)).foregroundStyle(FL.muted)
+                        .padding(.horizontal, Spacing.m).padding(.top, Spacing.s)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("replay.timeline-date.\(index + 1)")
+                }
+                eventRow(event, index: index)
+            } else if failedPages.contains(index / Self.pageSize) {
+                Button(L("Retry loading events")) { retryID = UUID() }
+                    .buttonStyle(.link).padding(.horizontal, Spacing.m)
+            } else {
+                Text(L("Step %lld", index + 1)).font(.callout).foregroundStyle(.secondary)
+                    .padding(.horizontal, Spacing.m).accessibilityHidden(true)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+    }
+
+    private func startsDay(_ date: Date, at index: Int) -> Bool {
+        if index == 0 { return true }
+        let first = max(0, index - Self.pageSize)
+        for previous in (first..<index).reversed() {
+            guard let event = cachedEvent(at: previous) else { return false }
+            if let prior = event.timestamp { return !Calendar.autoupdatingCurrent.isDate(prior, inSameDayAs: date) }
+        }
+        return index < Self.pageSize
+    }
+
+    private func eventRow(_ event: ReplayEvent, index: Int, isResult: Bool = false) -> some View {
+        Button {
             if isResult { openSearchResult(index) } else { selectStep(index) }
         } label: {
             HStack(spacing: Spacing.s) {
                 Image(systemName: event.kind.icon).frame(width: 18).foregroundStyle(FL.accent)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(event.kind.displayTitle).font(.callout.weight(.medium))
+                    Text(event.replayTitle).font(.callout.weight(.medium))
+                    if let transition = event.stepMetadata?.piBranchTransition, transition != .summary {
+                        Text(transition.displayTitle).font(.caption).foregroundStyle(.secondary)
+                    }
                     if isResult {
                         let entity = event.stepMetadata?.entities?.first?.label ?? event.stepMetadata?.builtInTool?.rawValue
                         Text(entity.map { L("Step %lld · %@", index + 1, $0) } ?? L("Step %lld", index + 1))
@@ -862,13 +1088,16 @@ struct SessionReplayView: View {
         .accessibilityIdentifier("replay.\(isResult ? "search.result" : "timeline.step").\(index + 1)")
     }
 
-    private func eventDetail(_ event: ReplayEvent, position: Int, pairs: [ReplayCallPair]) -> some View {
-        let counterpart = pairs.lazy.compactMap { $0.counterpart(of: position) }.first
-        return VStack(alignment: .leading, spacing: Spacing.m) {
+    private func eventDetail(_ event: ReplayEvent, events: [ReplayEvent], start: Int, position: Int,
+                             counterpart: (event: ReplayEvent, position: Int)?) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.m) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(L("Step %lld", position + 1)).font(.caption).foregroundStyle(.secondary)
-                Label(event.kind.displayTitle, systemImage: event.kind.icon)
+                Label(event.replayTitle, systemImage: event.kind.icon)
                     .font(.headline).accessibilityAddTraits(.isHeader)
+                if let transition = event.stepMetadata?.piBranchTransition, transition != .summary {
+                    Text(transition.displayTitle).font(.caption).foregroundStyle(.secondary)
+                }
                 Text(event.fullTimestampLabel).font(.caption).foregroundStyle(FL.muted)
                     .monospacedDigit().accessibilityIdentifier("replay.event-timestamp")
             }
@@ -878,13 +1107,15 @@ struct SessionReplayView: View {
             if let session, event.kind == .userMessage || event.kind == .assistantMessage
                 || event.kind == .toolCall || event.kind == .toolResult || event.kind == .transcriptBlock {
                 ReplayRecordedContent(route: route, revision: session.sourceRevision, stepID: event.id,
-                                      pairedStepID: counterpart.map { events[$0].id }, pairedPosition: counterpart,
-                                      isMessage: event.kind == .userMessage || event.kind == .assistantMessage)
+                                      pairedStepID: counterpart?.event.id, pairedPosition: counterpart?.position,
+                                      isMessage: event.kind == .userMessage || event.kind == .assistantMessage,
+                                      isToolCall: event.kind == .toolCall)
+                    .id(ReplayStepSelection(route: route, revision: session.sourceRevision, stepID: event.id))
             }
-            if !trafficIdentities.isEmpty, let session, let timestamp = event.timestamp,
+            if replay.layout != .pi, !trafficIdentities.isEmpty, let session, let timestamp = event.timestamp,
                event.kind == .toolCall || event.kind == .toolResult {
                 let own = event.stepMetadata?.entities ?? []
-                let paired = counterpart.map { events[$0].stepMetadata?.entities ?? [] } ?? []
+                let paired = counterpart?.event.stepMetadata?.entities ?? []
                 let directLabels = Set(own.filter { $0.kind == .domain }.map(\.label))
                 let labels = directLabels.isEmpty ? Set(paired.filter { $0.kind == .domain }.map(\.label)) : directLabels
                 if !labels.isEmpty {
@@ -892,16 +1123,19 @@ struct SessionReplayView: View {
                                          time: timestamp, labels: labels, identities: trafficIdentities)
                 }
             }
-            if replay.layout == .codex, !trafficIdentities.isEmpty,
-               let session, session.metadata?.modelProvider == "openai", let time = event.timestamp,
-               event.kind == .userMessage || event.kind == .assistantMessage,
+            if replay.layout != .pi, !trafficIdentities.isEmpty, let session, let time = event.timestamp,
+               event.kind == .userMessage || event.kind == .assistantMessage || event.kind == .toolCall
+                   || event.kind == .toolResult || event.kind == .transcriptBlock,
                SidebarItem.availableCases.contains(.inspect) {
-                ReplayNearbyModelExchange(stepID: event.id, time: time, identities: trafficIdentities)
+                ReplayNearbyModelExchange(route: route, revision: session.sourceRevision, stepID: event.id,
+                                          kind: event.kind, time: time, identities: trafficIdentities,
+                                          recordedTurn: recordedTrafficInterval(for: event, in: events))
+                    .id(ReplayStepSelection(route: route, revision: session.sourceRevision, stepID: event.id))
             }
             if let counterpart {
-                let title = event.kind == .toolCall ? L("Result · Step %lld", counterpart + 1)
-                    : L("Call · Step %lld", counterpart + 1)
-                Button { selectStep(counterpart) } label: {
+                let title = event.kind == .toolCall ? L("Result · Step %lld", counterpart.position + 1)
+                    : L("Call · Step %lld", counterpart.position + 1)
+                Button { selectStep(counterpart.position) } label: {
                     Label(title, systemImage: "link")
                 }
                 .buttonStyle(.link)
@@ -918,7 +1152,7 @@ struct SessionReplayView: View {
                 LabeledContent(L("Recorded outcome"), value: outcome.displayTitle)
             }
             LabeledContent(L("Record source"), value: event.source.displayTitle)
-            if let turn = recordedTurnNumber(for: event) {
+            if start == 0, let turn = recordedTurnNumber(for: event, in: events) {
                 LabeledContent(L("Recorded turn"), value: turn.formatted())
             }
             if let precision = event.timestampPrecision {
@@ -983,7 +1217,17 @@ struct SessionReplayView: View {
         }
     }
 
-    private func recordedTurnNumber(for event: ReplayEvent) -> Int? {
+    private func recordedTrafficInterval(for event: ReplayEvent, in events: [ReplayEvent]) -> DateInterval? {
+        guard let turn = event.turnID, let time = event.timestamp else { return nil }
+        let turnEvents = events.filter { $0.turnID == turn }
+        let starts = turnEvents.filter { $0.kind == .turnStarted }.compactMap(\.timestamp)
+        let ends = turnEvents.filter { $0.kind == .turnCompleted }.compactMap(\.timestamp)
+        guard starts.count == 1, ends.count == 1, let start = starts.first, let end = ends.first,
+              start <= time, time <= end, end.timeIntervalSince(start) <= 300 else { return nil }
+        return DateInterval(start: start.addingTimeInterval(-5), end: end.addingTimeInterval(5))
+    }
+
+    private func recordedTurnNumber(for event: ReplayEvent, in events: [ReplayEvent]) -> Int? {
         guard let turnID = event.turnID else { return nil }
         var seen: Set<String> = []
         for candidate in events {
@@ -994,14 +1238,37 @@ struct SessionReplayView: View {
         return nil
     }
 
-    private func rebuildRelationships(totalCount: Int) {
-        let pairs = ReplayCallPair.recorded(in: events, totalCount: totalCount, windowStart: displayedWindowStart)
-        callPairs = pairs
-        relationships = ReplayRelationshipGraph(events: events, pairs: pairs)
+    private struct PageRequest: Equatable {
+        let snapshot: SnapshotKey
+        let pages: [Int]
+    }
+
+    private var pageRequest: PageRequest? {
+        guard let session, !session.isPendingUpdate, session.eventCount > 0,
+              session.sourceRevision == displayedRevision, session.eventWindowStart == displayedWindowStart,
+              nav.replayReturnStepID == nil else { return nil }
+        let pages = ReplayTimelinePaging.requestedPages(selectedIndex: selectedIndex, viewportPage: viewportPage,
+                                                       eventCount: session.eventCount)
+        return PageRequest(snapshot: .init(revision: session.sourceRevision, eventWindowStart: session.eventWindowStart,
+                                          eventCount: session.eventCount, pending: false, retry: retryID), pages: pages)
+    }
+
+    private func cachedEvent(at index: Int) -> ReplayEvent? {
+        guard index >= 0, let page = pages[index / Self.pageSize] else { return nil }
+        let local = index % Self.pageSize
+        return page.indices.contains(local) ? page[local] : nil
+    }
+
+    private func playbackWindow(at index: Int) -> (Int, [ReplayEvent]) {
+        let number = index / Self.pageSize
+        guard let selected = pages[number], index % Self.pageSize < selected.count else { return (index, []) }
+        let prior = pages[number - 1].flatMap { $0.count == Self.pageSize ? $0 : nil } ?? []
+        let next = selected.count == Self.pageSize ? pages[number + 1] ?? [] : []
+        return (number * Self.pageSize - prior.count, prior + selected + next)
     }
 
     private func selectStep(_ index: Int) {
-        guard events.indices.contains(index) else { return }
+        guard let session, (0..<session.eventCount).contains(index) else { return }
         playing = false
         followingLive = false
         selectedIndex = index
@@ -1013,42 +1280,42 @@ struct SessionReplayView: View {
     }
 
     private func step(_ delta: Int) {
-        selectStep(min(events.count - 1, max(0, selectedIndex + delta)))
+        guard let session else { return }
+        selectStep(min(session.eventCount - 1, max(0, selectedIndex + delta)))
     }
 
-    @MainActor private func loadNewEvents(_ snapshot: ReplaySessionSummary) async {
-        let offset = events.count
-        let limit = snapshot.eventCount - offset
-        guard limit > 0 else { isLoading = false; return }
-        let request = UUID()
-        loadID = request
-        isLoading = true
-        let page = await replay.events(for: route, offset: offset, limit: limit,
-                                       expectedSourceRevision: snapshot.sourceRevision,
-                                       expectedWindowStart: snapshot.eventWindowStart)
-        guard !Task.isCancelled, loadID == request, session?.sourceRevision == snapshot.sourceRevision,
+    @MainActor private func loadPage(_ number: Int, snapshot: ReplaySessionSummary) async {
+        let start = number * Self.pageSize
+        let expected = min(Self.pageSize, snapshot.eventCount - start)
+        let cached = pages[number] ?? []
+        guard cached.count < expected else { return }
+        let appended = await replay.events(for: route, offset: start + cached.count, limit: expected - cached.count,
+                                           expectedSourceRevision: snapshot.sourceRevision,
+                                           expectedWindowStart: snapshot.eventWindowStart)
+        guard !Task.isCancelled, session?.sourceRevision == snapshot.sourceRevision,
               session?.eventWindowStart == snapshot.eventWindowStart else { return }
-        isLoading = false
-        guard !page.isEmpty else { return }
-        events.append(contentsOf: page)
-        searchEntries.append(contentsOf: page.map(makeSearchEntry))
-        updateStepSearch()
-        rebuildRelationships(totalCount: session?.eventCount ?? 0)
-        let calendar = Calendar.autoupdatingCurrent
-        var priorDay = events[..<offset].reversed().lazy.compactMap(\.timestamp).first.map { calendar.startOfDay(for: $0) }
-        for index in offset..<events.count {
-            guard let timestamp = events[index].timestamp else { continue }
-            let day = calendar.startOfDay(for: timestamp)
-            if day != priorDay { dayStarts.insert(index) }
-            priorDay = day
+        if appended.isEmpty {
+            failedPages.insert(number)
+        } else {
+            failedPages.remove(number)
+            pages[number] = cached + appended
         }
-        if let returnID = nav.replayReturnStepID, let index = events.firstIndex(where: { $0.id == returnID }) {
-            selectedIndex = index
-            nav.replayReturnStepID = nil
-        } else if followingLive {
-            selectedIndex = events.count - 1
+        let priority = pageRequest?.pages ?? []
+        let keep = Set(priority)
+        failedPages.formIntersection(keep)
+        while pages.count > Self.maximumCachedPages {
+            guard let victim = pages.keys.filter({ !keep.contains($0) }).max(by: {
+                abs($0 - viewportPage) < abs($1 - viewportPage)
+            }) else { break }
+            pages.removeValue(forKey: victim)
         }
     }
+}
+
+private struct ReplayStepSelection: Hashable {
+    let route: ReplaySessionRoute
+    let revision: UUID
+    let stepID: String
 }
 
 private struct ReplayRecordedContent: View {
@@ -1059,8 +1326,10 @@ private struct ReplayRecordedContent: View {
     let pairedStepID: String?
     let pairedPosition: Int?
     let isMessage: Bool
+    let isToolCall: Bool
 
     @State private var expanded = false
+    @State private var commandLabel: String?
     @State private var content: [String: [ReplayExcerptSection]]?
 
     var body: some View {
@@ -1099,9 +1368,21 @@ private struct ReplayRecordedContent: View {
                 }
             }
         } label: {
-            Label(L("Recorded content"), systemImage: "doc.text")
-                .font(.callout.weight(.medium))
-                .accessibilityIdentifier("replay.recorded-content")
+            if let commandLabel {
+                Label(commandLabel, systemImage: "terminal")
+                    .font(.callout.weight(.medium))
+                    .accessibilityIdentifier("replay.recorded-content")
+            } else {
+                Label(L("Recorded content"), systemImage: "doc.text")
+                    .font(.callout.weight(.medium))
+                    .accessibilityIdentifier("replay.recorded-content")
+            }
+        }
+        .task {
+            guard isToolCall else { return }
+            let excerpts = await replay.excerpts(for: route, revision: revision, eventIDs: [stepID])
+            guard !Task.isCancelled, let command = excerpts[stepID]?.first(where: { $0.kind == .command }) else { return }
+            commandLabel = command.programLabel.map { L("Shell command · %@", $0) } ?? L("Shell command")
         }
         .onChange(of: expanded) { _, isExpanded in
             if !isExpanded { content = nil }
@@ -1134,6 +1415,7 @@ private struct ReplayRecordedContent: View {
         switch kind {
         case .message: L("Message")
         case .invocation: L("Invocation")
+        case .command: L("Shell command")
         case .arguments: L("Arguments")
         case .result: L("Result")
         case .requestedFiles: L("Requested file changes")
@@ -1142,52 +1424,63 @@ private struct ReplayRecordedContent: View {
     }
 }
 
-/// Codex conversation items do not carry Flowlight exchange IDs. A preview is offered only
-/// for a single retained, directly attributed OpenAI model exchange in the displayed window.
+/// Shows a verified model exchange when the transcript and retained payload share a
+/// native tool reference. Otherwise the traffic window is context only.
 struct ReplayNearbyModelExchange: View {
     @EnvironmentObject private var monitor: TrafficMonitor
     @EnvironmentObject private var nav: AppNavigation
     @EnvironmentObject private var focus: FocusStore
+    @EnvironmentObject private var replay: ReplayService
+    let route: ReplaySessionRoute
+    let revision: UUID
     let stepID: String
+    let kind: ReplayEventKind
     let time: Date
     let identities: [String]
+    let recordedTurn: DateInterval?
 
     struct Scope: Equatable, Sendable {
         let focus: FocusScope
         let apps: [String]
         let interval: DateInterval
 
-        func candidate(in db: TrafficDatabase) throws -> HTTPExchange? {
-            guard !apps.isEmpty else { return nil }
+        var evidenceScope: ReplayModelExchangeScope { .init(focus: focus, apps: apps, interval: interval) }
+
+        func candidates(in db: TrafficDatabase) throws -> [HTTPExchange]? {
+            guard !apps.isEmpty else { return [] }
             let exchanges = try db.exchanges(since: interval.start, limit: 128, focus: focus, apps: apps,
                                              inspectionOnly: true, until: interval.end)
             guard exchanges.count < 128 else { return nil }
-            let matches = exchanges.filter { exchange in
-                guard exchange.id != nil, exchange.note == nil, exchange.method == "POST",
-                      let provider = exchange.llm?.provider,
-                      provider == .openAIChat || provider == .openAIResponses else { return false }
-                let path = exchange.path.prefix { $0 != "?" }
-                switch exchange.host {
-                case "api.openai.com": return path == "/v1/responses" || path == "/v1/chat/completions"
-                case "chatgpt.com": return path == "/backend-api/codex/responses"
-                default: return false
-                }
-            }
-            return matches.count == 1 ? matches.first : nil
+            return exchanges.filter { exchange in
+                guard exchange.id != nil, exchange.note == nil, exchange.scheme == "https", exchange.method == "POST",
+                      exchange.agent == nil || exchange.agent == exchange.bundleID,
+                      let provider = exchange.llm?.provider else { return false }
+                if let endpoint = ReplayModelExchangeScope.protocolAtEndpoint(exchange) { return provider == endpoint }
+                // Third-party model gateways can supply time context, but are outside the exact-match allowlist.
+                return AgentCatalog.provider(domain: exchange.host) != nil
+            }.map(\.replayDisplayMetadata)
         }
 
-        func detail(in db: TrafficDatabase, matching selected: HTTPExchange) throws -> Detail? {
-            guard let retained = try candidate(in: db), retained == selected, let id = retained.id,
-                  let bodies = try db.exchangeBodies(id: id) else { return nil }
+        func candidate(in db: TrafficDatabase) throws -> HTTPExchange? {
+            guard let matches = try candidates(in: db), matches.count == 1 else { return nil }
+            return matches.first
+        }
+
+        func detail(in db: TrafficDatabase, matching selected: HTTPExchange, verified: Bool = false) throws -> Detail? {
+            let retained = verified ? selected : try candidate(in: db)
+            guard let retained, retained == selected, let id = retained.id else { return nil }
+            let request = try db.replayExchangeBody(id: id, side: .request, maxBytes: 32 * 1024)
+            let response = try db.replayExchangeBody(id: id, side: .response, maxBytes: 32 * 1024)
+            guard !verified || request != nil || response != nil else { return nil }
             func contentType(in headers: [HTTPHeader]) -> String? {
                 headers.first { $0.name.caseInsensitiveCompare("Content-Type") == .orderedSame }?.value
             }
             // The shared content_type column is request-first. Use the retained response header and
             // withhold the response preview when its MIME is unknown (including a redacted header).
-            return Detail(request: CodexReplayExcerpt.httpBody(bodies.request, isTruncated: retained.requestTruncated,
-                                                                contentType: contentType(in: retained.requestHeaders) ?? "application/json"),
-                          response: CodexReplayExcerpt.httpBody(bodies.response, isTruncated: retained.responseTruncated,
-                                                                 contentType: contentType(in: retained.responseHeaders) ?? ""),
+            return Detail(request: request.flatMap { CodexReplayExcerpt.httpBody($0, isTruncated: retained.requestTruncated,
+                                                                contentType: contentType(in: retained.requestHeaders) ?? "application/json") },
+                          response: response.flatMap { CodexReplayExcerpt.httpBody($0, isTruncated: retained.responseTruncated,
+                                                                 contentType: contentType(in: retained.responseHeaders) ?? "") },
                           status: retained.status, mocked: retained.mockRule != nil)
         }
     }
@@ -1202,79 +1495,156 @@ struct ReplayNearbyModelExchange: View {
     private struct MatchKey: Equatable {
         let scope: Scope
         let removalRevision: UInt64
+        let insertRevision: UInt64
     }
 
     @State private var removalRevision: UInt64 = 0
-    @State private var match: HTTPExchange?
+    @State private var insertRevision: UInt64 = 0
+    @State private var match: ReplayModelExchangeMatch?
+    @State private var hasNearbyTraffic = false
     @State private var matchKey: MatchKey?
     @State private var expanded = false
     @State private var detail: Detail?
     @State private var finished = false
+    @State private var navigationRequest = 0
+
+    private var isToolStep: Bool { kind == .toolCall || kind == .toolResult }
 
     var body: some View {
-        let scope = Scope(focus: focus.scope, apps: identities, interval: replayTrafficWindow(around: time))
-        let key = MatchKey(scope: scope, removalRevision: removalRevision)
+        let nearby = replayTrafficWindow(around: time)
+        // The model request can begin well before the tool item is emitted by a stream.
+        let interval = recordedTurn ?? (kind == .toolCall
+            ? DateInterval(start: time.addingTimeInterval(-120), end: nearby.end)
+            : nearby)
+        let scope = Scope(focus: focus.scope, apps: identities, interval: interval)
+        let key = MatchKey(scope: scope, removalRevision: removalRevision, insertRevision: insertRevision)
         VStack(alignment: .leading, spacing: Spacing.s) {
-            if let match, matchKey == key {
-                DisclosureGroup(isExpanded: $expanded) {
-                    if expanded {
-                        VStack(alignment: .leading, spacing: Spacing.s) {
-                            Text(L("Same agent and model provider within 30 seconds. Step attribution is unverified."))
-                                .font(.caption).foregroundStyle(.secondary)
-                            if let detail {
-                                if let status = detail.status {
-                                    LabeledContent(L("HTTP status"), value: status.formatted())
-                                }
-                                if detail.mocked {
-                                    Text(L("Mocked response")).font(.caption).foregroundStyle(.secondary)
-                                }
-                                bodyPreview(detail.request, title: L("Request payload"), id: "replay.model-request")
-                                bodyPreview(detail.response, title: L("Response payload"), id: "replay.model-response")
-                            } else if finished {
-                                Text(L("The retained exchange is no longer available."))
-                                    .font(.caption).foregroundStyle(.secondary)
-                            } else {
-                                ProgressView(L("Loading captured exchange…")).controlSize(.small)
-                            }
-                            Button {
-                                nav.replayReturnStepID = stepID
-                                nav.showInspect(appIDs: scope.apps, appName: L("Codex"), host: match.host,
-                                                hostIncludesSubdomains: false, interval: scope.interval)
-                            } label: {
-                                Label(L("Nearby in Inspect"), systemImage: "arrow.up.right.square")
-                            }
-                            .buttonStyle(.link)
-                            .accessibilityIdentifier("replay.model-inspect")
-                        }
-                        .padding(.top, Spacing.s)
-                        .task(id: key) { await loadDetail(key, match: match) }
+            if matchKey == key {
+                if let match {
+                    DisclosureGroup(isExpanded: $expanded) {
+                        if expanded { exchangeDetail(key, match: match) }
+                    } label: {
+                        Label(title(for: match.role), systemImage: "arrow.left.arrow.right")
+                            .font(.callout.weight(.medium))
+                            .accessibilityIdentifier("replay.model-exchange")
                     }
-                } label: {
-                    Label(L("Nearby model exchange"), systemImage: "arrow.left.arrow.right")
-                        .font(.callout.weight(.medium))
-                        .accessibilityIdentifier("replay.model-exchange")
+                } else if hasNearbyTraffic {
+                    Button {
+                        openInspect(scope, host: nil)
+                    } label: {
+                        Label(L("View nearby traffic in Inspect"), systemImage: "arrow.up.right.square")
+                    }
+                    .buttonStyle(.link)
+                    Text(L("Step attribution is unverified.")).font(.caption).foregroundStyle(.secondary)
+                } else if isToolStep {
+                    Text(L("No retained model exchange could be linked to this step."))
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
-        .task(id: key) {
-            // Debounce step and focus changes, but revalidate immediately after committed removals.
-            if matchKey?.scope != scope {
-                do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
-            }
-            let result = await read { db in try scope.candidate(in: db) }
-            guard !Task.isCancelled, monitor.db.exchangeRemovalRevision == key.removalRevision else { return }
-            if matchKey?.scope != scope || match != result { expanded = false }
-            detail = nil
-            finished = false
-            match = result
-            matchKey = key
-        }
+        .task(id: key) { await updateMatch(key) }
         .onReceive(monitor.db.exchangeRemovalRevisions.receive(on: DispatchQueue.main)) { revision in
             guard revision != removalRevision else { return }
             detail = nil
             removalRevision = revision
         }
+        .onReceive(monitor.db.exchangeInsertions
+            .filter { scope.apps.contains($0.app) && scope.interval.contains($0.time) }
+            .throttle(for: .milliseconds(250), scheduler: DispatchQueue.main, latest: true)) { _ in
+                insertRevision &+= 1
+        }
         .onChange(of: expanded) { _, isExpanded in if !isExpanded { detail = nil } }
+    }
+
+    private func title(for role: ReplayModelReference.Role?) -> String {
+        switch role {
+        case .call: L("Model response containing this tool call")
+        case .result: L("Model request containing this tool result")
+        case nil: L("Nearby model exchange")
+        }
+    }
+
+    private func exchangeDetail(_ key: MatchKey, match: ReplayModelExchangeMatch) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            if match.role == nil {
+                Text(L("Same agent in the displayed time window. Step attribution is unverified."))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if let detail {
+                if let status = detail.status {
+                    LabeledContent(L("HTTP status"), value: status.formatted())
+                }
+                if detail.mocked {
+                    Text(L("Mocked response")).font(.caption).foregroundStyle(.secondary)
+                }
+                bodyPreview(detail.request, title: L("Request payload"), id: "replay.model-request")
+                bodyPreview(detail.response, title: L("Response payload"), id: "replay.model-response")
+                Button { navigationRequest += 1 } label: {
+                    Label(L("Open time window in Inspect"), systemImage: "arrow.up.right.square")
+                }
+                .buttonStyle(.link)
+                .accessibilityIdentifier("replay.model-inspect")
+                .task(id: navigationRequest) {
+                    guard navigationRequest > 0 else { return }
+                    await navigate(key, match: match)
+                }
+            } else if finished {
+                Text(L("The retained exchange is no longer available."))
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                ProgressView(L("Loading captured exchange…")).controlSize(.small)
+            }
+        }
+        .padding(.top, Spacing.s)
+        .task(id: key) { await loadDetail(key, match: match) }
+    }
+
+    private func updateMatch(_ key: MatchKey) async {
+        if matchKey?.scope != key.scope {
+            do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
+        }
+        let exact = await verifiedMatch(key.scope)
+        let scope = key.scope
+        let nearby = exact == nil ? await read { db in try scope.candidates(in: db) } : nil
+        guard isCurrent(key) else { return }
+        let fallback = nearby?.count == 1 ? nearby?.first.map { ReplayModelExchangeMatch(exchange: $0, role: nil) } : nil
+        let selected = exact ?? fallback
+        if matchKey?.scope != scope || match != selected { expanded = false }
+        navigationRequest = 0
+        detail = nil
+        finished = false
+        match = selected
+        hasNearbyTraffic = !(nearby?.isEmpty ?? true)
+        matchKey = key
+    }
+
+    private func isCurrent(_ key: MatchKey) -> Bool {
+        !Task.isCancelled && focus.scope == key.scope.focus && insertRevision == key.insertRevision
+            && monitor.db.exchangeRemovalRevision == key.removalRevision
+    }
+
+    private func verifiedMatch(_ scope: Scope) async -> ReplayModelExchangeMatch? {
+        guard isToolStep else { return nil }
+        return await replay.modelExchange(for: route, revision: revision, stepID: stepID, stepTime: time,
+                                          scope: scope.evidenceScope, database: monitor.db)
+    }
+
+    private func navigate(_ key: MatchKey, match: ReplayModelExchangeMatch) async {
+        defer { navigationRequest = 0 }
+        if match.role != nil {
+            guard await verifiedMatch(key.scope) == match else { return }
+        } else {
+            let scope = key.scope
+            guard await read({ try scope.candidate(in: $0) }) == match.exchange else { return }
+        }
+        guard isCurrent(key) else { return }
+        openInspect(key.scope, host: match.exchange.host, exchangeID: match.role == nil ? nil : match.exchange.id)
+    }
+
+    private func openInspect(_ scope: Scope, host: String?, exchangeID: Int64? = nil) {
+        nav.replayReturnStepID = stepID
+        nav.showInspect(appIDs: scope.apps, appName: replay.layout.displayName, host: host,
+                        hostIncludesSubdomains: false, interval: scope.interval, exchangeID: exchangeID)
     }
 
     private func bodyPreview(_ preview: (text: String, truncated: Bool)?, title: String, id: String) -> some View {
@@ -1293,13 +1663,16 @@ struct ReplayNearbyModelExchange: View {
         }
     }
 
-    private func loadDetail(_ key: MatchKey, match: HTTPExchange) async {
+    private func loadDetail(_ key: MatchKey, match: ReplayModelExchangeMatch) async {
         detail = nil
         finished = false
         let scope = key.scope
-        let result = await read { db in try scope.detail(in: db, matching: match) }
-        guard !Task.isCancelled, expanded, matchKey == key,
-              monitor.db.exchangeRemovalRevision == key.removalRevision else { return }
+        if match.role != nil, await verifiedMatch(scope) != match {
+            if isCurrent(key) { finished = true }
+            return
+        }
+        let result = await read { db in try scope.detail(in: db, matching: match.exchange, verified: match.role != nil) }
+        guard expanded, matchKey == key, isCurrent(key) else { return }
         detail = result
         finished = true
     }
@@ -1434,6 +1807,7 @@ private struct ReplayStepGraph: View {
     let events: [ReplayEvent]
     let position: Int
     let totalCount: Int
+    let start: Int
     let callPairs: [ReplayCallPair]
     let select: (Int) -> Void
     let compact: Bool
@@ -1487,7 +1861,7 @@ private struct ReplayStepGraph: View {
                     .background(alignment: .topLeading) { links(in: range, cardWidth: width) }
                     .frame(maxWidth: .infinity, alignment: .center)
                     .accessibilityElement(children: .contain)
-                    .accessibilityLabel(L("Steps %lld through %lld of %lld", range.lowerBound + 1, range.upperBound, totalCount))
+                    .accessibilityLabel(L("Steps %lld through %lld of %lld", start + range.lowerBound + 1, start + range.upperBound, totalCount))
                     if showsEntityLane {
                         if entities.isEmpty {
                             Text(L("No recorded entities for this step"))
@@ -1517,7 +1891,7 @@ private struct ReplayStepGraph: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 4) {
                     Image(systemName: event.kind.icon)
-                    Text(L("Step %lld", index + 1)).monospacedDigit()
+                    Text(L("Step %lld", start + index + 1)).monospacedDigit()
                     Spacer(minLength: 0)
                     if hasFindings { Image(systemName: "exclamationmark.shield.fill").foregroundStyle(FL.warning) }
                     if active { Image(systemName: "record.circle.fill").foregroundStyle(FL.accent) }
@@ -1538,10 +1912,10 @@ private struct ReplayStepGraph: View {
             .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(L("Step %lld, %@", index + 1, event.kind.displayTitle))
+        .accessibilityLabel(L("Step %lld, %@", start + index + 1, event.kind.displayTitle))
         .accessibilityValue(hasFindings ? L("Potential security findings") : "")
         .accessibilityAddTraits(active ? .isSelected : [])
-        .accessibilityIdentifier("replay.graph.step.\(index + 1)")
+        .accessibilityIdentifier("replay.graph.step.\(start + index + 1)")
         .help(event.kind.displayTitle)
     }
 
@@ -1735,7 +2109,21 @@ private struct ReplayLiveBadge: View {
     }
 }
 
+private extension ReplayPiBranchTransition {
+    var displayTitle: String {
+        switch self {
+        case .differentParent: L("A recorded parent differs from the preceding entry")
+        case .newRoot: L("A new root was recorded")
+        case .summary: L("Branch summary")
+        }
+    }
+}
+
 private extension ReplayEvent {
+    var replayTitle: String {
+        stepMetadata?.piBranchTransition == .summary ? ReplayPiBranchTransition.summary.displayTitle : kind.displayTitle
+    }
+
     var timelineTimestampLabel: String {
         timestamp?.formatted(date: .abbreviated, time: .standard) ?? L("Time unavailable")
     }

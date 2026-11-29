@@ -15,6 +15,7 @@ final class DeviceStore: ObservableObject {
 
     @Published private(set) var bluetooth: [PeripheralDevice] = []
     @Published private(set) var usb: [PeripheralDevice] = []
+    @Published private(set) var usbScanAvailable: Bool?
     @Published private(set) var cameras: [CameraDevice] = []
     @Published private(set) var events: [DeviceEvent] = []
     /// Apps built to use Bluetooth, as their own Info.plist declares.
@@ -65,6 +66,12 @@ final class DeviceStore: ObservableObject {
                       self.watchingBluetooth,
                       generation == self.bluetoothGeneration else { return }
                 self.record(events)
+            }
+        }
+        (usbMonitor as? USBMonitor)?.onUSBAvailability = { [weak self] available, generation in
+            Task { @MainActor in
+                guard let self, self.watchingUSB, generation == self.usbGeneration else { return }
+                self.usbScanAvailable = available
             }
         }
         usbMonitor.onDevices = { [weak self] devices, generation in
@@ -228,6 +235,7 @@ final class DeviceStore: ObservableObject {
             usbRunning = false
             usbMonitor.stop()
             usb = []
+            usbScanAvailable = nil
         }
         if watchingCamera {
             if !cameraRunning {

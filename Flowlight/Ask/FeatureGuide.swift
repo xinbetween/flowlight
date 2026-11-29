@@ -94,9 +94,10 @@ extension FeatureGuide {
             summary: "Read saved sessions from supported local recordings and follow newly completed events when a recording is live.",
             steps: ["Open AI Agents, pick a supported agent, and choose Sessions.",
                     "Approve read access to its session folder. Use the gear in Sessions to manage folders.",
-                    "Select a session to replay its recorded events. Use Follow live when the session is active."],
+                    "For Claude Code, choose a project, then a session. For other agents, choose a session directly.",
+                    "Scroll to load more steps or use Follow live when the session is active."],
             screen: .agents,
-            caveats: ["Flowlight indexes the latest 2,000 supported events per session and reads excerpts from the approved source on demand.",
+            caveats: ["Replay opens at the earliest indexed event and reads excerpts from the approved source on demand.",
                       "Recorded fields vary by agent. Cursor Replay shows text messages."],
             keywords: ["session", "replay", "transcript", "recording", "follow live"]),
 
@@ -227,19 +228,23 @@ extension FeatureGuide {
             keywords: ["update", "upgrade", "version", "homebrew", "brew", "new release"]),
         ]
         #if APP_STORE
-        return guides.filter { $0.id != "updates" }
-            .map { guide in
+        return guides.map { guide in
                 var storeGuide = guide
                 if guide.id == "capture" {
-                    storeGuide.summary = "Where traffic comes from. The Mac App Store build uses Flowlight's content-filter extension to attribute every flow to its app."
-                    storeGuide.steps = ["Open Sources and go to Collector.", "Under Content filter, press Enable Filter and approve it in System Settings."]
-                    storeGuide.caveats = ["macOS runs one content filter at a time. If a VPN or a security agent holds that slot, Flowlight cannot receive traffic."]
-                    storeGuide.keywords = ["network extension", "content filter", "source", "no traffic", "nothing showing"]
+                    storeGuide.summary = "Collector offers the Network Extension for eligible connection events and the nettop sampler for periodic connection counters."
+                    storeGuide.steps = ["Open Sources and go to Collector.", "Choose Network Extension or nettop sampler.",
+                                        "For the extension, use Install & Enable Filter under Content filter and approve it in System Settings."]
+                    storeGuide.caveats = ["macOS runs one content filter at a time. If that slot is occupied, you can select nettop to see sampled traffic.",
+                                          "nettop can miss connections or final bytes between samples and cannot refuse a connection."]
                 } else if guide.id == "hostnames" {
-                    storeGuide.summary = "Turning IP addresses into names. The content filter learns hostnames automatically from TLS SNI, HTTP Host headers and DNS answers."
-                    storeGuide.steps = ["Open Sources and go to Collector.", "Under Content filter, press Enable Filter and approve it in System Settings."]
-                    storeGuide.caveats = ["If the content filter is disabled or unavailable, Flowlight cannot learn hostnames from new traffic."]
-                    storeGuide.keywords = ["dns", "sni", "domain", "ip only", "no domain names", "content filter"]
+                    storeGuide.summary = "The content filter learns hostnames from TLS SNI, HTTP Host headers and DNS answers. With nettop, available names can come from cached or reverse DNS."
+                    storeGuide.steps = ["Open Sources and go to Collector.", "Choose Network Extension for hostnames learned from captured traffic."]
+                    storeGuide.caveats = ["Reverse DNS can be missing or identify the IP rather than the domain the app requested."]
+                    storeGuide.keywords = ["dns", "sni", "domain", "ip only", "no domain names", "content filter", "nettop"]
+                } else if guide.id == "updates" {
+                    storeGuide.summary = "The Mac App Store manages updates for this edition of Flowlight."
+                    storeGuide.steps = ["Open the App Store and choose Updates.", "Choose Update beside Flowlight when a new version is available."]
+                    storeGuide.keywords = ["update", "upgrade", "version", "app store", "new release"]
                 } else if guide.id == "inspection" {
                     storeGuide.steps = [
                         "Open Inspect and turn on HTTPS inspection.",

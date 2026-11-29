@@ -135,7 +135,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
       <table>
         <tr><th>Agent</th><th>Default source</th><th>Coverage</th></tr>
         <tr><td>Codex</td><td><code>~/.codex</code></td><td>Active and archived JSONL rollouts, including recorded messages, tools and turns.</td></tr>
-        <tr><td>Claude Code</td><td><code>~/.claude/projects</code></td><td>Main project transcripts. Messages and supported standalone tool records.</td></tr>
+        <tr><td>Claude Code</td><td><code>~/.claude/projects</code></td><td>Choose a project to see its main sessions. Replay shows messages and supported standalone tool records.</td></tr>
         <tr><td>GitHub Copilot</td><td><code>~/.copilot/session-state</code></td><td>Canonical CLI and desktop <code>events.jsonl</code>. Messages, tools and turns when recorded. Rotated history and subagent events have limited coverage.</td></tr>
         <tr><td>Cursor</td><td><code>~/.cursor/projects</code></td><td>Current main IDE JSONL transcripts. Text messages appear in recording order.</td></tr>
         <tr><td>Windsurf</td><td><code>~/.windsurf/transcripts</code></td><td>Reads completed prompts and responses from existing Cascade JSONL hook output. Flowlight does not install hooks. The recordings do not carry reliable event timestamps.</td></tr>
@@ -151,8 +151,8 @@ open build/Build/Products/Release/Flowlight.app</pre>
         <tr><td>ZCode</td><td>Unavailable</td><td>No verified local recording or session export.</td></tr>
         <tr><td>Zed</td><td>Unavailable</td><td>Native threads use a local database. Zed can also open a thread as Markdown.</td></tr>
       </table>
-      <p>Use <strong>Execution flow</strong>, <strong>Relationships</strong> and <strong>Search steps</strong> to explore available events. Nearby links open retained <strong>Inspect</strong> or <strong>History</strong> records with matching time, agent and destination. Attribution to an individual step is unverified.</p>
-      <p>Replay reads local recordings in bounded batches. It indexes the latest 2,000 supported events per session and reads excerpts from the authorized source on demand. Earlier events remain in the source files. Playback is read-only. Removing a folder also clears its local Replay index.</p>
+      <p>Use <strong>Execution flow</strong>, <strong>Relationships</strong> and <strong>Search steps</strong> to explore recorded events. When a captured provider exchange contains a uniquely matching recorded tool call or result, Replay links to that exchange in <strong>Inspect</strong>. Nearby links show traffic from the corresponding time window without attributing it to a specific step.</p>
+      <p>Playback starts at the first indexed step. Scroll to load more events. Replay reads local recordings in bounded batches and retrieves excerpts from the authorized source on demand. Playback is read-only. Removing a folder also clears its local Replay index.</p>
 
       <h2 id="tools">Tools &amp; MCP servers</h2>
       <p>Agents do much of their work through other processes: a shell tool runs <code>curl</code>, <code>git</code> or <code>npm</code>, and MCP

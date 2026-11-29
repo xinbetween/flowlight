@@ -202,7 +202,7 @@ struct AgentAdvisoryScanner {
     private static let prunedNames: Set<String> = [
         ".git", "node_modules", "vendor", "target", "build", "deriveddata", ".next", "dist", "venv", ".venv",
         "pods", "carthage", "__pycache__", "library", ".trash", "applications",
-        "desktop", "documents", "downloads", "movies", "music", "pictures", "icloud drive"
+        "desktop", "documents", "downloads", "movies", "music", "pictures", "icloud drive", "mcp-auth.json"
     ]
     private static let privateDataWords: Set<String> = [
         "transcript", "transcripts", "session", "sessions", "history", "histories", "log", "logs", "cache", "caches",
@@ -221,8 +221,12 @@ struct AgentAdvisoryScanner {
         let anchor = URL(fileURLWithPath: "/", isDirectory: true)
         let mcpAgents = ["Claude Code": "claude", "Claude": "claude", "Cursor": "cursor",
                          "Windsurf": "windsurf", "Visual Studio Code": "vscode", "Codex": "codex",
-                         "Zed": "zed", "Gemini CLI": "gemini"]
-        var files: [String: SettingsFile] = [:]
+                         "Zed": "zed", "Gemini CLI": "gemini", AgentCatalog.pi.name: AgentCatalog.pi.canonicalID]
+        let piSettings = AgentCatalog.piUserSettings
+        var files: [String: SettingsFile] = [
+            piSettings: SettingsFile(components: piSettings.split(separator: "/").map(String.init),
+                                     agent: AgentCatalog.pi.canonicalID)
+        ]
         for file in AgentGatewayConfigReader.settingsPaths {
             files[file.path] = SettingsFile(components: file.path.split(separator: "/").map(String.init), agent: file.agent)
         }
@@ -232,7 +236,7 @@ struct AgentAdvisoryScanner {
             let keys: [String]
             switch file.format {
             case .json(let names): keys = names
-            case .claudeCode: keys = ["mcpServers"]
+            case .claudeCode, .pi: keys = ["mcpServers"]
             case .codexTOML: keys = []
             }
             files[components.joined(separator: "/")] = SettingsFile(components: components, agent: agent, mcpKeys: keys)
@@ -284,14 +288,16 @@ struct AgentAdvisoryScanner {
                 }
                 return (rebased, false, library)
             }
-            let agent = AgentAdvisoryScanner.directoryAgents[root.lastPathComponent]
-                ?? rebased.first { $0.matched && ($0.library || $0.file.components.count == 1) }?.file.agent
+            let piSettingsRoot = rebased.contains { $0.matched && $0.file.agent == AgentCatalog.pi.canonicalID }
+            let agent = piSettingsRoot ? AgentCatalog.pi.canonicalID
+                : AgentAdvisoryScanner.directoryAgents[root.lastPathComponent]
+                    ?? rebased.first { $0.matched && ($0.library || $0.file.components.count == 1) }?.file.agent
             rootAgent = agent
             exact = rebased.filter { agent == nil || $0.matched }.map(\.file)
             exactPaths = Set(exact.map(\.components))
             if let agent {
-                // Even a selected Library settings folder remains limited to registered files.
-                directories = rebased.contains { $0.matched && $0.library } ? [] : [([], agent)]
+                // A selected Pi or Library settings folder remains limited to registered files.
+                directories = piSettingsRoot || rebased.contains { $0.matched && $0.library } ? [] : [([], agent)]
             } else {
                 directories = AgentAdvisoryScanner.directoryAgents.sorted { $0.key < $1.key }.map { ([$0.key], $0.value) }
             }

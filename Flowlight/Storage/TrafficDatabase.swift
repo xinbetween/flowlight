@@ -422,6 +422,8 @@ final class TrafficDatabase: @unchecked Sendable {
     private let conn: SQLiteConnection
     let url: URL
     /// Published by this writer after committed capture deletions. Capture inserts and unrelated writes do not invalidate previews.
+    private let exchangeInsertion = PassthroughSubject<(app: String, time: Date), Never>()
+    var exchangeInsertions: AnyPublisher<(app: String, time: Date), Never> { exchangeInsertion.eraseToAnyPublisher() }
     private let exchangeRemoval = CurrentValueSubject<UInt64, Never>(0)
     var exchangeRemovalRevision: UInt64 { exchangeRemoval.value }
     var exchangeRemovalRevisions: AnyPublisher<UInt64, Never> { exchangeRemoval.eraseToAnyPublisher() }
@@ -431,6 +433,7 @@ final class TrafficDatabase: @unchecked Sendable {
     private var nextTrafficReceiptPrune: Int64 = 0
     /// App-lifetime, credential-free provider settings. The writer queue replaces this whole value atomically.
     private var runtimeProviderProfiles: [ProviderRuntimeProfile] = []
+    private var runtimeProviderEndpointScopes: [String: Set<ProviderInspectionEndpoint>] = [:]
 
     /// Always Application Support, so history survives a build gaining (or losing) the App Group entitlement and
     /// a change of Team ID. The extension never opens the database; it only shares the group for its XPC service.
@@ -2982,7 +2985,11 @@ final class TrafficDatabase: @unchecked Sendable {
 
     /// Replaces one immutable runtime generation. Callers enqueue this on `queue`, alongside inserts and backfills.
     func replaceProviderProfiles(_ profiles: [ProviderRuntimeProfile]) {
+        #if APP_STORE
+        runtimeProviderEndpointScopes = PluginEngine.endpointScopes(profiles)
+        #else
         runtimeProviderProfiles = profiles
+        #endif
     }
 
     func loadPluginManifests() throws -> [PluginManifest] {
@@ -3030,31 +3037,37 @@ final class TrafficDatabase: @unchecked Sendable {
     func backfillPluginFindings(pluginID: String? = nil, since: Date = Date().addingTimeInterval(-14 * 86400), limit: Int = 500) throws -> Int {
         let manifests = PluginEngine.mergedManifests(try loadPluginManifests())
         let active = pluginID.map { id in manifests.filter { $0.id == id } } ?? manifests
-        let evaluable = active.filter { $0.source == .builtIn || (!$0.script.isEmpty && $0.source == .installed) }
+        let evaluable = active.filter {
+            $0.source == .builtIn || (ProductCapabilities.current.scriptPlugins && $0.source == .installed && !$0.script.isEmpty)
+        }
         guard !evaluable.isEmpty else { return 0 }
         let exchanges = try exchanges(since: since, limit: limit)
         let profileSnapshot = runtimeProviderProfiles
+        let endpointScopes = runtimeProviderEndpointScopes
+        let pluginMarks = Array(repeating: "?", count: evaluable.count).joined(separator: ",")
+        let pluginBindings: [SQLValue] = evaluable.map { .text($0.id) }
         var inserted = 0
         try conn.transaction {
-            if let pluginID { try conn.run("DELETE FROM plugin_findings WHERE plugin_id = ?", [.text(pluginID)]) }
-            else if !evaluable.isEmpty {
-                try conn.run("DELETE FROM plugin_findings WHERE plugin_id IN (\(Array(repeating: "?", count: evaluable.count).joined(separator: ",")))", evaluable.map { .text($0.id) })
-            }
             for exchange in exchanges {
-                let before = conn.changes
-                try insertPluginFindings(
-                    PluginEngine.evaluate(exchange, manifests: evaluable, providerProfiles: profileSnapshot),
-                    forExchangeID: exchange.id ?? 0
+                guard let exchangeID = exchange.id else { continue }
+                // Findings outside the bounded backfill window must survive a profile change.
+                try conn.run("DELETE FROM plugin_findings WHERE exchange_id = ? AND plugin_id IN (\(pluginMarks))",
+                             [.int(exchangeID)] + pluginBindings)
+                inserted += try insertPluginFindings(
+                    PluginEngine.evaluate(exchange, manifests: evaluable, providerProfiles: profileSnapshot,
+                                          endpointScopes: endpointScopes),
+                    forExchangeID: exchangeID
                 )
-                inserted += max(0, conn.changes - before)
             }
         }
         return inserted
     }
 
-    func insertPluginFindings(_ findings: [PluginFindingDraft], forExchangeID exchangeID: Int64) throws {
-        guard !findings.isEmpty else { return }
+    @discardableResult
+    func insertPluginFindings(_ findings: [PluginFindingDraft], forExchangeID exchangeID: Int64) throws -> Int {
+        guard !findings.isEmpty else { return 0 }
         let encoder = JSONEncoder()
+        var inserted = 0
         for draft in findings {
             let finding = draft.materialize(exchangeID: exchangeID)
             let evidence = String(decoding: try encoder.encode(finding.evidence), as: UTF8.self)
@@ -3077,7 +3090,9 @@ final class TrafficDatabase: @unchecked Sendable {
                 """, [.text(finding.id), .int(exchangeID), .text(finding.pluginID), .text(finding.pluginVersion), .text(finding.kind.rawValue),
                       .text(finding.severity.rawValue), .text(finding.title), .text(String(finding.summary.prefix(500))), .text(evidence),
                       .text(guardrail), .text(rule), .text(actions), .double(finding.createdAt.timeIntervalSince1970)])
+            inserted += conn.changes
         }
+        return inserted
     }
 
     func pluginFindings(exchangeIDs: [Int64], visibleOnly: Bool = true) throws -> [Int64: [PluginFinding]] {
@@ -3179,11 +3194,15 @@ final class TrafficDatabase: @unchecked Sendable {
                 for manifest in manifests where PluginEngine.builtInManifests.contains(where: { $0.id == manifest.id }) {
                     try savePluginManifest(manifest)
                 }
-                try insertPluginFindings(PluginEngine.evaluateBuiltIns(stored, manifests: manifests), forExchangeID: insertedID)
+                try insertPluginFindings(
+                    PluginEngine.evaluateBuiltIns(stored, manifests: manifests, endpointScopes: runtimeProviderEndpointScopes),
+                    forExchangeID: insertedID
+                )
             } catch {
                 appLog.error("plugin evaluation skipped: \(String(describing: error), privacy: .public)")
             }
         }
+        exchangeInsertion.send((app: e.bundleID, time: e.started))
         evaluateInstalledPluginScripts(exchangeID: insertedID, exchange: e)
         return insertedID
     }
@@ -3617,6 +3636,17 @@ final class TrafficDatabase: @unchecked Sendable {
 
     func exchangeBodies(id: Int64) throws -> (request: Data, response: Data)? {
         try conn.query("SELECT req_body, resp_body FROM http_exchanges WHERE id = ?", [.int(id)]) { ($0.blob(0), $0.blob(1)) }.first
+    }
+
+    enum ExchangeBodySide: Sendable { case request, response }
+
+    /// Check stored length in SQLite so a lookup never materializes an oversized blob.
+    func replayExchangeBody(id: Int64, side: ExchangeBodySide, maxBytes: Int) throws -> Data? {
+        let column = side == .request ? "req_body" : "resp_body"
+        return try conn.query("""
+            SELECT \(column) FROM http_exchanges
+            WHERE id = ? AND length(\(column)) BETWEEN 1 AND ?
+            """, [.int(id), .int(Int64(maxBytes))]) { $0.blob(0) }.first
     }
 
     func pruneExchanges(olderThan cutoff: Date) throws {

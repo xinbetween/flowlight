@@ -110,6 +110,18 @@ final class CopilotReplayParserTests: XCTestCase {
         XCTAssertEqual(try result(event("tool.execution_complete", data: #"{"toolCallId":"call_abc","success":1}"#)), .malformed)
     }
 
+    func testNativeShellToolsRenderTheirRecordedCommand() throws {
+        let bash = event("tool.execution_start", data: #"{"toolCallId":"call_abc","toolName":"bash","arguments":{"command":"git worktree list --porcelain","description":"metadata only"}}"#)
+        XCTAssertEqual(try row(bash).1.toolFamily, .shell)
+        XCTAssertEqual(sections(bash, .toolCall), [.init(kind: .command, text: "git worktree list --porcelain", truncated: false, programLabel: "git")])
+        let powershell = event("tool.execution_start", data: #"{"toolCallId":"call_abc","toolName":"powershell","arguments":{"command":"Set-Example -Password hidden-value"}}"#)
+        XCTAssertEqual(try row(powershell).1.toolFamily, .shell)
+        XCTAssertEqual(sections(powershell, .toolCall), [.init(kind: .command, text: "[Redacted]", truncated: false)])
+        let mcp = event("tool.execution_start", data: #"{"toolCallId":"call_abc","toolName":"bash","mcpConfigServerName":"external","arguments":{"command":"git status"}}"#)
+        XCTAssertEqual(try row(mcp).1.toolFamily, .mcp)
+        XCTAssertEqual(sections(mcp, .toolCall).map(\.kind), [.arguments])
+    }
+
     func testTurnsAndPartialCoverage() throws {
         let begin = event("assistant.turn_start", data: #"{"turnId":"0"}"#)
         let end = event("assistant.turn_end", data: #"{"turnId":"0"}"#)

@@ -364,13 +364,12 @@ struct MenuBarContent: View {
     }
 
     var body: some View {
-        if extensionManager.state.showsMenuBarNotice {
+        if let notice = extensionManager.recoveryNotice() {
             Button {
                 nav.showSources(.collector)
                 mainWindowPresenter.present { openWindow(id: "main") }
             } label: {
-                Label(L("Restart or reinstall the filter to finish the update"),
-                      systemImage: "exclamationmark.triangle.fill")
+                Label(notice, systemImage: "exclamationmark.triangle.fill")
             }
             .help(L("Open the filter update notice in Flowlight"))
             Divider()

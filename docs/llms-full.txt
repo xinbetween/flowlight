@@ -254,7 +254,7 @@ open build/Build/Products/Release/Flowlight.app
 
  Codex~/.codexActive and archived JSONL rollouts, including recorded messages, tools and turns.
 
- Claude Code~/.claude/projectsMain project transcripts. Messages and supported standalone tool records.
+ Claude Code~/.claude/projectsChoose a project to see its main sessions. Replay shows messages and supported standalone tool records.
 
  GitHub Copilot~/.copilot/session-stateCanonical CLI and desktop events.jsonl. Messages, tools and turns when recorded. Rotated history and subagent events have limited coverage.
 
@@ -284,9 +284,9 @@ open build/Build/Products/Release/Flowlight.app
 
  ZedUnavailableNative threads use a local database. Zed can also open a thread as Markdown.
 
- Use Execution flow, Relationships and Search steps to explore available events. Nearby links open retained Inspect or History records with matching time, agent and destination. Attribution to an individual step is unverified.
+ Use Execution flow, Relationships and Search steps to explore recorded events. When a captured provider exchange contains a uniquely matching recorded tool call or result, Replay links to that exchange in Inspect. Nearby links show traffic from the corresponding time window without attributing it to a specific step.
 
- Replay reads local recordings in bounded batches. It indexes the latest 2,000 supported events per session and reads excerpts from the authorized source on demand. Earlier events remain in the source files. Playback is read-only. Removing a folder also clears its local Replay index.
+ Playback starts at the first indexed step. Scroll to load more events. Replay reads local recordings in bounded batches and retrieves excerpts from the authorized source on demand. Playback is read-only. Removing a folder also clears its local Replay index.
 
  Tools & MCP servers
 
@@ -1114,7 +1114,7 @@ Open-source network intelligence · macOS 15+ · GPL-3.0 · No usage telemetry
 
  Monitor how AI agents use the network
 
- Flowlight recognizes 16 agents by name and classifies other processes that contact one of
+ Flowlight recognizes 17 agents by name and classifies other processes that contact one of
  27 known LLM API providers. Browser traffic is excluded from automatic agent classification.
 
  Claude CodeCodexCursor

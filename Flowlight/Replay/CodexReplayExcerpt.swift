@@ -3,12 +3,20 @@ import Foundation
 
 struct ReplayExcerptSection: Equatable, Sendable {
     enum Kind: String, Sendable {
-        case message, invocation, arguments, result, requestedFiles, reportedFiles
+        case message, invocation, command, arguments, result, requestedFiles, reportedFiles
     }
 
     let kind: Kind
     let text: String
     let truncated: Bool
+    let programLabel: String?
+
+    init(kind: Kind, text: String, truncated: Bool, programLabel: String? = nil) {
+        self.kind = kind
+        self.text = text
+        self.truncated = truncated
+        self.programLabel = programLabel
+    }
 }
 
 /// Renders a single verified rollout line into transient plain text. No filesystem or tool access.
@@ -94,8 +102,20 @@ enum CodexReplayExcerpt {
             let custom = type == "custom_tool_call"
             let name = payload["name"] as? String
             let invocation = one(.invocation, joined([field(payload["namespace"]), field(name)], separator: "/"))
+            let defaultNamespace = payload["namespace"] == nil || payload["namespace"] is NSNull
             // The custom apply_patch input includes the complete diff. File records supply its operations.
             if custom && name == "apply_patch" { return invocation }
+            if custom && name == "exec" {
+                // The input is source code. Expose only a proven, decoded shell command.
+                guard defaultNamespace, let input = payload["input"] as? String,
+                      let shell = CodexCodeModeShell.decode(input) else { return invocation }
+                return shellCommand(shell.command, workingDirectory: shell.workingDirectory)
+            }
+            if !custom && defaultNamespace && name == ReplayBuiltInTool.execCommand.rawValue,
+               let input = payload["arguments"] as? String, let arguments = CodexReplayStep.commandArguments(input),
+               let command = arguments.command {
+                return shellCommand(command, workingDirectory: arguments.workingDirectory)
+            }
             return invocation + one(.arguments, jsonOrText(payload[custom ? "input" : "arguments"], requireJSON: !custom))
         case "function_call_output", "custom_tool_call_output":
             return one(.result, output(payload["output"]))
@@ -144,29 +164,52 @@ enum CodexReplayExcerpt {
     }
 
     private static func shellInvocation(_ fields: Object) -> [ReplayExcerptSection] {
-        let command: Preview?
-        if let words = fields["command"] as? [String] {
-            command = shellArguments(words)
-        } else {
-            command = field(fields["command"])
-        }
-        let directory = field(fields["working_directory"] ?? fields["cwd"])
+        let directory = (fields["working_directory"] ?? fields["cwd"]) as? String
         // Raw interactive input can be a response to an unrecorded password prompt.
-        return one(.invocation, command) + one(.arguments, directory?.labeled("Working directory"))
+        if let words = fields["command"] as? [String] { return shellCommand(words, workingDirectory: directory) }
+        if let command = fields["command"] as? String { return shellCommand(command, workingDirectory: directory) }
+        return shellDirectory(directory)
     }
 
-    private static func shellArguments(_ words: [String]) -> Preview? {
-        guard !words.isEmpty else { return nil }
-        guard words.count <= 64 else { return .omitted }
-        // Scan across argv boundaries for options such as --password followed by a separate value.
-        guard let combined = plaintext(words.joined(separator: " ")) else { return nil }
-        if combined.truncated || combined.text == redacted || combined.text == binary { return combined }
-        let sanitized = words.map { plaintext($0)?.text ?? "" }
-        // JSON quoting preserves argument boundaries, including literal spaces and line breaks.
-        guard let encoded = try? JSONSerialization.data(withJSONObject: sanitized, options: [.withoutEscapingSlashes]) else {
-            return .omitted
+    /// Render a command from an adapter's explicitly recorded shell tool input.
+    static func shellCommand(_ command: String, workingDirectory: String? = nil, powerShell: Bool = false) -> [ReplayExcerptSection] {
+        let directory = shellDirectory(workingDirectory)
+        guard let plain = plaintext(command, powerShell: powerShell) else { return directory }
+        let words = powerShell || plain.truncated ? nil : ReplayShellSyntax.literalWords(command)
+        // Shell quote concatenation can split credential names and values in the raw source.
+        let decoded = words.flatMap { plaintext($0.joined(separator: " ")) }
+        let preview = decoded.flatMap { isWithheld($0) ? $0 : nil } ?? plain
+        let program = words.flatMap(ReplayShellSyntax.programLabel)
+        return one(.command, preview, redactNativeIDs: true, programLabel: program) + directory
+    }
+
+    /// Render argv with its boundaries intact, unwrapping only the established system shell forms.
+    static func shellCommand(_ words: [String], workingDirectory: String? = nil) -> [ReplayExcerptSection] {
+        let directory = shellDirectory(workingDirectory)
+        guard !words.isEmpty else { return directory }
+        guard words.count <= 64, words.reduce(words.count - 1, { $0 + $1.utf8.count }) <= maximumFieldBytes else {
+            return one(.command, .omitted) + directory
         }
-        return .init(text: String(decoding: encoded, as: UTF8.self))
+        if let command = ReplayShellSyntax.wrappedCommand(words) { return shellCommand(command, workingDirectory: workingDirectory) }
+        let program = ReplayShellSyntax.programLabel(words)
+        // Scan across argv boundaries for options such as --password followed by a separate value.
+        if let combined = plaintext(words.joined(separator: " ")), isWithheld(combined) {
+            return one(.command, combined, programLabel: program) + directory
+        }
+        let sanitized = words.map { plaintext($0)?.text ?? "" }
+        guard let encoded = try? JSONSerialization.data(withJSONObject: sanitized, options: [.withoutEscapingSlashes]) else {
+            return one(.command, .omitted) + directory
+        }
+        let preview = Preview(text: String(decoding: encoded, as: UTF8.self))
+        return one(.command, preview, redactNativeIDs: true, programLabel: program) + directory
+    }
+
+    private static func shellDirectory(_ path: String?) -> [ReplayExcerptSection] {
+        one(.arguments, field(path)?.labeled("Working directory"), redactNativeIDs: true)
+    }
+
+    private static func isWithheld(_ preview: Preview) -> Bool {
+        preview.truncated || preview.text == redacted || preview.text == binary
     }
 
     private static func shellResult(_ fields: Object) -> Preview? {
@@ -262,7 +305,8 @@ enum CodexReplayExcerpt {
 
     private static let nativeID = try! NSRegularExpression(pattern: #"(?i)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|\b(?:toolu|srvtoolu|msg|req|session|sess)_[a-z0-9_-]+"#)
 
-    private static func one(_ kind: Kind, _ candidate: Preview?, redactNativeIDs: Bool = false) -> [ReplayExcerptSection] {
+    private static func one(_ kind: Kind, _ candidate: Preview?, redactNativeIDs: Bool = false,
+                            programLabel: String? = nil) -> [ReplayExcerptSection] {
         guard let candidate, !candidate.text.isEmpty else { return [] }
         let preview: Preview
         if redactNativeIDs {
@@ -273,7 +317,7 @@ enum CodexReplayExcerpt {
             preview = candidate
         }
         guard preview.text.utf8.count > maximumSectionBytes else {
-            return [.init(kind: kind, text: preview.text, truncated: preview.truncated)]
+            return [.init(kind: kind, text: preview.text, truncated: preview.truncated, programLabel: programLabel)]
         }
         // The underlying fields have been inspected completely. Clip only sanitized text.
         var end = preview.text.unicodeScalars.startIndex
@@ -283,7 +327,7 @@ enum CodexReplayExcerpt {
             if remaining < 0 { break }
             preview.text.unicodeScalars.formIndex(after: &end)
         }
-        return [.init(kind: kind, text: String(preview.text.unicodeScalars[..<end]), truncated: true)]
+        return [.init(kind: kind, text: String(preview.text.unicodeScalars[..<end]), truncated: true, programLabel: programLabel)]
     }
 
     private static func joined(_ parts: [Preview?], separator: String = "\n") -> Preview? {
@@ -322,7 +366,7 @@ enum CodexReplayExcerpt {
     }
 
     private static func field(_ value: Any?) -> Preview? {
-        (value as? String).flatMap(plaintext)
+        (value as? String).flatMap { plaintext($0) }
     }
 
     private static func jsonOrText(_ value: Any?, requireJSON: Bool = false) -> Preview? {
@@ -420,7 +464,7 @@ enum CodexReplayExcerpt {
         return sensitiveSuffixes.contains { normalized.hasSuffix($0) || normalized.hasSuffix($0 + "s") }
     }
 
-    private static func plaintext(_ value: String) -> Preview? {
+    private static func plaintext(_ value: String, powerShell: Bool = false) -> Preview? {
         guard value.utf8.count <= maximumFieldBytes else { return .omitted }
         guard !value.unicodeScalars.contains(where: { $0.value == 0 || $0.value == 0xfffd }) else {
             return .init(text: binary)
@@ -440,7 +484,8 @@ enum CodexReplayExcerpt {
             .replacingOccurrences(of: "\\\n", with: "")
         // Recognize URL-encoded markers without replacing what the record actually displayed.
         for _ in 0...2 {
-            if matches(credentialPattern, inspected) || matches(unsafeURL, inspected) {
+            if matches(credentialPattern, inspected) || matches(unsafeURL, inspected) ||
+                (powerShell && matches(powerShellCredentialParameter, inspected)) {
                 // The end of a free-text credential can be ambiguous (quoted or multiline).
                 return .init(text: redacted)
             }
@@ -465,6 +510,9 @@ enum CodexReplayExcerpt {
           | (?:^|\s)["']?(?:--(?:[A-Z0-9_-]{0,96}[-_])?(?:password|passwd|passphrase|token|api[-_]?key|secret|credential|user|cookie|oauth2-bearer|proxy-user)|-[ubU])["']?(?=\s|=|$)
         )
         """#)
+    private static let powerShellCredentialParameter = try! NSRegularExpression(
+        pattern: #"(?i)(?:^|\s)-[A-Z0-9_-]{0,64}(?:password|passwd|passphrase|token|api[-_]?key|secret|credentials?|cookie)(?=\s|:|=|$)"#
+    )
     // Any URL userinfo, query, or fragment may carry a credential under an application-specific key.
     private static let unsafeURL = try! NSRegularExpression(pattern: #"(?i)(?:[a-z][a-z0-9+.-]{0,31}:)?//[^\s/"'<>?#]*@|[a-z][a-z0-9+.-]{0,31}://[^\s"'<>]*[?#]"#)
     private static let ansiPattern = try! NSRegularExpression(pattern: #"(?:\x1B\[|\x{009B})[0-?]*[ -/]*[@-~]|(?:\x1B\]|\x{009D})[^\x07\x1B\x{009C}]*(?:\x07|\x1B\\|\x{009C})"#)

@@ -477,6 +477,10 @@ struct AgentsView: View {
                 focusMenu(for: item)
                 Divider()
                 RuleMenuItems(app: (id, item.name))
+                #if APP_STORE
+                Divider()
+                Button(L("Open Inspect Setup")) { nav.showInspectionSetup() }
+                #else
                 if let known = AgentCatalog.knownAgent(bundleID: id, appName: item.name), known.configRecipe != nil {
                     Divider()
                     if monitor.inspection.monitoredAgents.contains(known.name) {
@@ -491,6 +495,7 @@ struct AgentsView: View {
                         }
                     }
                 }
+                #endif
             }
         } primaryAction: { ids in
             if let id = ids.first { openAgent(id) }
@@ -795,6 +800,9 @@ private struct AgentInventoryStatusDetail: View {
 /// (it may pin its certificates, or a shell variable may be overriding the file).
 struct AlwaysMonitorBanner: View {
     @ObservedObject var inspection: InspectionController
+    #if APP_STORE
+    @EnvironmentObject private var nav: AppNavigation
+    #endif
     let candidates: [Candidate]
     /// Marketing-screenshot mode: real inspection state doesn't exist under the demo database, so show a
     /// representative banner with sample agents. Set only by the screenshot launch argument.
@@ -821,7 +829,12 @@ struct AlwaysMonitorBanner: View {
         Set(candidates.filter { !$0.routed && inspection.monitoredAgents.contains($0.name) }.map(\.name))
     }
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        #if APP_STORE
+        if !DemoData.isEnabled && !suggestions.isEmpty {
+            card { ForEach(suggestions, id: \.self) { name in suggestion(name) } }
+        }
+        #else
         if demo {
             card { demoContent }
         } else {
@@ -834,6 +847,7 @@ struct AlwaysMonitorBanner: View {
                 }
             }
         }
+        #endif
     }
 
     private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
@@ -843,6 +857,7 @@ struct AlwaysMonitorBanner: View {
             .flCard(accent: true)
     }
 
+    #if !APP_STORE
     /// A representative banner for the marketing screenshot: one agent to offer, two already monitored (one not yet
     /// routed). Buttons are inert — nothing is really being monitored under the demo database.
     private var demoContent: some View {
@@ -896,17 +911,31 @@ struct AlwaysMonitorBanner: View {
         }
     }
 
+    #endif
+
     private func suggestion(_ name: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "bolt.horizontal.circle").foregroundStyle(FL.accent)
             VStack(alignment: .leading, spacing: 6) {
+                #if APP_STORE
+                Text(L("Flowlight saw %@ connect to a model provider, with no inspected requests in this window.", name))
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(L("To inspect supported requests, follow Inspect Setup and configure the proxy manually in the client or its shell."))
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                #else
                 Text(L("%@ is reaching its model provider directly, so Flowlight can't see what it sends.", name))
                     .fixedSize(horizontal: false, vertical: true)
                 Text(L("Always monitor it to add the proxy to %@'s own settings, so it routes through Flowlight on every launch. Flowlight removes this again when inspection is off.", name))
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                #endif
                 HStack(spacing: 8) {
+                    #if APP_STORE
+                    Button(L("Open Inspect Setup")) { nav.showInspectionSetup() }
+                        .controlSize(.small).buttonStyle(.borderedProminent)
+                    #else
                     Button(L("Always Monitor %@", name)) { inspection.setAlwaysMonitor(true, agent: name) }
                         .controlSize(.small).buttonStyle(.borderedProminent)
+                    #endif
                     Button(L("Not Now")) { dismissedSuggestions.insert(name) }
                         .controlSize(.small)
                 }
@@ -1932,6 +1961,9 @@ struct InspectionHint: View {
     }
 
     private var message: String {
+        if AgentCatalog.knownAgent(bundleID: bundleID, appName: agent) == AgentCatalog.pi, !seen {
+            return L("Inspect shows %@ requests that reach Flowlight’s HTTPS proxy. Review Inspect setup for your provider or launcher.", agent)
+        }
         #if APP_STORE
         if !inspecting {
             return L("Flowlight sees %@'s connections, but not what's inside them. Turn on HTTPS inspection to see %@.", agent, what)

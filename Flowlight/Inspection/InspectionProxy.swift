@@ -505,7 +505,9 @@ final class InspectionProxy: @unchecked Sendable {
         let gate = mocks.isEmpty && intervene == nil ? nil : MockGate(host: flow.host, rules: mocks)
         gate?.intervene = intervene
         let responseTransform = responseInterventions(flow)
-        let responseGate = responseTransform.map { ResponseGate(transform: $0.transform, shouldTransform: $0.shouldTransform) }
+        let responseGate = responseTransform.map {
+            ResponseGate(transform: $0.transform, shouldTransform: $0.shouldTransform, acceptsResponseHead: $0.acceptsResponseHead)
+        }
         var ended = false
         let finish: (String?) -> Void = { [weak self] note in
             guard !ended else { return }

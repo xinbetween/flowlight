@@ -9,10 +9,9 @@ final class CoverageTests: XCTestCase {
     }
 
     private func build(_ rows: [BreakdownRow], inspected: Set<String> = [], excluded: Set<String> = [],
-                       mode: CaptureMode = .networkExtension, fellBack: Bool = false,
-                       inspectionOn: Bool = true) -> [AppCoverage] {
-        CoverageReport.build(rows: rows, inspected: inspected, excluded: excluded, mode: mode,
-                             fellBack: fellBack, inspectionOn: inspectionOn, isDemo: false)
+                       capture: AppCoverage.Capture = .filter, inspectionOn: Bool = true) -> [AppCoverage] {
+        CoverageReport.build(rows: rows, inspected: inspected, excluded: excluded, capture: capture,
+                             inspectionOn: inspectionOn)
     }
 
     /// Naming is measured in bytes, not connections. One unnamed connection carrying a gigabyte is a bigger
@@ -52,12 +51,15 @@ final class CoverageTests: XCTestCase {
         XCTAssertTrue(build([row("a", "App", domain: "x.com", bytes: 10)], inspectionOn: false)[0].isComplete)
     }
 
-    /// The sampler misses whole connections rather than some bytes of them, so no percentage can express it.
-    /// Falling back to it counts the same way: what is on screen came from the sampler either way.
-    func testTheSamplerAndAFallbackBothCountAsSampled() {
-        XCTAssertEqual(build([row("a", "App", domain: "x.com", bytes: 10)], mode: .nettop)[0].capture, .sampler)
-        XCTAssertEqual(build([row("a", "App", domain: "x.com", bytes: 10)], fellBack: true)[0].capture, .fellBack)
-        XCTAssertFalse(build([row("a", "App", domain: "x.com", bytes: 10)], inspected: ["a"], mode: .nettop)[0].isComplete)
+    func testLimitedCapturePreservesHistoryAndDoesNotCountAsComplete() {
+        let recorded = row("a", "App", domain: "x.com", bytes: 10)
+        for capture in [AppCoverage.Capture.sampler, .fellBack, .unavailable] {
+            let coverage = build([recorded], inspected: ["a"], capture: capture)[0]
+            XCTAssertEqual(coverage.capture, capture)
+            XCTAssertEqual(coverage.bytes, 10)
+            XCTAssertEqual(coverage.named, 1)
+            XCTAssertFalse(coverage.isComplete)
+        }
     }
 
     /// The overall figure is a share of bytes, not an average of percentages: an app moving a gigabyte and one

@@ -4,6 +4,190 @@ import XCTest
 final class ReplayAdapterBackendTests: XCTestCase {
     private let id = UUID(uuidString: "7c1e2a90-1b2c-4d5e-8f90-a1b2c3d4e5f6")!
 
+    private let piSession = "native_test.session-1"
+    private let piTime = "2026-11-28T12:00:00.000Z"
+
+    private func piRow(_ entry: String, parent: String?, timestamp: String? = nil, body: String) -> String {
+        let parentJSON = parent.map { "\"\($0)\"" } ?? "null"
+        return #"{"id":"\#(entry)","parentId":\#(parentJSON),"timestamp":"\#(timestamp ?? piTime)",\#(body)}"# + "\n"
+    }
+
+    private func piHeader(id: String? = nil, version: Int = 3) -> String {
+        #"{"type":"session","version":\#(version),"id":"\#(id ?? piSession)","timestamp":"\#(piTime)","cwd":"/private/test-workspace","parentSession":"/private/retain-no-parent-path"}"# + "\n"
+    }
+
+    private func piFixture(_ root: URL) throws -> URL {
+        let project = root.appendingPathComponent("--private-test-workspace--")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        return project.appendingPathComponent("2026-11-28T12-00-00-000Z_\(piSession).jsonl")
+    }
+
+    private func append(_ text: String, to file: URL) throws {
+        let handle = try FileHandle(forWritingTo: file)
+        defer { try? handle.close() }
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(text.utf8))
+    }
+
+    func testPiReplayPersistsAppendCursorInFileOrderAndAuthenticatesBranchExcerpts() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("pi-replay-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = try piFixture(root)
+        let storage = root.appendingPathComponent("index.sqlite")
+        let first = piRow("decafbad", parent: nil, body: #""type":"message","message":{"role":"user","content":"Fixture original"}"#)
+        let padding = String(repeating: "p", count: 3_000)
+        let before = piRow("1234abcd", parent: "decafbad", body: #""type":"custom","customType":"fixture","data":"\#(padding)""#)
+        let call = piRow("aabbccee", parent: "1234abcd", body: #""type":"message","message":{"role":"assistant","content":[{"type":"toolCall","id":"private-call-id","name":"bash","arguments":{"command":"pwd"}}]}"#)
+        let result = piRow("12344321", parent: "aabbccee", body: #""type":"message","message":{"role":"toolResult","toolCallId":"private-call-id","toolName":"bash","content":[{"type":"text","text":"Fixture result"}],"isError":false}"#)
+        let after = piRow("ab12cd34", parent: "12344321", body: #""type":"custom","customType":"fixture","data":"\#(padding + padding)""#)
+        let branch = piRow("deadbeef", parent: "decafbad", timestamp: "2026-11-28T11:59:59.000Z",
+                           body: #""type":"message","message":{"role":"assistant","content":[{"type":"text","text":"Fixture branch"}]}"#)
+        let input = piHeader() + first + before + call + result + after
+        try Data(input.utf8).write(to: file)
+        let source = try CodexRolloutSource(root: root, layout: .pi)
+        let cancel = TrafficReadCancellation()
+        let grant = CodexReplayIngestor.Grant(id: UUID(), tokenKey: UUID(), identity: source.identity,
+                                             bookmark: nil, selectedAt: .now, backfill: true, paused: false)
+        let initial = CodexReplayIngestor(storageURL: storage, layout: .pi)
+        let session = try XCTUnwrap(initial.scan(root: root, grant: grant, cancellation: cancel).sessions.first)
+        XCTAssertEqual(session.eventCount, 3)
+        XCTAssertFalse(session.canPairCalls)
+        try append(String(branch.dropLast()), to: file)
+        let partial = try XCTUnwrap(initial.scan(root: root, grant: grant, cancellation: cancel).sessions.first)
+        XCTAssertEqual(partial.eventCount, 3)
+        XCTAssertTrue(partial.coverage.issues.contains(.incompleteRecord))
+        try append("\n", to: file)
+        let resumed = CodexReplayIngestor(storageURL: storage, layout: .pi)
+        let completedBranch = try XCTUnwrap(resumed.scan(root: root, grant: grant, cancellation: cancel).sessions.first)
+        XCTAssertEqual(completedBranch.eventCount, 4)
+        XCTAssertEqual(completedBranch.sourceRevision, session.sourceRevision)
+        let summary = piRow("abcdef12", parent: nil, body: #""type":"branch_summary","fromId":"deadbeef","summary":"Fixture branch summary""#)
+        try append(summary, to: file)
+        let completed = try XCTUnwrap(resumed.scan(root: root, grant: grant, cancellation: cancel).sessions.first)
+        XCTAssertEqual(completed.sourceRevision, session.sourceRevision)
+        XCTAssertEqual(completed.id, session.id)
+        XCTAssertEqual(completed.eventCount, 5)
+        XCTAssertTrue(completed.isLive)
+        XCTAssertFalse(completed.coverage.issues.contains(.incompleteRecord))
+        let events = try resumed.events(root: root, grant: grant, sessionID: completed.id, offset: 1, limit: 4,
+                                        expectedSourceRevision: completed.sourceRevision, cancellation: cancel)
+        XCTAssertEqual(events.map(\.kind), [.toolCall, .toolResult, .assistantMessage, .transcriptBlock])
+        guard events.count == 4 else { return }
+        XCTAssertTrue(events.allSatisfy { $0.callID == nil })
+        XCTAssertEqual(events.map { $0.stepMetadata?.piBranchTransition }, [nil, nil, .differentParent, .summary])
+        XCTAssertEqual(try resumed.eventOffset(root: root, grant: grant, sessionID: completed.id,
+                                               revision: completed.sourceRevision, eventID: events[3].id,
+                                               expectedWindowStart: 0, cancellation: cancel), 4)
+        let excerpts = try resumed.excerpts(root: root, grant: grant, sessionID: completed.id,
+                                            revision: completed.sourceRevision, eventIDs: [events[1].id, events[3].id], cancellation: cancel)
+        XCTAssertEqual(excerpts[events[1].id]?.map(\.text), ["Fixture result"])
+        XCTAssertEqual(excerpts[events[3].id]?.map(\.text), ["Fixture branch summary"])
+
+        // Change an indexed line outside the sampled prefix windows and grow the file.
+        // Snapshot validation still permits a read, but the selected line fails its keyed proof.
+        let replacement = Data(result.replacingOccurrences(of: "Fixture result", with: "Fixture forged").utf8)
+        let writer = try FileHandle(forWritingTo: file)
+        defer { try? writer.close() }
+        try writer.seek(toOffset: UInt64((piHeader() + first + before + call).utf8.count))
+        try writer.write(contentsOf: replacement)
+        try append(piRow("7654cafe", parent: "abcdef12", body: #""type":"thinking_level_change","thinkingLevel":"off""#), to: file)
+        let tampered = try resumed.excerpts(root: root, grant: grant, sessionID: completed.id,
+                                             revision: completed.sourceRevision, eventIDs: [events[1].id, events[3].id], cancellation: cancel)
+        XCTAssertNil(tampered[events[1].id])
+        XCTAssertEqual(tampered[events[3].id]?.map(\.text), ["Fixture branch summary"])
+
+        for suffix in ["", "-wal", "-shm"] {
+            if let bytes = try? Data(contentsOf: URL(fileURLWithPath: storage.path + suffix)) {
+                for raw in [piSession, "decafbad", "deadbeef", "abcdef12", "private-call-id", "Fixture original",
+                            "Fixture result", "Fixture branch summary", "/private/test-workspace", "retain-no-parent-path"] {
+                    XCTAssertNil(bytes.range(of: Data(raw.utf8)), raw)
+                }
+            }
+        }
+    }
+
+    func testPiReplayPagesPastEightThousandRecordedSteps() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("pi-long-replay-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = try piFixture(root)
+        let count = 8_200
+        var recording = Data(piHeader().utf8)
+        for step in 0..<count {
+            let parent = step == 0 ? nil : String(format: "%08x", step - 1)
+            let row = piRow(String(format: "%08x", step), parent: parent,
+                            body: #""type":"message","message":{"role":"user","content":"Recorded Pi step \#(step)"}"#)
+            recording.append(contentsOf: row.utf8)
+        }
+        try recording.write(to: file)
+        let source = try CodexRolloutSource(root: root, layout: .pi)
+        let grant = CodexReplayIngestor.Grant(id: UUID(), tokenKey: UUID(), identity: source.identity,
+                                             bookmark: nil, selectedAt: .now, backfill: true, paused: false)
+        let ingest = CodexReplayIngestor(storageURL: root.appendingPathComponent("index.sqlite"), layout: .pi)
+        let cancel = TrafficReadCancellation()
+        var sessions: [ReplaySessionSummary] = []
+        for _ in 0..<24 {
+            sessions = try ingest.scan(root: root, grant: grant, cancellation: cancel).sessions
+            if sessions.first?.eventCount == count { break }
+        }
+        let session = try XCTUnwrap(sessions.first)
+        XCTAssertEqual(session.eventCount, count)
+        XCTAssertFalse(session.coverage.issues.contains(.indexLimit))
+        for offset in [0, count - 1] {
+            let page = try ingest.events(root: root, grant: grant, sessionID: session.id, offset: offset, limit: 1,
+                                         expectedSourceRevision: session.sourceRevision, cancellation: cancel)
+            let event = try XCTUnwrap(page.first)
+            let excerpts = try ingest.excerpts(root: root, grant: grant, sessionID: session.id,
+                                                revision: session.sourceRevision, eventIDs: [event.id], cancellation: cancel)
+            XCTAssertEqual(excerpts[event.id]?.map(\.text), ["Recorded Pi step \(offset)"])
+        }
+    }
+
+    func testPiReplayBaselinesExistingFilesAndRejectsUnverifiedHeaders() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("pi-consent-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = try piFixture(root)
+        let cancel = TrafficReadCancellation()
+        let source = try CodexRolloutSource(root: root, layout: .pi)
+        let old = piRow("decafbad", parent: nil, body: #""type":"message","message":{"role":"user","content":"Before approval"}"#)
+        // The partial line already existed at consent, even though its timestamp is newer.
+        let straddles = piRow("1234abcd", parent: "decafbad", body: #""type":"message","message":{"role":"user","content":"Straddling boundary"}"#)
+        try Data((piHeader() + old + String(straddles.dropLast())).utf8).write(to: file)
+        let selectedAt = try CodexTimestamp.parseUTC("2026-11-28T11:00:00Z").date
+        try FileManager.default.setAttributes([.creationDate: selectedAt.addingTimeInterval(-10)], ofItemAtPath: file.path)
+        let ingest = CodexReplayIngestor(storageURL: root.appendingPathComponent("index.sqlite"), layout: .pi)
+        let grant = CodexReplayIngestor.Grant(id: UUID(), tokenKey: UUID(), identity: source.identity,
+                                             bookmark: nil, selectedAt: selectedAt, backfill: false, paused: false)
+        XCTAssertTrue(try ingest.scan(root: root, grant: grant, cancellation: cancel).sessions.isEmpty)
+        let fresh = piRow("55aaff00", parent: "1234abcd", body: #""type":"message","message":{"role":"assistant","content":[{"type":"text","text":"After approval"}]}"#)
+        let reset = piRow("2314cafe", parent: nil, body: #""type":"message","message":{"role":"user","content":"New root"}"#)
+        let copied = piRow("ab00cd00", parent: "1234abcd", timestamp: "2026-11-27T12:00:00.000Z",
+                           body: #""type":"message","message":{"role":"user","content":"Copied older history","timestamp":9999999999999}"#)
+        try append("\n" + copied + fresh + reset, to: file)
+        let session = try XCTUnwrap(ingest.scan(root: root, grant: grant, cancellation: cancel).sessions.first)
+        XCTAssertEqual(session.eventCount, 2)
+        XCTAssertTrue(session.coverage.issues.contains(.liveOnly))
+        let events = try ingest.events(root: root, grant: grant, sessionID: session.id, offset: 0, limit: 3,
+                                       expectedSourceRevision: session.sourceRevision, cancellation: cancel)
+        XCTAssertEqual(events.map { $0.stepMetadata?.piBranchTransition }, [nil, .newRoot])
+        guard events.count == 2 else { return }
+        let excerpts = try ingest.excerpts(root: root, grant: grant, sessionID: session.id,
+                                            revision: session.sourceRevision, eventIDs: events.map(\.id), cancellation: cancel)
+        XCTAssertEqual(excerpts[events[0].id]?.map(\.text), ["After approval"])
+        var paused = grant
+        paused.paused = true
+        XCTAssertTrue(try ingest.excerpts(root: root, grant: paused, sessionID: session.id,
+                                           revision: session.sourceRevision, eventIDs: events.map(\.id), cancellation: cancel).isEmpty)
+
+        try Data((piHeader(id: "different-session") + fresh).utf8).write(to: file, options: .atomic)
+        let conflict = try ingest.scan(root: root, grant: grant, cancellation: cancel)
+        XCTAssertTrue(conflict.sessions.isEmpty)
+        XCTAssertTrue(conflict.coverage.issues.contains(.conflictingSource))
+        try Data((piHeader(version: 2) + fresh).utf8).write(to: file, options: .atomic)
+        XCTAssertEqual(try ingest.scan(root: root, grant: grant, cancellation: cancel).state, .unsupported)
+        XCTAssertEqual(ReplaySourceKind.resolve(identities: ["@earendil-works/pi-coding-agent"]), .pi)
+        XCTAssertNil(ReplaySourceKind.resolve(identities: ["pi"]))
+    }
+
     private func copilot(_ type: String, data: String) -> String {
         #"{"type":"\#(type)","id":"\#(UUID().uuidString)","parentId":null,"timestamp":"2026-11-27T19:12:01Z","data":\#(data)}"# + "\n"
     }

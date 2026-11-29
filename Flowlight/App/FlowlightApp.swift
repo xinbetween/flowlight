@@ -263,6 +263,10 @@ struct FlowlightApp: App {
         extensionManager.onHeldCopiesChanged = { [weak monitor] expectedVersion in
             monitor?.heldCopiesEvidenceChanged(expectedVersion)
         }
+        extensionManager.onRebootDeferred = { [weak monitor] in monitor?.extensionRebootDeferred() }
+        #if APP_STORE
+        extensionManager.onFilterEnabled = { [weak monitor] in monitor?.reconnectSource() }
+        #endif
 
         // SwiftUI may restore a background-only launch with no window and without rendering the menu-bar label yet.
         // Core services belong to the application lifecycle, not to either presentation path.
@@ -271,11 +275,9 @@ struct FlowlightApp: App {
             monitor.start()
             monitor.applyFocus(focus.scope)
             extensionManager.refresh()
-            #if !APP_STORE
             extensionManager.matchExtensionToApp { check in
                 Task { @MainActor in monitor.extensionVersionCheckCompleted(check) }
             }
-            #endif
             #if !APP_STORE
             updater.start()
             #endif
@@ -434,13 +436,16 @@ private struct ExtensionUpdateRecoveryView: View {
                         .accessibilityIdentifier("extension-update-warning.message")
                 }
             }
-            reinstallFeedback
+            if extensionManager.state != .needsReboot {
+                ExtensionReinstallFeedback(state: monitor.extensionReinstallState)
+                    .font(.callout)
+            }
             HStack {
-                Button(L("Reinstall Filter")) {
-                    monitor.reinstallExtension(using: extensionManager)
+                if extensionManager.state != .needsReboot {
+                    Button(L("Reinstall Filter")) { monitor.reinstallExtension(using: extensionManager) }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!monitor.canReinstallExtension(using: extensionManager))
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(monitor.extensionReinstallState.isInProgress)
                 Button(L("Open Capture Settings")) {
                     nav.showSources(.collector)
                     openWindow(id: "main")
@@ -463,35 +468,39 @@ private struct ExtensionUpdateRecoveryView: View {
         }
     }
 
-    @ViewBuilder
-    private var reinstallFeedback: some View {
-        switch monitor.extensionReinstallState {
-        case .reinstalling:
-            Label(L("Reinstalling the filter, then reconnecting…"), systemImage: "arrow.triangle.2.circlepath")
-                .font(.callout).foregroundStyle(.secondary)
-        case .awaitingApproval:
-            Label(L("Approve the filter update in System Settings, then return to Flowlight."),
-                  systemImage: "gearshape.fill")
-                .font(.callout).foregroundStyle(FL.warning)
-        case .failed(let message):
-            Label(L("Could not reinstall the filter: %@", message), systemImage: "xmark.circle.fill")
-                .font(.callout).foregroundStyle(FL.critical)
-                .accessibilityIdentifier("extension-update-reinstall-error")
-        case .idle, .started, .rebootRequired:
-            EmptyView()
-        }
-    }
-
     private var message: String {
+        if extensionManager.state == .needsReboot { return extensionManager.state.label }
         guard let incident = monitor.extensionUpdateIncident else {
             return L("Flowlight is checking the content filter again.")
         }
-        switch incident.kind {
-        case .identityMismatch:
-            return L("Flowlight %@ is installed, but macOS is still running filter %@. Capture and enforcement are not operating in the selected Network Extension mode. Reinstall the filter now, or restart your Mac to finish the update.",
-                     incident.expected, incident.actual ?? L("unknown"))
-        case .heldCopies:
-            return L("Flowlight %@ is installed, but macOS is still holding an earlier filter copy. Reinstall the filter now, or restart your Mac to finish the update.", incident.expected)
+        return L("%@ You can try reinstalling the filter. macOS may still require a restart.", incident.diagnosis)
+    }
+}
+
+struct ExtensionReinstallFeedback: View {
+    var state: ExtensionReinstallState
+
+    var body: some View {
+        switch state {
+        case .reinstalling:
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(L("Reinstalling the filter, then reconnecting…"))
+            }
+            .foregroundStyle(.secondary)
+        case .awaitingApproval:
+            Label(L("Approve the filter update in System Settings, then return to Flowlight."),
+                  systemImage: "gearshape.fill")
+                .foregroundStyle(FL.warning)
+        case .failed(let message):
+            Label(L("Could not reinstall the filter: %@", message), systemImage: "xmark.circle.fill")
+                .foregroundStyle(FL.critical)
+                .accessibilityIdentifier("extension-update-reinstall-error")
+        case .started:
+            Label(L("Filter reinstalled. Checking whether it can receive traffic…"), systemImage: "arrow.clockwise")
+                .foregroundStyle(.secondary)
+        case .idle, .rebootRequired:
+            EmptyView()
         }
     }
 }
@@ -549,7 +558,7 @@ struct MenuBarLabel: View {
     }
 
     private var hasFilterNotice: Bool {
-        extensionManager.state.showsMenuBarNotice || monitor.extensionUpdateIncident != nil
+        extensionManager.recoveryNotice(for: monitor.extensionUpdateIncident) != nil
     }
 
     private var label: some View {
@@ -587,7 +596,7 @@ struct MenuBarLabel: View {
     }
 
     private var helpTitle: String {
-        if hasFilterNotice { return L("Restart or reinstall the filter to finish the update") }
+        if let notice = extensionManager.recoveryNotice(for: monitor.extensionUpdateIncident) { return notice }
         if monitor.unacknowledgedAlerts > 0 { return L("Review new alerts in Flowlight") }
         return L("Open Flowlight")
     }

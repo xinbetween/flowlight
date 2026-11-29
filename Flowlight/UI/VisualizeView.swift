@@ -203,8 +203,7 @@ enum VisualizeGatewayScope {
         var aliases: Set<String> = [gateway.agent.lowercased()]
         if let known {
             aliases.insert(known.name.lowercased())
-            aliases.formUnion(known.processNames.map { $0.lowercased() })
-            aliases.formUnion(known.bundleIDs.map { $0.lowercased() })
+            aliases.formUnion(known.identifiers.map { $0.lowercased() })
         }
         if let identity {
             aliases.insert(identity.bundleID.lowercased())

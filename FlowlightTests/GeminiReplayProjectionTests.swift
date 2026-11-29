@@ -92,7 +92,7 @@ final class GeminiReplayProjectionTests: XCTestCase {
         XCTAssertFalse(String(decoding: try JSONEncoder().encode(reader.finish().checkpoint), as: UTF8.self).contains("custom-private-name"))
     }
 
-    func testWindowRefillsOlderRowsAfterRewindAndEnforcesStateBound() throws {
+    func testAllRowsRemainReadableThroughStateBoundAndRewind() throws {
         var reader = try Projection.Reader(historicalApproval: true)
         try append(header, to: &reader)
         var firstLine = Data()
@@ -102,10 +102,12 @@ final class GeminiReplayProjectionTests: XCTestCase {
         }
         let full = reader.finish()
         let window = try XCTUnwrap(full.replacement)
-        XCTAssertEqual(window.rows.count, Projection.maximumEvents)
-        XCTAssertEqual(window.start, Projection.maximumEntries - Projection.maximumEvents)
-        XCTAssertEqual(window.rows.first?.event.sequence, Int64(window.start))
-        XCTAssertNil(reader.excerpt(for: "gemini:message:\(Keys.alias(.message, "msg-0").uuidString)"))
+        XCTAssertEqual(window.rows.count, Projection.maximumEntries)
+        XCTAssertEqual(window.start, 0)
+        XCTAssertEqual(window.rows.first?.event.sequence, 0)
+        let oldest = try XCTUnwrap(window.rows.first?.event.id)
+        XCTAssertEqual(reader.sections(for: oldest, exactLine: firstLine, alias: Keys.alias, proof: Keys.proof).map(\.text),
+                       ["fixture-transcript"])
         XCTAssertThrowsError(try append(message("over-the-cap"), to: &reader)) {
             XCTAssertEqual($0 as? GeminiReplayParser.Failure, .stateLimit)
         }
@@ -140,27 +142,34 @@ final class GeminiReplayProjectionTests: XCTestCase {
         XCTAssertEqual(reader.finish().replacement?.rows, [])
     }
 
-    func testRollingWindowAppendPreservesRevisionButRewriteOfEvictedRowRotatesIt() throws {
+    func testAppendBeyondTwoThousandKeepsHistoryAndRewritingOldestRowRotatesRevision() throws {
         var reader = try Projection.Reader(historicalApproval: true)
         try append(header, to: &reader)
-        for i in 0..<Projection.maximumEvents { try append(message("m-\(i)"), to: &reader) }
+        let oldestLine = try append(message("m-0"), to: &reader)
+        for i in 1..<2_000 { try append(message("m-\(i)"), to: &reader) }
         let initial = reader.finish()
         reader = try Projection.Reader(historicalApproval: true, resuming: initial.checkpoint)
         try append(message("appended"), to: &reader)
         let appended = reader.finish()
         XCTAssertTrue(appended.isPureAppend)
         XCTAssertFalse(appended.requiresNewRevision)
-        XCTAssertEqual(appended.firstAppendedSequence, Int64(Projection.maximumEvents))
-        XCTAssertEqual(appended.replacement?.start, 1)
-        XCTAssertEqual(appended.replacement?.rows.dropLast(), initial.replacement?.rows.dropFirst())
+        XCTAssertEqual(appended.firstAppendedSequence, 2_000)
+        XCTAssertEqual(appended.replacement?.start, 0)
+        XCTAssertEqual(appended.replacement?.rows.count, 2_001)
+        XCTAssertEqual(appended.replacement?.rows.dropLast().map(\.event), initial.replacement?.rows.map(\.event))
 
         reader = try Projection.Reader(historicalApproval: true, resuming: appended.checkpoint)
-        try append(#"{"$patch":{"id":"m-0","content":"different old prompt"}}"#, to: &reader)
+        let patch = try append(#"{"$patch":{"id":"m-0","content":"different old prompt"}}"#, to: &reader)
         try append(message("second-append"), to: &reader)
         let rewritten = reader.finish()
         XCTAssertFalse(rewritten.isPureAppend)
         XCTAssertTrue(rewritten.requiresNewRevision)
-        XCTAssertEqual(rewritten.replacement?.start, 2)
+        XCTAssertEqual(rewritten.replacement?.start, 0)
+        XCTAssertEqual(rewritten.replacement?.rows.count, 2_002)
+        let oldestID = try XCTUnwrap(rewritten.replacement?.rows.first?.event.id)
+        XCTAssertTrue(reader.sections(for: oldestID, exactLine: oldestLine, alias: Keys.alias, proof: Keys.proof).isEmpty)
+        XCTAssertEqual(reader.sections(for: oldestID, exactLine: patch, alias: Keys.alias, proof: Keys.proof).map(\.text),
+                       ["different old prompt"])
     }
 
     func testRejectsUnapprovedHistoryGapsInvalidProofAndForeignCheckpoint() throws {

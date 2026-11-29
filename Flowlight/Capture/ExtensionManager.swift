@@ -1,9 +1,7 @@
 import Foundation
 @preconcurrency import NetworkExtension
 import Security
-#if !APP_STORE
 import SystemExtensions
-#endif
 
 /// Coalesces callers that ask the same in-flight system question. Every waiter receives the one authoritative reply;
 /// an overlapping retry must not be handed an empty placeholder and consume the only version probe it will make.
@@ -37,37 +35,50 @@ final class ExtensionManager: NSObject, ObservableObject {
 
     enum State: Equatable {
         case unknown, notInstalled, awaitingApproval, installing, enabled, disabled, failed(String)
-        /// macOS accepted the replacement but will not perform it until the Mac restarts. Nothing the app does
-        /// changes that: the extension's lifecycle belongs to the system, not to this process.
+        /// macOS returned `willCompleteAfterReboot` for a lifecycle request.
         case needsReboot
         var showsMenuBarNotice: Bool { self == .needsReboot }
+        var isChangingFilter: Bool { self == .installing || self == .awaitingApproval }
+        var allowsFilterChanges: Bool { !isChangingFilter && self != .needsReboot }
 
         var label: String {
             switch self {
             case .unknown: return L("Unknown")
-            case .notInstalled:
-                #if APP_STORE
-                return L("Filter disabled")
-                #else
-                return L("Not installed")
-                #endif
+            case .notInstalled: return L("Filter not configured")
             case .awaitingApproval: return L("Waiting for approval in System Settings › General › Login Items & Extensions")
-            case .installing:
-                #if APP_STORE
-                return L("Enabling…")
-                #else
-                return L("Installing…")
-                #endif
+            case .installing: return L("Applying filter change…")
             case .enabled: return L("Filter enabled")
-            case .disabled:
-                #if APP_STORE
-                return L("Filter disabled")
-                #else
-                return L("Installed, filter disabled")
-                #endif
-            case .needsReboot: return L("Restart this Mac to finish replacing the filter")
+            case .disabled: return L("Filter disabled")
+            case .needsReboot: return L("Restart your Mac to finish the filter change")
             case .failed(let m): return L("Failed: %@", m)
             }
+        }
+    }
+
+    /// A lifecycle request takes precedence over earlier preference and properties reads. An explicit deferral
+    /// is terminal for this boot: preference values and an extension that can still answer say nothing about
+    /// whether the deferred install, replacement, or removal finished.
+    struct Lifecycle {
+        private(set) var state: State = .unknown
+        private(set) var revision = 0
+
+        mutating func begin() {
+            revision += 1
+            state = .installing
+        }
+
+        mutating func finish(_ state: State) {
+            if !state.isChangingFilter { revision += 1 }
+            self.state = state
+        }
+
+        func acceptsRead(startedAt revision: Int) -> Bool {
+            self.revision == revision && state.allowsFilterChanges
+        }
+
+        mutating func applyPreferences(_ state: State, startedAt revision: Int) {
+            guard acceptsRead(startedAt: revision) else { return }
+            self.state = state
         }
     }
 
@@ -80,32 +91,40 @@ final class ExtensionManager: NSObject, ObservableObject {
         var expectedVersion: String = ""
         /// Whether a re-activation was started to put the two back in step.
         var repairing = false
-        /// Older copies macOS is holding until the Mac restarts.
-        ///
-        /// This is the state that looked for a long time like a version bug and is not one. After several
-        /// updates, `systemextensionsctl` shows the matching build `activated enabled` and the previous ones
-        /// `terminated waiting to uninstall on reboot`. The version check is then perfectly correct — nothing is
-        /// stale, so nothing is repaired — while macOS, which runs one content filter at a time, has not started
-        /// the new one. The app redials an extension that cannot answer until a restart, six times, and falls
-        /// back to the sampler without ever saying why.
+        /// Copies reported as uninstalling or found by the Developer ID reboot scan. This evidence does not
+        /// establish that macOS has deferred a request from this app until reboot.
         var awaitingReboot: [String] = []
         var installedDescription: String { installed.isEmpty ? L("unknown") : installed.joined(separator: ", ") }
-        /// True when the build that matches this app is installed and enabled, but older ones are still queued
-        /// for removal — which is the case a restart fixes and nothing else does.
-        var needsRestart: Bool {
-            !awaitingReboot.isEmpty && !expectedVersion.isEmpty
+        var hasHeldCopies: Bool {
+            !expectedVersion.isEmpty
                 && installed.contains { ExtensionVersion.compare($0, expectedVersion) == .orderedSame }
+                && awaitingReboot.contains { ExtensionVersion.compare($0, expectedVersion) != .orderedSame }
+        }
+
+        var recoveryIncident: ExtensionUpdateIncident? {
+            if hasHeldCopies { return .init(kind: .heldCopies, actual: nil, expected: expectedVersion) }
+            guard !repairing, ExtensionVersion.isStale(installed: installed, appVersion: expectedVersion) else {
+                return nil
+            }
+            return .init(kind: .identityMismatch, actual: installedDescription, expected: expectedVersion)
         }
     }
 
-    @Published private(set) var state: State = .unknown
+    @Published private var lifecycle = Lifecycle()
+    var state: State { lifecycle.state }
+    var onRebootDeferred: (() -> Void)?
+    var onFilterEnabled: (() -> Void)?
+    var canChangeFilter: Bool { blocker == nil && state.allowsFilterChanges }
+
+    func recoveryNotice(for incident: ExtensionUpdateIncident? = nil) -> String? {
+        if state == .needsReboot { return state.label }
+        guard incident != nil || heldCopiesExpectedVersion != nil else { return nil }
+        return L("The filter update needs attention")
+    }
     /// Ground-truth held-copy evidence from systemextensionsctl. The version-properties API can omit these copies,
     /// so capture keeps this fact long enough for an outage probe to turn it into an actionable restart incident.
-    private(set) var heldCopiesExpectedVersion: String?
+    @Published private(set) var heldCopiesExpectedVersion: String?
     var onHeldCopiesChanged: ((String?) -> Void)?
-    #if APP_STORE
-    private var storeReinstalling = false
-    #endif
 
     /// The instance the app owns. Capture has to be able to ask for a version repair when the connection to the
     /// extension keeps being refused, and it doesn't sit in the view tree where this manager is handed around.
@@ -117,22 +136,18 @@ final class ExtensionManager: NSObject, ObservableObject {
         Self.current = self
     }
 
-    #if !APP_STORE
     /// The properties request in flight, if any. The delegate callbacks are shared with installation requests
     /// and a version check is otherwise indistinguishable from one.
     private var versionCheck: OSSystemExtensionRequest?
-    private var versionCheckResult = VersionCheck()
+    private var versionCheckRevision = 0
     private var versionCheckWaiters = InFlightResultWaiters<VersionCheck>()
     /// The in-flight deactivation, so its completion can be told apart from an activation's or a version check's.
     private var deactivation: OSSystemExtensionRequest?
     /// Set while `reinstall()` is deactivating, so the deactivation's completion re-activates instead of stopping.
     private var reinstalling = false
-    /// The activation half of an explicit reinstall. Keeping its identity separate from an ordinary install lets the
-    /// caller hear the actual lifecycle result instead of a hopeful "started" before macOS has answered.
-    private var reinstallActivation: OSSystemExtensionRequest?
+    private var activation: OSSystemExtensionRequest?
     private var reinstallApprovalRequired: (() -> Void)?
     private var reinstallCompletion: ((ReinstallResult) -> Void)?
-    #endif
 
     /// The host app version, used for app and catalog compatibility.
     nonisolated static var appVersion: String {
@@ -144,13 +159,8 @@ final class ExtensionManager: NSObject, ObservableObject {
     /// The Developer filter can retain its identity across host releases. An unreadable or incomplete embedded
     /// identity cannot establish that the installed filter needs replacement.
     nonisolated static var expectedExtensionVersion: String {
-        #if APP_STORE
-        let directory = "Contents/PlugIns"
-        let product = "\(FlowlightConstants.extensionBundleIdentifier).appex"
-        #else
         let directory = "Contents/Library/SystemExtensions"
         let product = "\(FlowlightConstants.extensionBundleIdentifier).systemextension"
-        #endif
         let url = Bundle.main.bundleURL
             .appendingPathComponent(directory, isDirectory: true)
             .appendingPathComponent(product, isDirectory: true)
@@ -177,13 +187,9 @@ final class ExtensionManager: NSObject, ObservableObject {
 
     var hasEntitlement: Bool { Self.isEntitled }
 
-    /// Developer ID system extensions must live in /Applications; Store app extensions have no such requirement.
+    /// Both distribution channels install their system extension from /Applications.
     var isInApplications: Bool {
-        #if APP_STORE
-        true
-        #else
         Bundle.main.bundlePath.hasPrefix("/Applications/")
-        #endif
     }
 
     /// Why activation cannot work right now, if anything.
@@ -195,71 +201,85 @@ final class ExtensionManager: NSObject, ObservableObject {
             return L("This build isn't signed with the Network Extension entitlement. Build with scripts/build-signed.sh using a team that Apple has granted content-filter-provider-systemextension.")
             #endif
         }
-        #if !APP_STORE
         if !isInApplications { return L("Move Flowlight to /Applications. macOS only activates system extensions from there.") }
-        #endif
         return nil
     }
 
-    /// macOS keeps running the last activated filter. If an app ships a different filter, query the installed
-    /// version and request replacement on a mismatch. App-only upgrades keep the filter identity and make this a no-op.
-    ///
-    /// `completion` is called once, when macOS has finished answering, with what it said. Capture uses it to
-    /// report a repair it has just asked for rather than going quiet for another thirty seconds.
+    /// Ask macOS which filter is installed. Developer ID can request a replacement after a mismatch; Store
+    /// uses the reply as recovery evidence and leaves reinstall to the user.
     func matchExtensionToApp(completion: ((VersionCheck) -> Void)? = nil) {
-        #if APP_STORE
-        completion?(VersionCheck(expectedVersion: Self.expectedExtensionVersion))
-        #else
-        guard hasEntitlement, isInApplications else { completion?(VersionCheck(expectedVersion: Self.expectedExtensionVersion)); return }
+        guard canChangeFilter else { completion?(VersionCheck()); return }
         // One request at a time. Startup, Refresh, and the retry ladder can converge here; every caller waits for
         // the same authoritative answer instead of receiving an empty placeholder that consumes its only probe.
         if let completion { versionCheckWaiters.join(completion) }
         guard versionCheck == nil else { return }
-        versionCheckResult = VersionCheck(expectedVersion: Self.expectedExtensionVersion)
+        versionCheckRevision = lifecycle.revision
         let request = OSSystemExtensionRequest.propertiesRequest(forExtensionWithIdentifier: FlowlightConstants.extensionBundleIdentifier,
                                                                  queue: .main)
         request.delegate = self
         versionCheck = request
         OSSystemExtensionManager.shared.submitRequest(request)
+    }
+
+    private func finishVersionCheck(_ result: VersionCheck) {
+        versionCheck = nil
+        var waiters = InFlightResultWaiters<VersionCheck>()
+        swap(&waiters, &versionCheckWaiters)
+        waiters.finish(with: result)
+    }
+
+    private func completeVersionCheck(_ request: OSSystemExtensionRequest, check: VersionCheck) {
+        let revision = versionCheckRevision
+        #if APP_STORE
+        finishVersionCheck(lifecycle.acceptsRead(startedAt: revision) ? check : VersionCheck())
+        #else
+        Task { @MainActor in
+            var check = check
+            if !check.expectedVersion.isEmpty {
+                let scanned = Self.pendingRebootVersions(in: await SystemExtensionScan.read(), expected: check.expectedVersion)
+                check.awaitingReboot = Array(Set(check.awaitingReboot + scanned)).sorted()
+            }
+            guard self.versionCheck === request else { return }
+            guard self.lifecycle.acceptsRead(startedAt: revision) else {
+                self.finishVersionCheck(VersionCheck())
+                return
+            }
+            if !check.hasHeldCopies && ExtensionVersion.isStale(installed: check.installed, appVersion: check.expectedVersion) {
+                check.repairing = true
+                self.activate()
+            }
+            self.finishVersionCheck(check)
+        }
         #endif
     }
 
-    #if !APP_STORE
-    /// Ends the one properties request and hands its authoritative answer to every caller that joined it.
-    private func finishVersionCheck() {
-        versionCheck = nil
-        versionCheckWaiters.finish(with: versionCheckResult)
-    }
-    #endif
-
     func refresh() {
-        guard hasEntitlement else { state = .notInstalled; return }
+        guard !state.isChangingFilter else { return }
+        let revision = lifecycle.revision
+        guard hasEntitlement else { lifecycle.applyPreferences(.notInstalled, startedAt: revision); return }
         NEFilterManager.shared().loadFromPreferences { [weak self] error in
             Task { @MainActor in
-                guard let self else { return }
-                if let error { self.state = .failed(error.localizedDescription); return }
+                guard let self, self.lifecycle.acceptsRead(startedAt: revision) else { return }
+                if let error {
+                    self.lifecycle.applyPreferences(.failed(error.localizedDescription), startedAt: revision)
+                    return
+                }
                 let manager = NEFilterManager.shared()
-                if manager.providerConfiguration == nil { self.state = .notInstalled }
-                else if manager.isEnabled {
-                    self.state = .enabled
-                    #if !APP_STORE
-                    self.upgradeToNeedsRebootIfHeld()
-                    #endif
-                } else { self.state = .disabled }
+                let state: State = manager.providerConfiguration == nil ? .notInstalled
+                    : manager.isEnabled ? .enabled : .disabled
+                self.lifecycle.applyPreferences(state, startedAt: revision)
+                #if !APP_STORE
+                if state == .enabled { self.updateHeldCopiesEvidence(startedAt: revision) }
+                #endif
             }
         }
     }
 
-    /// `NEFilterManager` says "enabled" whenever the filter's configuration is present and on — even when macOS is
-    /// actually running a previous copy that's holding the one content-filter slot until a restart, so nothing
-    /// arrives. That is the case a plain refresh would hide behind "Filter enabled". This confirms it against the
-    /// ground truth `systemextensionsctl` reports and upgrades the state to `.needsReboot`, which the Capture banner
-    /// turns into the restart-or-reinstall tip. Run after settling on `.enabled`, and only upgrades from it, so it
-    /// can't fight a state the user just changed.
     #if !APP_STORE
-    private func upgradeToNeedsRebootIfHeld() {
+    private func updateHeldCopiesEvidence(startedAt revision: Int) {
         Task { @MainActor in
             let extensions = await SystemExtensionScan.read()
+            guard self.lifecycle.acceptsRead(startedAt: revision), self.state == .enabled else { return }
             let expected = Self.expectedExtensionVersion
             let held = !Self.pendingRebootVersions(in: extensions, expected: expected).isEmpty
             let evidence = held ? expected : nil
@@ -267,8 +287,6 @@ final class ExtensionManager: NSObject, ObservableObject {
                 self.heldCopiesExpectedVersion = evidence
                 self.onHeldCopiesChanged?(evidence)
             }
-            guard self.state == .enabled, held else { return }
-            self.state = .needsReboot
         }
     }
     #endif
@@ -293,100 +311,60 @@ final class ExtensionManager: NSObject, ObservableObject {
     }
 
     func activate() {
-        if let blocker { state = .failed(blocker); return }
-        state = .installing
-        #if APP_STORE
-        setFilterEnabled(true)
-        #else
-        let request = OSSystemExtensionRequest.activationRequest(forExtensionWithIdentifier: FlowlightConstants.extensionBundleIdentifier,
-                                                                 queue: .main)
+        guard canChangeFilter else { return }
+        lifecycle.begin()
+        submitActivation()
+    }
+
+    private func submitActivation() {
+        let request = OSSystemExtensionRequest.activationRequest(
+            forExtensionWithIdentifier: FlowlightConstants.extensionBundleIdentifier, queue: .main
+        )
         request.delegate = self
+        activation = request
         OSSystemExtensionManager.shared.submitRequest(request)
-        #endif
     }
 
     func deactivate() {
-        #if APP_STORE
-        setFilterEnabled(false)
-        #else
-        setFilterEnabled(false) { [weak self] result in
-            guard let self, case .succeeded = result else { return }
-            let request = OSSystemExtensionRequest.deactivationRequest(forExtensionWithIdentifier: FlowlightConstants.extensionBundleIdentifier,
-                                                                       queue: .main)
-            request.delegate = self
-            self.deactivation = request
-            OSSystemExtensionManager.shared.submitRequest(request)
-        }
-        #endif
+        guard canChangeFilter else { return }
+        lifecycle.begin()
+        disableAndSubmitDeactivation()
     }
 
-    /// Uninstall the filter and install it again, without a restart. macOS runs one content filter at a time, and
-    /// after several updates the previous copies sit `terminated waiting to uninstall on reboot`, holding the slot
-    /// the current build should have. Deactivating drops those copies; activating brings the current build back —
-    /// into the slot this time. It is the alternative to restarting the Mac when it is holding the old filter.
+    /// Try to clear an earlier copy by deactivating and activating. macOS may defer either operation until reboot.
     func reinstall(
         approvalRequired: @escaping () -> Void = {},
         completion: @escaping (ReinstallResult) -> Void = { _ in }
     ) {
+        if state == .needsReboot { completion(.rebootRequired); return }
         if let blocker { completion(.failed(blocker)); return }
-        #if APP_STORE
-        guard !storeReinstalling else {
-            completion(.failed(L("A filter reinstall is already in progress.")))
+        guard state.allowsFilterChanges else {
+            completion(.failed(L("A filter change is already in progress.")))
             return
         }
-        state = .installing
-        storeReinstalling = true
-        setFilterEnabled(false) { [weak self] result in
-            guard let self else { return }
-            guard case .succeeded = result else {
-                self.storeReinstalling = false
-                if case .failed(let message) = result { completion(.failed(message)) }
-                return
-            }
-            self.setFilterEnabled(true) { enabledResult in
-                self.storeReinstalling = false
-                switch enabledResult {
-                case .succeeded: completion(.started)
-                case .failed(let message): completion(.failed(message))
-                }
-            }
-        }
-        #else
-        guard !reinstalling, deactivation == nil, reinstallActivation == nil else {
-            completion(.failed(L("A filter reinstall is already in progress.")))
-            return
-        }
-        state = .installing
+        lifecycle.begin()
         reinstalling = true
         reinstallApprovalRequired = approvalRequired
         reinstallCompletion = completion
-        setFilterEnabled(false) { [weak self] result in
+        disableAndSubmitDeactivation()
+    }
+
+    private func disableAndSubmitDeactivation() {
+        saveFilterPreference(enabled: false) { [weak self] result in
             guard let self else { return }
             switch result {
             case .succeeded:
                 let request = OSSystemExtensionRequest.deactivationRequest(
-                    forExtensionWithIdentifier: FlowlightConstants.extensionBundleIdentifier,
-                    queue: .main
+                    forExtensionWithIdentifier: FlowlightConstants.extensionBundleIdentifier, queue: .main
                 )
                 request.delegate = self
                 self.deactivation = request
                 OSSystemExtensionManager.shared.submitRequest(request)
             case .failed(let message):
+                self.lifecycle.finish(.failed(message))
                 self.finishReinstall(.failed(message))
             }
         }
-        #endif
-    }
-
-    #if !APP_STORE
-    private func submitReinstallActivation() {
-        let request = OSSystemExtensionRequest.activationRequest(
-            forExtensionWithIdentifier: FlowlightConstants.extensionBundleIdentifier,
-            queue: .main
-        )
-        request.delegate = self
-        reinstallActivation = request
-        OSSystemExtensionManager.shared.submitRequest(request)
     }
 
     private func finishReinstall(_ result: ReinstallResult) {
@@ -396,26 +374,32 @@ final class ExtensionManager: NSObject, ObservableObject {
         reinstallCompletion = nil
         completion?(result)
     }
-    #endif
 
-    func setFilterEnabled(_ enabled: Bool) {
-        setFilterEnabled(enabled, completion: nil)
+    private func recordRebootDeferral() {
+        lifecycle.finish(.needsReboot)
+        onRebootDeferred?()
+        finishReinstall(.rebootRequired)
     }
 
-    private func setFilterEnabled(_ enabled: Bool, completion: ((FilterChangeResult) -> Void)?) {
+    func setFilterEnabled(_ enabled: Bool) {
+        guard hasEntitlement, state.allowsFilterChanges else { return }
+        lifecycle.begin()
+        saveFilterPreference(enabled: enabled) { [weak self] result in
+            switch result {
+            case .succeeded: self?.lifecycle.finish(enabled ? .enabled : .disabled)
+            case .failed(let message): self?.lifecycle.finish(.failed(message))
+            }
+        }
+    }
+
+    private func saveFilterPreference(enabled: Bool, completion: @escaping (FilterChangeResult) -> Void) {
         let manager = NEFilterManager.shared()
-        manager.loadFromPreferences { [weak self] loadError in
+        manager.loadFromPreferences { loadError in
             Task { @MainActor in
-                guard let self else { return }
-                if let loadError {
-                    self.state = .failed(loadError.localizedDescription)
-                    completion?(.failed(loadError.localizedDescription))
-                    return
-                }
+                if let loadError { completion(.failed(loadError.localizedDescription)); return }
+                if !enabled && !manager.isEnabled { completion(.succeeded); return }
                 let config = manager.providerConfiguration ?? NEFilterProviderConfiguration()
-                #if APP_STORE
                 config.filterDataProviderBundleIdentifier = FlowlightConstants.extensionBundleIdentifier
-                #endif
                 config.filterSockets = true
                 config.filterPackets = false
                 manager.providerConfiguration = config
@@ -423,13 +407,7 @@ final class ExtensionManager: NSObject, ObservableObject {
                 manager.isEnabled = enabled
                 manager.saveToPreferences { saveError in
                     Task { @MainActor in
-                        if let saveError {
-                            self.state = .failed(saveError.localizedDescription)
-                            completion?(.failed(saveError.localizedDescription))
-                        } else {
-                            self.state = enabled ? .enabled : .disabled
-                            completion?(.succeeded)
-                        }
+                        completion(saveError.map { .failed($0.localizedDescription) } ?? .succeeded)
                     }
                 }
             }
@@ -437,7 +415,6 @@ final class ExtensionManager: NSObject, ObservableObject {
     }
 }
 
-#if !APP_STORE
 extension ExtensionManager: OSSystemExtensionRequestDelegate {
     nonisolated private static func versionIdentity(_ properties: OSSystemExtensionProperties) -> String {
         let version = properties.bundleShortVersion
@@ -450,112 +427,67 @@ extension ExtensionManager: OSSystemExtensionRequestDelegate {
         .replace
     }
 
-    /// The reply to `matchExtensionToApp`: re-activate when what's installed isn't what this app ships.
+    // All requests use the main queue. The properties reply itself completes the lookup.
     nonisolated func request(_ request: OSSystemExtensionRequest, foundProperties properties: [OSSystemExtensionProperties]) {
-        // Only the enabled copies count. A disabled one holds nothing and replacing it would quietly switch the
-        // filter back on for someone who turned it off on purpose.
         let installed = properties.filter { $0.isEnabled && !$0.isUninstalling }.map(Self.versionIdentity)
-        // Copies macOS has terminated and is holding until a restart. They still occupy the one content-filter
-        // slot, so the enabled build is installed without being the one running.
-        let awaitingReboot = properties.filter(\.isUninstalling).map(Self.versionIdentity)
-        Task { @MainActor in
-            let expected = Self.expectedExtensionVersion
-            // OSSystemExtensionProperties does not consistently mark copies that systemextensionsctl reports as
-            // "terminated waiting to uninstall on reboot". Merge both authoritative views before deciding whether
-            // the reconnecting filter needs a restart; an incomplete properties reply otherwise turns a real held
-            // slot into an endless generic XPC retry.
-            let scannedAwaiting = Self.pendingRebootVersions(in: await SystemExtensionScan.read(), expected: expected)
-            let allAwaiting = Array(Set(awaitingReboot + scannedAwaiting)).sorted()
-            self.versionCheckResult = VersionCheck(installed: installed, expectedVersion: expected,
-                                                   awaitingReboot: allAwaiting)
-            // The matching build is installed and enabled, but macOS is holding older copies until the Mac
-            // restarts, and they still occupy the one content-filter slot. Nothing is stale, so no repair helps —
-            // make the state say so, authoritatively, rather than leaving the redial ladder to overwrite the one
-            // message that matters with "reconnecting, try N of 6". A restart, or reinstalling the filter, is the
-            // way out; the Capture screen offers both.
-            if self.versionCheckResult.needsRestart { self.state = .needsReboot; return }
-            guard ExtensionVersion.isStale(installed: installed, appVersion: expected) else { return }
-            self.versionCheckResult.repairing = true
-            self.state = .installing
-            self.activate()
+        let uninstalling = properties.filter(\.isUninstalling).map(Self.versionIdentity)
+        MainActor.assumeIsolated {
+            guard self.versionCheck === request else { return }
+            self.completeVersionCheck(request, check: .init(installed: installed,
+                                                           expectedVersion: Self.expectedExtensionVersion,
+                                                           awaitingReboot: uninstalling))
         }
     }
 
     nonisolated func requestNeedsUserApproval(_ request: OSSystemExtensionRequest) {
-        Task { @MainActor in
-            self.state = .awaitingApproval
-            if self.reinstallActivation === request || self.deactivation === request {
-                // Approval pauses the same lifecycle; it does not finish it. Report progress once through its own
-                // callback and reserve the completion for exactly one terminal activation, reboot, or failure result.
-                let approvalRequired = self.reinstallApprovalRequired
-                self.reinstallApprovalRequired = nil
-                approvalRequired?()
-            }
+        MainActor.assumeIsolated {
+            guard self.activation === request || self.deactivation === request else { return }
+            self.lifecycle.finish(.awaitingApproval)
+            self.reinstallApprovalRequired?()
         }
     }
 
     nonisolated func request(_ request: OSSystemExtensionRequest, didFinishWithResult result: OSSystemExtensionRequest.Result) {
-        Task { @MainActor in
-            // A version check finishing is a question having been answered, not an installation having landed.
-            // Treating the two alike switched the filter on off the back of a background lookup, and did it
-            // before the replacement it had just asked for was anywhere near installed.
-            if self.versionCheck === request { self.finishVersionCheck(); return }
-            // A deactivation finishing: on its own it is an uninstall, but as the first half of `reinstall()` it is
-            // immediately followed by activation — that is the no-restart way to free the held content-filter slot.
+        MainActor.assumeIsolated {
+            if self.versionCheck === request { return }
             if self.deactivation === request {
                 self.deactivation = nil
-                if result == .willCompleteAfterReboot {
-                    self.state = .needsReboot
-                    self.finishReinstall(.rebootRequired)
-                    return
-                }
+                if result == .willCompleteAfterReboot { self.recordRebootDeferral(); return }
                 if self.reinstalling {
-                    self.submitReinstallActivation()
+                    self.lifecycle.finish(.installing)
+                    self.submitActivation()
                 } else {
+                    self.lifecycle.finish(.unknown)
                     self.refresh()
                 }
                 return
             }
-            if self.reinstallActivation === request {
-                self.reinstallActivation = nil
-                if result == .willCompleteAfterReboot {
-                    self.state = .needsReboot
-                    self.finishReinstall(.rebootRequired)
-                    return
+            guard self.activation === request else { return }
+            self.activation = nil
+            if result == .willCompleteAfterReboot { self.recordRebootDeferral(); return }
+            self.lifecycle.finish(.installing)
+            self.saveFilterPreference(enabled: true) { result in
+                switch result {
+                case .succeeded:
+                    self.lifecycle.finish(.enabled)
+                    if self.reinstalling { self.finishReinstall(.started) }
+                    else { self.onFilterEnabled?() }
+                case .failed(let message):
+                    self.lifecycle.finish(.failed(message))
+                    self.finishReinstall(.failed(message))
                 }
-                self.setFilterEnabled(true) { result in
-                    switch result {
-                    case .succeeded: self.finishReinstall(.started)
-                    case .failed(let message): self.finishReinstall(.failed(message))
-                    }
-                }
-                return
             }
-            // macOS can accept a replacement and then hold it until the Mac restarts — usually because the
-            // extension it is replacing is still running. Until then the old build keeps answering and the new
-            // app cannot talk to it, so redialling, reinstalling and relaunching all fail the same way. Saying
-            // so is the only useful thing left; the sampler keeps capturing in the meantime.
-            if result == .willCompleteAfterReboot { self.state = .needsReboot; return }
-            if self.state == .installing || self.state == .awaitingApproval { self.setFilterEnabled(true) }
-            else { self.refresh() }
         }
     }
 
     nonisolated func request(_ request: OSSystemExtensionRequest, didFailWithError error: Error) {
-        Task { @MainActor in
-            // Same again: a properties request that fails says nothing about whether the filter is installed and
-            // enabled. Reporting it as a failed installation replaced a true "Filter enabled" with a false one.
-            if self.versionCheck === request { self.finishVersionCheck(); return }
-            if self.deactivation === request {
-                self.deactivation = nil
-                self.finishReinstall(.failed(error.localizedDescription))
-            }
-            if self.reinstallActivation === request {
-                self.reinstallActivation = nil
-                self.finishReinstall(.failed(error.localizedDescription))
-            }
-            self.state = .failed(error.localizedDescription)
+        MainActor.assumeIsolated {
+            if self.versionCheck === request { self.finishVersionCheck(VersionCheck()); return }
+            guard self.activation === request || self.deactivation === request else { return }
+            self.activation = nil
+            self.deactivation = nil
+            self.lifecycle.finish(.failed(error.localizedDescription))
+            self.finishReinstall(.failed(error.localizedDescription))
         }
     }
 }
-#endif

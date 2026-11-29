@@ -183,8 +183,11 @@ private struct DevicesContent: View {
 
     private var usbSection: some View {
         VStack(alignment: .leading, spacing: 6) {
-            heading(store.usb.isEmpty ? L("USB and external storage")
+            heading(store.usb.isEmpty || store.usbScanAvailable == false ? L("USB and external storage")
                                       : L("USB and external storage · %lld attached", store.usb.count))
+            if store.usbScanAvailable == false {
+                footnote(L("USB scan unavailable. USB entries are from the last successful scan. Mounted volumes still update."))
+            }
             card {
                 if store.usb.isEmpty {
                     placeholder(L("Nothing attached, or the list hasn't been read yet."))

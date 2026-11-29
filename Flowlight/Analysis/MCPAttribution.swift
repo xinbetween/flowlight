@@ -21,7 +21,7 @@ struct MCPServerConfig: Equatable, Sendable, Codable {
 }
 
 enum MCPConfigReader {
-    enum Format { case json(keys: [String]), claudeCode, codexTOML }
+    enum Format { case json(keys: [String]), claudeCode, codexTOML, pi }
 
     /// Where the common agents keep their MCP configuration.
     static func knownFiles(home: URL) -> [(client: String, url: URL, format: Format)] {
@@ -36,11 +36,13 @@ enum MCPConfigReader {
             ("Codex", home.appendingPathComponent(".codex/config.toml"), .codexTOML),
             ("Zed", home.appendingPathComponent(".config/zed/settings.json"), .json(keys: ["context_servers"])),
             ("Gemini CLI", home.appendingPathComponent(".gemini/settings.json"), .json(keys: ["mcpServers"])),
+            (AgentCatalog.pi.name, home.appendingPathComponent(AgentCatalog.piUserMCPConfig), .pi),
         ]
     }
 
     static func load(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> [MCPServerConfig] {
         knownFiles(home: home).flatMap { file -> [MCPServerConfig] in
+            if case .pi = file.format { return loadPiFile(file.url) }
             guard let data = try? Data(contentsOf: file.url) else { return [] }
             switch file.format {
             case .json(let keys): return parseJSON(data, client: file.client, keys: keys)
@@ -55,8 +57,45 @@ enum MCPConfigReader {
                 }
                 return servers
             case .codexTOML: return parseCodexTOML(String(decoding: data, as: UTF8.self))
+            case .pi: return [] // handled by the bounded reader above
             }
         }
+    }
+
+    /// Pi advertises only enabled stdio and streamable HTTP servers in this documented file. Never read auth stores.
+    static func loadPiFile(_ url: URL) -> [MCPServerConfig] {
+        let limit = 256 * 1024
+        let descriptor = open(url.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+        guard descriptor >= 0 else { return [] }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        defer { try? handle.close() }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG,
+              info.st_size <= limit, let data = try? handle.read(upToCount: limit + 1), data.count <= limit,
+              let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let block = root["mcpServers"] as? [String: Any] else { return [] }
+        return block.compactMap { name, value -> MCPServerConfig? in
+            let nameCharacters = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_")
+            guard !name.isEmpty, name.unicodeScalars.allSatisfy(nameCharacters.contains),
+                  let spec = value as? [String: Any], spec["enabled"] as? Bool != false else { return nil }
+            let client = AgentCatalog.pi.name
+            let kind = spec["type"] as? String
+            if let command = spec["command"] as? String {
+                guard !command.isEmpty, spec["url"] == nil, kind == nil || kind == "stdio" else { return nil }
+                return MCPServerConfig(name: name, client: client, command: command,
+                                       args: spec["args"] as? [String] ?? [], url: nil)
+            }
+            guard kind == nil || kind == "http" || kind == "streamable-http",
+                  let raw = spec["url"] as? String, var components = URLComponents(string: raw),
+                  let scheme = components.scheme?.lowercased(), scheme == "https" || scheme == "http",
+                  components.host?.isEmpty == false else { return nil }
+            // Attribution only uses the hostname. Omit credentials and URL parameters from retained metadata.
+            components.user = nil
+            components.password = nil
+            components.query = nil
+            components.fragment = nil
+            return MCPServerConfig(name: name, client: client, command: nil, args: [], url: components.url)
+        }.sorted { $0.name < $1.name }
     }
 
     static func parseJSON(_ data: Data, client: String, keys: [String]) -> [MCPServerConfig] {
@@ -202,7 +241,10 @@ enum AgentLineage {
         for _ in 0..<maxDepth {
             guard current.ppid > 1, let parent = lookup(current.ppid), parent.pid != current.pid else { return nil }
             if let name = agentName(parent.bundleID, parent.name) {
-                let server = visited.lazy.compactMap { MCPMatcher.match(argv: $0.argv, servers: servers)?.name }.first
+                let candidates = servers.filter {
+                    ($0.client == AgentCatalog.pi.name) == (name == AgentCatalog.pi.name)
+                }
+                let server = visited.lazy.compactMap { MCPMatcher.match(argv: $0.argv, servers: candidates)?.name }.first
                     ?? visited.lazy.compactMap { MCPMatcher.heuristicName(argv: $0.argv) }.first
                 return AgentContext(agentBundleID: parent.bundleID, agentName: name, mcpServer: server,
                                     agentPID: parent.pid)

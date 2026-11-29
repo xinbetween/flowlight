@@ -179,7 +179,7 @@ struct CodexRolloutSource: Sendable {
                 inventory.foundStore = true
                 try scan(fd, prefix: [tree])
             }
-        case .claudeCode, .copilot, .cursor, .windsurf, .aider, .geminiCLI:
+        case .claudeCode, .copilot, .cursor, .windsurf, .aider, .geminiCLI, .pi:
             inventory.foundStore = true
             try scan(rootFD, prefix: [])
         case .openCode, .goose:
@@ -206,7 +206,7 @@ struct CodexRolloutSource: Sendable {
         return Int(name) ?? 0
     }
 
-    func withFile<T>(_ locator: Locator, checkCancellation: @escaping () throws -> Void = {},
+    func withFile<T>(_ locator: Locator, allowAppend: Bool = true, checkCancellation: @escaping () throws -> Void = {},
                      _ read: (OpenFile) throws -> T) throws -> T {
         func openLocatedFile() throws -> Int32 {
             if layout.usesExportFile {
@@ -227,9 +227,12 @@ struct CodexRolloutSource: Sendable {
         let currentFD = try openLocatedFile()
         defer { close(currentFD) }
         let current = try OpenFile(currentFD, checkCancellation: checkCancellation)
-        if layout.supportsLivePlayback && layout != .geminiCLI {
-            guard current.size >= file.size,
-                  current.size != file.size || current.modification == file.modification else { throw AccessError.changed }
+        if allowAppend && layout.supportsLivePlayback && layout != .geminiCLI {
+            guard current.size >= file.size else { throw AccessError.changed }
+            if current.size == file.size {
+                guard current.modification == file.modification,
+                      layout != .pi || current.contentChange == file.contentChange else { throw AccessError.changed }
+            }
         } else {
             guard current.size == file.size, current.modification == file.modification,
                   current.contentChange == file.contentChange else { throw AccessError.changed }

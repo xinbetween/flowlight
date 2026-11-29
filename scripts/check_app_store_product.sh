@@ -64,6 +64,8 @@ check_store_entitlements() {
   local app_entitlements=$1 extension_entitlements=$2 allow_unexpanded_group=${3:-false}
   local app_network extension_network app_group extension_group app_identifier extension_identifier prefix
 
+  plist_true "$app_entitlements" com.apple.developer.system-extension.install ||
+    fail "signed Store app cannot install its system extension"
   plist_true "$app_entitlements" com.apple.security.app-sandbox ||
     fail "signed Store app is missing App Sandbox"
   plist_true "$extension_entitlements" com.apple.security.app-sandbox ||
@@ -176,6 +178,7 @@ make_entitlement_fixture() {
   done
   /usr/libexec/PlistBuddy -c "Add :com.apple.application-identifier string ${prefix}com.flowlight.app" "$app_entitlements"
   /usr/libexec/PlistBuddy -c "Add :com.apple.application-identifier string ${prefix}com.flowlight.app.filter" "$extension_entitlements"
+  /usr/libexec/PlistBuddy -c 'Add :com.apple.developer.system-extension.install bool true' "$app_entitlements"
   /usr/libexec/PlistBuddy -c 'Add :com.apple.security.network.server bool true' "$app_entitlements"
   /usr/libexec/PlistBuddy -c 'Add :com.apple.security.device.camera bool true' "$app_entitlements"
   /usr/libexec/PlistBuddy -c 'Add :com.apple.security.files.user-selected.read-write bool true' "$app_entitlements"
@@ -207,18 +210,34 @@ check_proxy_attribution_surface() {
     fail "Store extension is missing exact-flow proxy attribution"
 }
 
-check_forbidden_linkage() {
+check_system_extension_linkage() {
   local executable=$1 libraries=$2 symbols=$3
-
   otool -L "$executable" > "$libraries" || fail "cannot inspect Store app libraries"
-  if grep -q SystemExtensions.framework "$libraries"; then
-    fail "links SystemExtensions.framework"
-  fi
-
+  grep -q SystemExtensions.framework "$libraries" || fail "missing SystemExtensions.framework"
   nm -u "$executable" > "$symbols" || fail "cannot inspect Store app symbols"
-  if grep -q OSSystemExtension "$symbols"; then
-    fail "references OSSystemExtension symbols"
-  fi
+  grep -q OSSystemExtensionRequest "$symbols" || fail "missing system-extension activation API"
+}
+
+check_response_body_packaging() {
+  local helper="$1/Library/Helpers/FlowlightResponseScriptHelper"
+  [ ! -e "$helper" ] && [ ! -L "$helper" ] ||
+    fail "contains the Developer-only response-script helper; Store response rules replace literal bodies"
+}
+
+check_filter_packaging() {
+  local contents=$1 extension_info=$2 provider service group
+  [ -d "$contents/Library/SystemExtensions/com.flowlight.app.filter.systemextension" ] ||
+    fail "missing embedded content-filter system extension"
+  [ ! -e "$contents/PlugIns/com.flowlight.app.filter.appex" ] ||
+    fail "macOS content filters cannot be packaged as app extensions"
+  [ "$(plist_value "$extension_info" CFBundlePackageType)" = SYSX ] || fail "filter is not a system extension"
+  require_absent "$extension_info" NSExtension "Store system extension"
+  provider=$(plist_value "$extension_info" NetworkExtension:NEProviderClasses:com.apple.networkextension.filter-data) ||
+    fail "missing filter data provider class"
+  [[ "$provider" == *.FilterDataProvider ]] || fail "wrong filter data provider class"
+  group=$(plist_value "$extension_info" FLAppGroupIdentifier) || fail "missing filter App Group"
+  service=$(plist_value "$extension_info" NetworkExtension:NEMachServiceName) || fail "missing filter Mach service"
+  [ "$service" = "$group.xpc" ] || fail "filter Mach service is outside its App Group"
 }
 
 case "${1:-}" in
@@ -372,6 +391,14 @@ if [ "${1:-}" = --self-test-missing-proxy-server ]; then
   fail "missing-proxy-server self-test was not rejected"
 fi
 
+if [ "${1:-}" = --self-test-unexpected-response-script-helper ]; then
+  fake_contents="$temporary/Contents"
+  mkdir -p "$fake_contents/Library/Helpers"
+  : > "$fake_contents/Library/Helpers/FlowlightResponseScriptHelper"
+  check_response_body_packaging "$fake_contents"
+  fail "unexpected response-script helper self-test was not rejected"
+fi
+
 if [ "${1:-}" = --self-test-missing-proxy-attribution ]; then
   fake_extension="$temporary/fake-extension"
   printf '%s\n' 'ordinary extension bytes' > "$fake_extension"
@@ -379,31 +406,48 @@ if [ "${1:-}" = --self-test-missing-proxy-attribution ]; then
   fail "missing-proxy-attribution self-test was not rejected"
 fi
 
-if [ "${1:-}" = --self-test-forbidden-symbol ]; then
+if [ "${1:-}" = --self-test-missing-system-extension-linkage ]; then
   fake_tool="$temporary/fake-tool"
   fake_binary="$temporary/fake-binary"
   : > "$fake_binary"
-  chmod +x "$fake_binary"
   cat > "$fake_tool" <<'EOF'
 #!/bin/bash
-if [ "$(basename "$0")" = otool ]; then
-  printf '%s\n' '/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation'
-else
-  printf '%s\n' '_OBJC_CLASS_$_OSSystemExtensionRequest'
-fi
+printf '%s\n' '/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation'
 EOF
   chmod +x "$fake_tool"
   mkdir "$temporary/tools"
   ln -s "$fake_tool" "$temporary/tools/otool"
   ln -s "$fake_tool" "$temporary/tools/nm"
   PATH="$temporary/tools:$PATH"
-  check_forbidden_linkage "$fake_binary" "$temporary/self-test-libraries.txt" "$temporary/self-test-symbols.txt"
-  fail "forbidden-linkage self-test was not rejected"
+  check_system_extension_linkage "$fake_binary" "$temporary/libraries" "$temporary/symbols"
+  fail "missing system-extension linkage self-test was not rejected"
+fi
+
+if [ "${1:-}" = --self-test-missing-system-extension-install ]; then
+  make_entitlement_fixture "$temporary/app.plist" "$temporary/extension.plist"
+  /usr/libexec/PlistBuddy -c 'Delete :com.apple.developer.system-extension.install' "$temporary/app.plist"
+  check_store_entitlements "$temporary/app.plist" "$temporary/extension.plist"
+  fail "missing system-extension install self-test was not rejected"
+fi
+
+if [ "${1:-}" = --self-test-valid-filter-packaging ]; then
+  extension="$temporary/Contents/Library/SystemExtensions/com.flowlight.app.filter.systemextension"
+  mkdir -p "$extension/Contents"
+  cp "$repo/FlowlightExtension/Info-AppStore.plist" "$extension/Contents/Info.plist"
+  /usr/libexec/PlistBuddy -c 'Set :CFBundlePackageType SYSX' "$extension/Contents/Info.plist"
+  check_filter_packaging "$temporary/Contents" "$extension/Contents/Info.plist"
+  exit 0
+fi
+
+if [ "${1:-}" = --self-test-app-extension-packaging ]; then
+  mkdir -p "$temporary/Contents/PlugIns/com.flowlight.app.filter.appex"
+  check_filter_packaging "$temporary/Contents" "$repo/FlowlightExtension/Info-AppStore.plist"
+  fail "app-extension packaging self-test was not rejected"
 fi
 
 app=${1:?usage: check_app_store_product.sh /path/to/Flowlight.app}
 contents="$app/Contents"
-extension="$contents/PlugIns/com.flowlight.app.filter.appex"
+extension="$contents/Library/SystemExtensions/com.flowlight.app.filter.systemextension"
 app_binary="$contents/MacOS/Flowlight"
 extension_binary="$extension/Contents/MacOS/com.flowlight.app.filter"
 app_info="$contents/Info.plist"
@@ -425,9 +469,8 @@ check_store_entitlements "$temporary/app-entitlements.plist" "$temporary/extensi
 camera_description=$(/usr/libexec/PlistBuddy -c 'Print :NSCameraUsageDescription' "$app_info" 2>/dev/null) ||
   fail "Store app has no camera activity usage description"
 [ -n "$camera_description" ] || fail "Store app has an empty camera activity usage description"
-if /usr/libexec/PlistBuddy -c 'Print :NSSystemExtensionUsageDescription' "$app_info" >/dev/null 2>&1; then
-  fail "Store app carries the Developer-only system-extension usage description"
-fi
+usage=$(plist_value "$app_info" NSSystemExtensionUsageDescription) || fail "Store app has no system-extension usage description"
+[ -n "$usage" ] || fail "Store app has an empty system-extension usage description"
 
 # Flowlight uses Apple's TLS APIs and does not ship custom cryptography. Declaring that in the built product keeps
 # export-compliance handling deterministic instead of leaving each upload to an avoidable App Store Connect prompt.
@@ -449,19 +492,16 @@ ruby -ryaml -e '
   abort "FlowlightAppStore uses #{plist.inspect}, expected Flowlight/Info-AppStore.plist" unless plist == "Flowlight/Info-AppStore.plist"
 ' "$repo/project.yml" || fail "Store targets use the wrong entitlement files"
 
-[ -d "$extension" ] || fail "missing embedded content-filter app extension"
-[ ! -d "$contents/Library/SystemExtensions" ] || fail "contains a direct-distribution system extension"
-[ ! -e "$contents/Library/Helpers/FlowlightResponseScriptHelper" ] || fail "contains the response-script helper"
+check_filter_packaging "$contents" "$extension_info"
+check_response_body_packaging "$contents"
 [ ! -e "$contents/Resources/bpf-access.sh" ] || fail "contains the privileged packet-capture installer"
 
-point=$(/usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$extension_info")
-[ "$point" = "com.apple.networkextension.filter-data" ] || fail "wrong extension point: $point"
 
 check_product_identity "$app_info" "$extension_info"
 app_version=$(plist_value "$app_info" CFBundleShortVersionString)
 app_build=$(plist_value "$app_info" CFBundleVersion)
 
-check_forbidden_linkage "$app_binary" "$temporary/app-libraries.txt" \
+check_system_extension_linkage "$app_binary" "$temporary/app-libraries.txt" \
   "$temporary/app-undefined-symbols.txt"
 check_forbidden_automation "$app_binary" "$temporary/app-strings.txt"
 check_proxy_attribution_surface "$extension_binary" "$temporary/extension-strings.txt"

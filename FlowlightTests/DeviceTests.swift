@@ -152,6 +152,37 @@ final class DeviceTests: XCTestCase {
         monitor.stop()
     }
 
+    func testFailedUSBReadKeepsLastKnownDevicesAndRebaselinesOnRecovery() {
+        let monitor = USBMonitor()
+        monitor.interval = 3_600
+        let connected = Data(#"{"SPUSBDataType":[{"_name":"Fixture","serial_num":"fixture"}]}"#.utf8)
+        let empty = Data(#"{"SPUSBDataType":[]}"#.utf8)
+        var samples: [Data?] = [connected, nil, empty]
+        monitor.read = { samples.isEmpty ? nil : samples.removeFirst() }
+        monitor.readVolumes = { [] }
+        let snapshots = (0..<3).map { expectation(description: "snapshot \($0)") }
+        let falseEvent = expectation(description: "no device transition across unavailable scans")
+        falseEvent.isInverted = true
+        var available: Bool?
+        var index = 0
+        monitor.onUSBAvailability = { value, _ in available = value }
+        monitor.onDevices = { devices, _ in
+            guard index < snapshots.count else { return }
+            XCTAssertEqual(available, index != 1)
+            XCTAssertEqual(devices.map(\.id), index == 2 ? [] : ["usb:fixture"])
+            snapshots[index].fulfill()
+            index += 1
+        }
+        monitor.onEvents = { _, _ in falseEvent.fulfill() }
+        monitor.start(generation: 1)
+        wait(for: [snapshots[0]], timeout: 2)
+        monitor.refresh()
+        wait(for: [snapshots[1]], timeout: 2)
+        monitor.refresh()
+        wait(for: [snapshots[2], falseEvent], timeout: 0.3)
+        monitor.stop()
+    }
+
     func testRefreshAfterPeripheralStopDoesNotSampleOptedOutChannels() {
         let bluetooth = BluetoothMonitor()
         bluetooth.interval = 3_600

@@ -88,8 +88,13 @@ enum AgentWorkspaceScanner {
         let home = rawHome.standardizedFileURL
         var workspaces: [AgentWorkspace] = []
         var visits = 0
+        let selected = extraRoots.map(\.standardizedFileURL)
+        let direct = selected.filter { directories[$0.lastPathComponent] != nil }
+        var foundRoots: Set<String> = []
         // Depth `maxDepth` is used for folders the person picked; the home folder itself is read one level deep.
-        var queue: [(url: URL, depth: Int)] = [(home, maxDepth)] + extraRoots.map { ($0.standardizedFileURL, 0) }
+        var queue: [(url: URL, depth: Int)] = [(home, maxDepth)] + selected.filter {
+            directories[$0.lastPathComponent] == nil
+        }.map { ($0, 0) }
         while !queue.isEmpty, visits < maxVisits {
             let (directory, depth) = queue.removeFirst()
             visits += 1
@@ -99,12 +104,20 @@ enum AgentWorkspaceScanner {
                 let name = entry.lastPathComponent
                 guard (try? entry.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
                 if let agent = directories[name] {
+                    guard foundRoots.insert(entry.standardizedFileURL.path).inserted else { continue }
                     let parent = entry.deletingLastPathComponent().standardizedFileURL.path
                     workspaces.append(read(root: entry, agent: agent, isProject: parent != home.path, home: home, fm: fm))
                 } else if depth < maxDepth, !skipped.contains(name), !protected.contains(name), !name.hasPrefix(".") {
                     queue.append((entry, depth + 1))
                 }
             }
+        }
+        for root in direct.prefix(max(0, maxVisits - visits)) {
+            guard let agent = directories[root.lastPathComponent],
+                  foundRoots.insert(root.path).inserted,
+                  (try? root.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
+            workspaces.append(read(root: root, agent: agent, isProject: root.deletingLastPathComponent().path != home.path,
+                                   home: home, fm: fm, readParent: false))
         }
         // Some documented settings live outside an agent-named folder (Cursor and Windsurf under Library/Application
         // Support). Read only those explicit files, then merge them into the matching user workspace without walking
@@ -117,9 +130,17 @@ enum AgentWorkspaceScanner {
                                                  isProject: false, gateways: [gateway]))
             }
         }
-        // Project files that sit next to a workspace rather than inside one.
-        return workspaces.filter { !$0.capabilities.isEmpty || !$0.mcpServers.isEmpty || !$0.gateways.isEmpty }
-            .sorted { ($0.agent, $0.root) < ($1.agent, $1.root) }
+        var configured = workspaces.filter { !$0.capabilities.isEmpty || !$0.mcpServers.isEmpty || !$0.gateways.isEmpty }
+        // Pi's documented settings file proves configuration without reading its contents or enumerating sessions.
+        let piSettings = home.appendingPathComponent(AgentCatalog.piUserSettings)
+        let piServers = MCPConfigReader.loadPiFile(home.appendingPathComponent(AgentCatalog.piUserMCPConfig))
+        let metadata = try? piSettings.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        if !piServers.isEmpty || (metadata?.isRegularFile == true && metadata?.isSymbolicLink != true) {
+            configured.append(AgentWorkspace(agent: AgentCatalog.pi.canonicalID,
+                                             root: display(piSettings.deletingLastPathComponent(), home: home),
+                                             isProject: false, mcpServers: piServers))
+        }
+        return configured.sorted { ($0.agent, $0.root) < ($1.agent, $1.root) }
     }
 
     static func scanGatewaySettings(
@@ -149,6 +170,12 @@ enum AgentWorkspaceScanner {
             )
         }
         for project in extraRoots.map(\.standardizedFileURL) {
+            if let agent = directories[project.lastPathComponent] {
+                if !projects.contains(where: { $0.root.standardizedFileURL == project }) {
+                    projects.append((project, agent))
+                }
+                continue
+            }
             for (directory, agent) in directories.sorted(by: { $0.key < $1.key }) {
                 let root = project.appendingPathComponent(directory)
                 guard fm.fileExists(atPath: root.path),
@@ -178,7 +205,8 @@ enum AgentWorkspaceScanner {
     }
 
     /// Reads one configuration directory.
-    static func read(root: URL, agent: String, isProject: Bool, home: URL, fm: FileManager = .default) -> AgentWorkspace {
+    static func read(root: URL, agent: String, isProject: Bool, home: URL, fm: FileManager = .default,
+                     readParent: Bool = true) -> AgentWorkspace {
         var workspace = AgentWorkspace(agent: agent, root: display(root, home: home), isProject: isProject)
         func add(_ kind: AgentCapability.Kind, _ name: String, _ detail: String?, _ source: URL, sensitive: Bool = false) {
             workspace.capabilities.append(AgentCapability(kind: kind, name: name, detail: detail?.nilIfEmpty,
@@ -216,11 +244,13 @@ enum AgentWorkspaceScanner {
             }
         }
         // Project instructions.
-        for name in ["CLAUDE.md", "AGENTS.md", "GEMINI.md"] {
-            let file = root.deletingLastPathComponent().appendingPathComponent(name)
-            if fm.fileExists(atPath: file.path) { add(.instructions, name, nil, file) }
+        if readParent {
+            for name in ["CLAUDE.md", "AGENTS.md", "GEMINI.md"] {
+                let file = root.deletingLastPathComponent().appendingPathComponent(name)
+                if fm.fileExists(atPath: file.path) { add(.instructions, name, nil, file) }
+            }
         }
-        workspace.mcpServers = mcpServers(in: root, client: agent, fm: fm)
+        workspace.mcpServers = mcpServers(in: root, client: agent, fm: fm, readParent: readParent)
         workspace.gateways = gatewaySettings(in: root, agent: agent, home: home, fm: fm)
         return workspace
     }
@@ -269,7 +299,7 @@ enum AgentWorkspaceScanner {
         return effective.values.sorted { $0.sourceKey < $1.sourceKey }
     }
 
-    static func mcpServers(in root: URL, client: String, fm: FileManager) -> [MCPServerConfig] {
+    static func mcpServers(in root: URL, client: String, fm: FileManager, readParent: Bool = true) -> [MCPServerConfig] {
         var servers: [MCPServerConfig] = []
         for name in ["mcp.json", "settings.json", "mcp_servers.json"] {
             guard let data = fm.contents(atPath: root.appendingPathComponent(name).path) else { continue }
@@ -278,7 +308,7 @@ enum AgentWorkspaceScanner {
         if let data = fm.contents(atPath: root.appendingPathComponent("config.toml").path) {
             servers += MCPConfigReader.parseCodexTOML(String(decoding: data, as: UTF8.self))
         }
-        if let data = fm.contents(atPath: root.deletingLastPathComponent().appendingPathComponent(".mcp.json").path) {
+        if readParent, let data = fm.contents(atPath: root.deletingLastPathComponent().appendingPathComponent(".mcp.json").path) {
             servers += MCPConfigReader.parseJSON(data, client: client, keys: ["mcpServers", "servers"])
         }
         var seen = Set<String>()
@@ -411,7 +441,7 @@ final class AgentWorkspaceStore: ObservableObject {
         static let discoveryDisabled = "agents.discoveryDisabled"
     }
 
-    private static let currentScanSchema = 2
+    private static let currentScanSchema = 3
 
     @Published private(set) var workspaces: [AgentWorkspace] = []
     @Published private(set) var scanning = false
@@ -636,6 +666,7 @@ final class AgentWorkspaceStore: ObservableObject {
     /// `.agents` holds skills any agent can load, so it counts for all of them.
     static func keys(bundleID: String, name: String) -> Set<String> {
         let known = AgentCatalog.knownAgent(bundleID: bundleID, appName: name)
+        if known == AgentCatalog.pi { return [AgentCatalog.pi.canonicalID] }
         var keys = Set((known?.processNames ?? []).map { $0.lowercased() })
         keys.insert(bundleID.lowercased())
         keys.insert(name.lowercased())
