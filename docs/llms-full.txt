@@ -107,7 +107,7 @@ Documentation
 
  Using Flowlight
 
- Everything from the first launch to tuning the agent rules. Flowlight 0.19.1, macOS 15 or later.
+ Everything from the first launch to tuning the agent rules. Flowlight 0.19.2, macOS 15 or later.
 
  On this page
 
@@ -246,13 +246,47 @@ open build/Build/Products/Release/Flowlight.app
 
  Agents get a 1-hour learning period before new-destination alerts start. Change any of this in Alerts › Detection Settings.
 
- Codex Session Replay
+ Session Replay
 
- Open AI Agents → Codex → Sessions and approve access to ~/.codex once. Flowlight finds existing sessions and tracks new ones. Use the gear in the Sessions header to manage additional Codex folders. Open a session and use Execution flow to follow recorded steps, Relationships to see recorded tools and destinations, or Search steps to find an event. For a session with new activity, Follow live tracks incoming events.
+ Open AI Agents, select an agent and open Sessions to see its available sources. Approve read access once or choose a supported export. The gear in the Sessions header manages sources for that agent. For active recordings, Follow live tracks newly completed records.
 
- Select a step to see its available recorded content and potential findings. Nearby links open retained Inspect or History records with matching time, agent and destination. Attribution to an individual step is unverified.
+ AgentDefault sourceCoverage
 
- Replay reads supported records on this Mac and indexes a limited set of metadata locally. Recorded excerpts are read on demand from the authorized source. Playback is read-only. Use the Sessions gear to remove a folder and clear its local index.
+ Codex~/.codexActive and archived JSONL rollouts, including recorded messages, tools and turns.
+
+ Claude Code~/.claude/projectsMain project transcripts. Messages and supported standalone tool records.
+
+ GitHub Copilot~/.copilot/session-stateCanonical CLI and desktop events.jsonl. Messages, tools and turns when recorded. Rotated history and subagent events have limited coverage.
+
+ Cursor~/.cursor/projectsCurrent main IDE JSONL transcripts. Text messages appear in recording order.
+
+ Windsurf~/.windsurf/transcriptsReads completed prompts and responses from existing Cascade JSONL hook output. Flowlight does not install hooks. The recordings do not carry reliable event timestamps.
+
+ AiderChoose a project folderHistorical .aider.chat.history.md from Aider v0.86.1. Blocks follow file order without inferred speakers, dates, or session boundaries.
+
+ OpenCodeChoose a JSON exportSingle-session opencode export format verified against v1.2.27. Imported text messages only.
+
+ ChatGPTUnavailableAccount exports have no verified branch format in this build.
+
+ Claude DesktopUnavailableDesktop history and account exports have no verified conversation format in this build. Claude Code uses separate local transcripts.
+
+ Gemini CLI~/.gemini/tmpMain-session JSONL recordings, including appends, patches and rewinds. You can add ~/.cache/.gemini/tmp as a separate source. Replay checks up to eight files per approved folder. Each recording must fit within 16 MiB and 4,096 indexed messages and tool entries. If a recording exceeds either limit, its playback is unavailable. Legacy JSON and subagent sessions are unavailable.
+
+ GooseChoose a JSON exportSingle-session export verified with v1.61.1. Replay shows user-visible text. The live Goose database is unavailable.
+
+ LM StudioUnavailableLM Studio saves conversations locally, but its private JSON layout can change between builds.
+
+ OllamaUnavailableDesktop conversations use a database. CLI input history contains prompts rather than complete sessions.
+
+ PerplexityUnavailableNo verified local recording or session export.
+
+ ZCodeUnavailableNo verified local recording or session export.
+
+ ZedUnavailableNative threads use a local database. Zed can also open a thread as Markdown.
+
+ Use Execution flow, Relationships and Search steps to explore available events. Nearby links open retained Inspect or History records with matching time, agent and destination. Attribution to an individual step is unverified.
+
+ Replay reads local recordings in bounded batches. It indexes the latest 2,000 supported events per session and reads excerpts from the authorized source on demand. Earlier events remain in the source files. Playback is read-only. Removing a folder also clears its local Replay index.
 
  Tools & MCP servers
 
@@ -953,7 +987,7 @@ Open-source network intelligence · macOS 15+ · GPL-3.0 · No usage telemetry
 
  brew install --cask xinbetween/tap/flowlightCopy
 
- Apple notarizedLocal SQLiteUniversalv0.19.1
+ Apple notarizedLocal SQLiteUniversalv0.19.2
 
  connectionslive
 
@@ -1739,8 +1773,15 @@ Releases
 
  Downloads, checksums and full notes for each version are on GitHub Releases.
 
- 0.19.1
+ 0.19.2
 November 28, 2026Latest
+
+ Keep AI Agents and the sidebar in view. The agent inventory scrolls inside its pane, including in smaller windows.
+
+ Replay more local sessions. Flowlight reads large recordings in batches and follows completed lines as they arrive. Each recognized agent has a Sessions page that shows what sources Replay supports. Check supported formats.
+
+ 0.19.1
+November 28, 2026
 
  Find saved Codex sessions from AI Agents. Open Codex → Sessions and approve access once. Flowlight finds existing sessions in ~/.codex and follows new activity. Use the gear in the Sessions header to manage additional session folders.
 

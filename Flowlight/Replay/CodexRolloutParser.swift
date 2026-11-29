@@ -59,7 +59,7 @@ struct CodexEventMetadata: Equatable, Sendable {
     let abortReason: AbortReason?
     let step: CodexReplayStep
 
-    fileprivate init(_ kind: Kind, source: Source, threadID: UUID? = nil,
+    init(_ kind: Kind, source: Source, threadID: UUID? = nil,
                      turnID: CodexNativeID? = nil, itemID: CodexNativeID? = nil,
                      callID: CodexNativeID? = nil, occurredAt: CodexTimestamp? = nil,
                      toolFamily: ToolFamily? = nil, reportedOutcome: Outcome? = nil,
@@ -199,7 +199,7 @@ private enum CodexSessionDisplay {
 /// Foundation's selective decoder can accept trailing commas, duplicate keys, and
 /// invalid escapes or numbers in skipped fields. Check syntax without building a
 /// raw payload tree. Only key bytes are collected while checking object uniqueness.
-private struct JSONSyntax {
+struct JSONSyntax {
     let bytes: [UInt8]
     private var next = 0
     private static let maximumDepth = 128
@@ -1015,8 +1015,19 @@ private extension Fields {
     }
 
     func timestamp(_ name: String) throws -> CodexTimestamp? {
-        guard let value = try optional(String.self, name) else { return nil }
-        // Both inspected recorders write UTC timestamps. Admit whole seconds and
+        try optional(String.self, name).map(CodexTimestamp.parseUTC)
+    }
+
+    func epoch(_ name: String, milliseconds: Bool = false) throws -> CodexTimestamp? {
+        guard let value = try optional(Int64.self, name), !milliseconds || value != 0 else { return nil }
+        let seconds = Double(value) / (milliseconds ? 1000 : 1)
+        return .init(date: Date(timeIntervalSince1970: seconds), fractionalDigits: milliseconds ? 3 : 0)
+    }
+}
+
+extension CodexTimestamp {
+    static func parseUTC(_ value: String) throws -> Self {
+        // The recorders write UTC timestamps. Admit whole seconds and
         // up to nine explicit fractional digits. Reject normalized invalid dates.
         let bytes = Array(value.utf8.prefix(31))
         guard value.utf8.count == bytes.count,
@@ -1047,11 +1058,5 @@ private extension Fields {
         }
         let fraction = digits == 0 ? 0 : try Double(number(20..<(20 + digits))) / pow(10, Double(digits))
         return .init(date: date.addingTimeInterval(fraction), fractionalDigits: digits)
-    }
-
-    func epoch(_ name: String, milliseconds: Bool = false) throws -> CodexTimestamp? {
-        guard let value = try optional(Int64.self, name), !milliseconds || value != 0 else { return nil }
-        let seconds = Double(value) / (milliseconds ? 1000 : 1)
-        return .init(date: Date(timeIntervalSince1970: seconds), fractionalDigits: milliseconds ? 3 : 0)
     }
 }

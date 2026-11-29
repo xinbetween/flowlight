@@ -279,11 +279,12 @@ jobs:
       - name: Test filter transitions against the published baseline fixtures
         run: python3 -I scripts/test_filter_release.py
 
+  # Execution jobs handle failed or skipped dependencies, while still stopping when a newer PR run cancels them.
   project-drift-execute:
     name: project drift execution
     needs: [changes, evidence]
     if: >-
-      always() &&
+      !cancelled() &&
       needs.changes.result == 'success' &&
       needs.changes.outputs.app == 'true' &&
       needs.evidence.outputs.reuse != 'true'
@@ -303,7 +304,7 @@ jobs:
     name: unit oldest execution
     needs: [changes, evidence]
     if: >-
-      always() &&
+      !cancelled() &&
       needs.changes.result == 'success' &&
       needs.changes.outputs.app == 'true' &&
       needs.evidence.outputs.reuse != 'true'
@@ -328,7 +329,7 @@ jobs:
     name: unit newest execution
     needs: [changes, evidence]
     if: >-
-      always() &&
+      !cancelled() &&
       needs.changes.result == 'success' &&
       needs.changes.outputs.app == 'true' &&
       needs.evidence.outputs.reuse != 'true'
@@ -383,7 +384,7 @@ jobs:
     name: store execution
     needs: [changes, evidence]
     if: >-
-      always() &&
+      !cancelled() &&
       needs.changes.result == 'success' &&
       needs.changes.outputs.app == 'true' &&
       needs.evidence.outputs.reuse != 'true'
@@ -410,6 +411,7 @@ jobs:
           set -euo pipefail
           for fixture in \
             --self-test-read-only \
+            --self-test-missing-replay-bookmarks \
             --self-test-missing-proxy-server \
             --self-test-missing-proxy-attribution \
             --self-test-forbidden-symbol; do

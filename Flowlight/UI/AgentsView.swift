@@ -84,12 +84,7 @@ struct AgentsView: View {
     var body: some View {
         Group {
             if let route = nav.replaySessionRoute {
-                let identities = snapshot.inventory.first { $0.id == nav.agentDetailPath.last }?.trafficIdentities ?? []
-                SessionReplayView(route: route,
-                                  trafficIdentities: identities.isEmpty ? ["codex"] : identities)
-                    .id(route)
-                    .navigationTitle(L("Session Replay"))
-                    .mainPageActions(for: .agents)
+                replayPlayer(route)
             } else if let id = nav.agentDetailPath.last {
                 agentDetailPage(id)
             } else {
@@ -117,6 +112,15 @@ struct AgentsView: View {
     }
 
     private var inventoryPage: some View {
+        // Size the inventory from its pane. The native table can otherwise advertise a
+        // taller ideal size as rows arrive and displace both columns of the split view.
+        GeometryReader { viewport in
+            inventoryContent
+                .frame(width: viewport.size.width, height: viewport.size.height, alignment: .topLeading)
+        }
+    }
+
+    private var inventoryContent: some View {
         VStack(alignment: .leading, spacing: 12) {
             AlwaysMonitorBanner(inspection: monitor.inspection, candidates: loaded ? snapshot.monitorCandidates : [],
                                 demo: DemoData.isEnabled && UserDefaults.standard.bool(forKey: "FLDemoBanner"))
@@ -163,51 +167,74 @@ struct AgentsView: View {
             } else {
                 GeometryReader { geometry in
                     inventoryTable(compact: geometry.size.width < 950)
+                        .frame(width: geometry.size.width, height: geometry.size.height)
                 }
             }
         }
         .padding()
     }
 
+    private func inventoryItem(for id: AgentInventoryItem.ID) -> AgentInventoryItem? {
+        if let item = snapshot.inventory.first(where: { $0.id == id }) { return item }
+        guard AgentCatalog.knownAgent(identity: id) != nil else { return nil }
+        return snapshot.inventory.first { AgentCatalog.sameAgentIdentity($0.id, id) }
+    }
+
+    private func replayPlayer(_ route: ReplaySessionRoute) -> some View {
+        Group {
+            if let id = nav.agentDetailPath.last, let layout = nav.agentReplayLayout {
+                let identities = inventoryItem(for: id)?.trafficIdentities ?? []
+                SessionReplayView(route: route, trafficIdentities: identities)
+                    .environmentObject(monitor.replayService(for: layout))
+                    .id(route)
+            } else {
+                ContentUnavailableView(L("Session unavailable"), systemImage: "clock.badge.xmark")
+            }
+        }
+        .navigationTitle(L("Session Replay"))
+        .mainPageActions(for: .agents)
+    }
+
     private func agentDetailPage(_ id: AgentInventoryItem.ID) -> some View {
         // Identity is safe to reuse during traffic reloads, but summaries and policy evidence are scope-specific.
-        let routeItem = snapshot.inventory.first { $0.id == id }
+        let routeItem = inventoryItem(for: id)
         let item = loaded ? routeItem : nil
-        let supportsReplay = (routeItem?.identities ?? [id]).contains {
-            AgentCatalog.sameAgentIdentity($0, "codex")
-        }
-        let showingSessions = supportsReplay && nav.agentDetailTab == .sessions
+        let layout = nav.agentReplayLayout
+        let showingSessions = nav.agentDetailTab == .sessions
         let showPinnedDetail = pinnedDetail && !showingSessions
         return Group {
             if showPinnedDetail {
-                trafficDetail(item, tab: .details, supportsReplay: supportsReplay)
+                trafficDetail(item, tab: .details, layout: layout)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    if routeItem != nil || !showingSessions {
-                        detailControls(item, supportsReplay: supportsReplay)
-                        Divider()
-                    }
+                    detailControls(item, showsSessionsTab: AgentCatalog.knownAgent(identity: id) != nil)
+                    Divider()
                     if showingSessions {
-                        AgentSessionsPage(select: { nav.openAgentSession($0) })
-                            .id(id)
+                        if let layout {
+                            AgentSessionsPage(layout: layout, select: { nav.openAgentSession($0, from: layout) })
+                                .environmentObject(monitor.replayService(for: layout))
+                                .id(id)
+                        } else {
+                            ContentUnavailableView(L("Local session replay is unavailable for this agent."), systemImage: "clock.badge.xmark")
+                        }
                     } else {
-                        trafficDetail(item, tab: nav.agentDetailTab, supportsReplay: supportsReplay)
+                        trafficDetail(item, tab: nav.agentDetailTab, layout: layout)
                     }
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .navigationTitle(showPinnedDetail ? L("AI Agents") : routeItem?.name ?? (supportsReplay ? "Codex" : L("AI Agents")))
+        .navigationTitle(showPinnedDetail ? L("AI Agents") : routeItem?.name ?? layout?.displayName ?? L("AI Agents"))
         .mainPageActions(for: .agents)
     }
 
     @ViewBuilder private func trafficDetail(_ item: AgentInventoryItem?, tab: AgentDetailTab,
-                                            supportsReplay: Bool) -> some View {
+                                            layout: ReplaySourceKind?) -> some View {
         if let item {
             if tab == .details {
                 details(item).id(item.id).padding()
             } else {
-                overview(item, supportsReplay: supportsReplay).id(item.id)
+                overview(item, layout: layout).id(item.id)
             }
         } else if loadStatus == .failed {
             ContentUnavailableView(L("Could not load agent activity."), systemImage: "exclamationmark.triangle")
@@ -244,14 +271,11 @@ struct AgentsView: View {
         DemoData.isEnabled && UserDefaults.standard.bool(forKey: "FLPinScreenshotScreen")
     }
 
-    private func detailControls(_ item: AgentInventoryItem?, supportsReplay: Bool) -> some View {
-        let tab = Binding(
-            get: { !supportsReplay && nav.agentDetailTab == .sessions ? .overview : nav.agentDetailTab },
-            set: { nav.agentDetailTab = $0 }
-        )
-        let picker = Picker(L("Agent page"), selection: tab) {
+    private func detailControls(_ item: AgentInventoryItem?, showsSessionsTab: Bool) -> some View {
+        let tab = nav.agentDetailTab
+        let picker = Picker(L("Agent page"), selection: $nav.agentDetailTab) {
             Text(AgentDetailTab.overview.title).tag(AgentDetailTab.overview)
-            if supportsReplay { Text(AgentDetailTab.sessions.title).tag(AgentDetailTab.sessions) }
+            if showsSessionsTab || tab == .sessions { Text(AgentDetailTab.sessions.title).tag(AgentDetailTab.sessions) }
             Text(AgentDetailTab.details.title).tag(AgentDetailTab.details)
         }
         .labelsHidden().compactSegmentedPicker()
@@ -261,11 +285,11 @@ struct AgentsView: View {
             HStack(spacing: Spacing.m) {
                 picker
                 Spacer(minLength: 0)
-                trafficControls(item, tab: tab.wrappedValue)
+                trafficControls(item, tab: tab)
             }
             VStack(alignment: .leading, spacing: Spacing.s) {
                 picker
-                trafficControls(item, tab: tab.wrappedValue)
+                trafficControls(item, tab: tab)
             }
         }
         .padding(.horizontal, Spacing.l).padding(.vertical, Spacing.s)
@@ -298,7 +322,7 @@ struct AgentsView: View {
         .accessibilityIdentifier("agents.window")
     }
 
-    private func overview(_ item: AgentInventoryItem, supportsReplay: Bool) -> some View {
+    private func overview(_ item: AgentInventoryItem, layout: ReplaySourceKind?) -> some View {
         let summary = detailSummary(for: item)
         let gateways = DemoData.isEnabled
             ? DemoData.agentGateways.filter { gateway in
@@ -330,14 +354,21 @@ struct AgentsView: View {
                 }
                 .padding(Spacing.m)
                 .background(FL.surfaceDeep, in: RoundedRectangle(cornerRadius: Radius.panel))
-                if supportsReplay {
-                    AgentSessionsSection(supportsLocalReplay: true, onShowAll: { nav.agentDetailTab = .sessions }, select: { nav.openAgentSession($0) })
+                if let layout {
+                    AgentSessionsSection(onShowAll: { nav.agentDetailTab = .sessions },
+                                         select: { nav.openAgentSession($0, from: layout) })
+                        .environmentObject(monitor.replayService(for: layout))
                     Divider()
                 }
                 AgentActivityGraph(identities: item.trafficIdentities, window: window, focus: focus.scope, gateways: gateways)
-                if !supportsReplay {
+                if layout == nil {
                     Divider()
-                    AgentSessionsSection(supportsLocalReplay: false, select: { nav.openAgentSession($0) })
+                    VStack(alignment: .leading, spacing: Spacing.s) {
+                        Text(L("Sessions")).font(.headline).accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("agents.sessions")
+                        Text(L("Local session replay is unavailable for this agent."))
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
                 }
             }
             .padding(Spacing.l)

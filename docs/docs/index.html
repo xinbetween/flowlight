@@ -76,7 +76,7 @@
   <section class="page-head"><div class="wrap">
     <p class="eyebrow">Documentation</p>
     <h1>Using Flowlight</h1>
-    <p class="lede">Everything from the first launch to tuning the agent rules. Flowlight 0.19.1, macOS 15 or later.</p>
+    <p class="lede">Everything from the first launch to tuning the agent rules. Flowlight 0.19.2, macOS 15 or later.</p>
   </div></section>
   <div class="wrap prose-wrap">
     <nav class="toc" aria-label="On this page">
@@ -198,10 +198,29 @@ open build/Build/Products/Release/Flowlight.app</pre>
       </table>
       <p>Agents get a 1-hour learning period before new-destination alerts start. Change any of this in <strong>Alerts › Detection Settings</strong>.</p>
 
-      <h2 id="session-replay">Codex Session Replay</h2>
-      <p>Open <strong>AI Agents → Codex → Sessions</strong> and approve access to <code>~/.codex</code> once. Flowlight finds existing sessions and tracks new ones. Use the gear in the Sessions header to manage additional Codex folders. Open a session and use <strong>Execution flow</strong> to follow recorded steps, <strong>Relationships</strong> to see recorded tools and destinations, or <strong>Search steps</strong> to find an event. For a session with new activity, <strong>Follow live</strong> tracks incoming events.</p>
-      <p>Select a step to see its available recorded content and potential findings. Nearby links open retained <strong>Inspect</strong> or <strong>History</strong> records with matching time, agent and destination. Attribution to an individual step is unverified.</p>
-      <p>Replay reads supported records on this Mac and indexes a limited set of metadata locally. Recorded excerpts are read on demand from the authorized source. Playback is read-only. Use the Sessions gear to remove a folder and clear its local index.</p>
+      <h2 id="session-replay">Session Replay</h2>
+      <p>Open <strong>AI Agents</strong>, select an agent and open <strong>Sessions</strong> to see its available sources. Approve read access once or choose a supported export. The gear in the Sessions header manages sources for that agent. For active recordings, <strong>Follow live</strong> tracks newly completed records.</p>
+      <table>
+        <tr><th>Agent</th><th>Default source</th><th>Coverage</th></tr>
+        <tr><td>Codex</td><td><code>~/.codex</code></td><td>Active and archived JSONL rollouts, including recorded messages, tools and turns.</td></tr>
+        <tr><td>Claude Code</td><td><code>~/.claude/projects</code></td><td>Main project transcripts. Messages and supported standalone tool records.</td></tr>
+        <tr><td>GitHub Copilot</td><td><code>~/.copilot/session-state</code></td><td>Canonical CLI and desktop <code>events.jsonl</code>. Messages, tools and turns when recorded. Rotated history and subagent events have limited coverage.</td></tr>
+        <tr><td>Cursor</td><td><code>~/.cursor/projects</code></td><td>Current main IDE JSONL transcripts. Text messages appear in recording order.</td></tr>
+        <tr><td>Windsurf</td><td><code>~/.windsurf/transcripts</code></td><td>Reads completed prompts and responses from existing Cascade JSONL hook output. Flowlight does not install hooks. The recordings do not carry reliable event timestamps.</td></tr>
+        <tr><td>Aider</td><td>Choose a project folder</td><td>Historical <code>.aider.chat.history.md</code> from Aider v0.86.1. Blocks follow file order without inferred speakers, dates, or session boundaries.</td></tr>
+        <tr><td>OpenCode</td><td>Choose a JSON export</td><td>Single-session <code>opencode export</code> format verified against v1.2.27. Imported text messages only.</td></tr>
+        <tr><td>ChatGPT</td><td>Unavailable</td><td>Account exports have no verified branch format in this build.</td></tr>
+        <tr><td>Claude Desktop</td><td>Unavailable</td><td>Desktop history and account exports have no verified conversation format in this build. Claude Code uses separate local transcripts.</td></tr>
+        <tr><td>Gemini CLI</td><td><code>~/.gemini/tmp</code></td><td>Main-session JSONL recordings, including appends, patches and rewinds. You can add <code>~/.cache/.gemini/tmp</code> as a separate source. Replay checks up to eight files per approved folder. Each recording must fit within 16 MiB and 4,096 indexed messages and tool entries. If a recording exceeds either limit, its playback is unavailable. Legacy JSON and subagent sessions are unavailable.</td></tr>
+        <tr><td>Goose</td><td>Choose a JSON export</td><td>Single-session export verified with v1.61.1. Replay shows user-visible text. The live Goose database is unavailable.</td></tr>
+        <tr><td>LM Studio</td><td>Unavailable</td><td>LM Studio saves conversations locally, but its private JSON layout can change between builds.</td></tr>
+        <tr><td>Ollama</td><td>Unavailable</td><td>Desktop conversations use a database. CLI input history contains prompts rather than complete sessions.</td></tr>
+        <tr><td>Perplexity</td><td>Unavailable</td><td>No verified local recording or session export.</td></tr>
+        <tr><td>ZCode</td><td>Unavailable</td><td>No verified local recording or session export.</td></tr>
+        <tr><td>Zed</td><td>Unavailable</td><td>Native threads use a local database. Zed can also open a thread as Markdown.</td></tr>
+      </table>
+      <p>Use <strong>Execution flow</strong>, <strong>Relationships</strong> and <strong>Search steps</strong> to explore available events. Nearby links open retained <strong>Inspect</strong> or <strong>History</strong> records with matching time, agent and destination. Attribution to an individual step is unverified.</p>
+      <p>Replay reads local recordings in bounded batches. It indexes the latest 2,000 supported events per session and reads excerpts from the authorized source on demand. Earlier events remain in the source files. Playback is read-only. Removing a folder also clears its local Replay index.</p>
 
       <h2 id="tools">Tools &amp; MCP servers</h2>
       <p>Agents do much of their work through other processes: a shell tool runs <code>curl</code>, <code>git</code> or <code>npm</code>, and MCP
@@ -803,7 +822,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
     <div class="legal">
       <span>© 2026 The Flowlight contributors. Flowlight is free software, released under the
         <a href="https://github.com/xinbetween/flowlight/blob/main/LICENSE">GNU General Public License v3.0</a>.</span>
-      <span>Version 0.19.1 · Not affiliated with Apple or any AI provider named on this site.</span>
+      <span>Version 0.19.2 · Not affiliated with Apple or any AI provider named on this site.</span>
     </div>
   </div>
 </footer>

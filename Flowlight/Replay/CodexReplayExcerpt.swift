@@ -252,8 +252,26 @@ enum CodexReplayExcerpt {
         func labeled(_ label: String) -> Self { .init(text: "\(label): \(text)", truncated: truncated) }
     }
 
-    private static func one(_ kind: Kind, _ preview: Preview?) -> [ReplayExcerptSection] {
-        guard let preview, !preview.text.isEmpty else { return [] }
+    static func transcriptText(_ text: [String], kind: ReplayExcerptSection.Kind) -> [ReplayExcerptSection] {
+        one(kind, textPreview(text), redactNativeIDs: true)
+    }
+
+    static func transcriptTool(name: String?, input: [String: Any]) -> [ReplayExcerptSection] {
+        one(.invocation, field(name)) + one(.arguments, json(input), redactNativeIDs: true)
+    }
+
+    private static let nativeID = try! NSRegularExpression(pattern: #"(?i)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|\b(?:toolu|srvtoolu|msg|req|session|sess)_[a-z0-9_-]+"#)
+
+    private static func one(_ kind: Kind, _ candidate: Preview?, redactNativeIDs: Bool = false) -> [ReplayExcerptSection] {
+        guard let candidate, !candidate.text.isEmpty else { return [] }
+        let preview: Preview
+        if redactNativeIDs {
+            let text = nativeID.stringByReplacingMatches(in: candidate.text,
+                range: NSRange(candidate.text.startIndex..., in: candidate.text), withTemplate: redacted)
+            preview = .init(text: text, truncated: candidate.truncated)
+        } else {
+            preview = candidate
+        }
         guard preview.text.utf8.count > maximumSectionBytes else {
             return [.init(kind: kind, text: preview.text, truncated: preview.truncated)]
         }
@@ -288,6 +306,10 @@ enum CodexReplayExcerpt {
             guard let part = block["text"] as? String else { return .omitted }
             text.append(part)
         }
+        return textPreview(text)
+    }
+
+    private static func textPreview(_ text: [String]) -> Preview? {
         let joined = text.joined(separator: "\n")
         // Also inspect adjacent chunks without the display separator, which can split a token.
         if text.count > 1, plaintext(text.joined())?.text == redacted { return .init(text: redacted) }

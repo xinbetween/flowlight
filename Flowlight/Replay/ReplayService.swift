@@ -26,9 +26,14 @@ final class ReplayService: ObservableObject {
 
     private typealias Grant = CodexReplayIngestor.Grant
     private typealias Snapshot = CodexReplayIngestor.Snapshot
-    private static let legacyKey = "replay.codex.grant.v1"
-    private static let settingsKey = "replay.codex.sources.v2"
+    private static let legacyCodexKey = "replay.codex.grant.v1"
     private static let maximumCustomFolders = 4
+    private static let queue = DispatchQueue(label: "flowlight.replay", qos: .utility)
+
+    private var settingsKey: String {
+        if layout == .codex { return "replay.codex.sources.v2" }
+        return "replay.\(layout.rawValue).sources.v1"
+    }
 
     private struct Storage: Hashable, Codable, Sendable {
         let id: UUID
@@ -60,15 +65,15 @@ final class ReplayService: ObservableObject {
         init(root: URL, worker: ReplayWorker, paused: Bool) {
             self.root = root
             self.worker = worker
-            snapshot = paused ? .init(state: .partial, coverage: .init(issues: [.liveOnly, .paused]))
-                : .init(state: .indexing)
+            snapshot = .init(state: paused ? .partial : .indexing)
         }
     }
 
+    let layout: ReplaySourceKind
     let defaultFolder: URL
+    var defaultFolderDisplayPath: String { "~/\(layout.defaultPath)" }
     private let storageURL: URL
     private let defaults: UserDefaults?
-    private let queue = DispatchQueue(label: "flowlight.replay", qos: .utility)
     private var settings = Settings()
     private var active: [UUID: ActiveSource] = [:]
     private var cleanupInFlight: Set<Storage> = []
@@ -82,17 +87,20 @@ final class ReplayService: ObservableObject {
         settings.sources.filter { !$0.isDefault }.count < Self.maximumCustomFolders
     }
 
-    convenience init(database: TrafficDatabase) {
-        let name = database.url.deletingPathExtension().lastPathComponent + "-replay.sqlite"
-        self.init(storageURL: database.url.deletingLastPathComponent().appendingPathComponent(name), persistGrant: true)
+    convenience init(database: TrafficDatabase, layout: ReplaySourceKind = .codex, persistGrant: Bool = true) {
+        let stem = database.url.deletingPathExtension().lastPathComponent
+        let suffix = layout == .codex ? "-replay.sqlite" : "-replay-\(layout.rawValue).sqlite"
+        let url = database.url.deletingLastPathComponent().appendingPathComponent(stem + suffix)
+        self.init(storageURL: url, persistGrant: persistGrant, layout: layout)
     }
 
     init(storageURL: URL, persistGrant: Bool = false,
          home: URL = FileManager.default.homeDirectory(forUser: NSUserName()) ?? FileManager.default.homeDirectoryForCurrentUser,
-         defaults: UserDefaults = .standard) {
+         defaults: UserDefaults = .standard, layout: ReplaySourceKind = .codex) {
         self.storageURL = storageURL
         self.defaults = persistGrant ? defaults : nil
-        defaultFolder = home.appendingPathComponent(".codex", isDirectory: true).standardizedFileURL
+        self.layout = layout
+        defaultFolder = home.appendingPathComponent(layout.defaultPath, isDirectory: true).standardizedFileURL
         loadSettings()
     }
 
@@ -127,7 +135,7 @@ final class ReplayService: ObservableObject {
                     guard service.pendingApproval === token else { return }
                     var updated = source
                     updated.path = root.path
-                    if !updated.isDefault, service.samePath(root, service.defaultFolder),
+                    if service.layout.hasDefaultFolder, !updated.isDefault, service.samePath(root, service.defaultFolder),
                        service.defaultAccess == .unapproved {
                         updated.isDefault = true
                         service.settings.defaultAccess = .approved
@@ -146,9 +154,11 @@ final class ReplayService: ObservableObject {
     }
 
     func approveDefaultFolder(_ pickerURL: URL? = nil) {
-        guard pendingApproval == nil, !settings.sources.contains(where: { $0.isDefault }) else { return }
+        guard layout.hasDefaultFolder, pendingApproval == nil,
+              !settings.sources.contains(where: { $0.isDefault }) else { return }
         if let pickerURL, !samePath(pickerURL, defaultFolder) {
-            folderError = L("Select the default Codex folder at ~/.codex.")
+            folderError = layout == .codex ? L("Select the default Codex folder at ~/.codex.")
+                : L("Select the default session folder at %@.", defaultFolderDisplayPath)
             return
         }
         #if APP_STORE
@@ -164,15 +174,22 @@ final class ReplayService: ObservableObject {
         approve(pickerURL ?? defaultFolder, isDefault: true, picked: pickerURL != nil)
     }
 
+    func addExport(_ url: URL) {
+        guard layout.usesExportFile, pendingApproval == nil, canAddFolder, url.isFileURL,
+              url.pathExtension.lowercased() == "json" else { return }
+        approve(url, isDefault: false, picked: true)
+    }
+
     func addFolder(_ url: URL) {
-        guard pendingApproval == nil, canAddFolder, url.isFileURL else { return }
+        guard !layout.usesExportFile, pendingApproval == nil, canAddFolder, url.isFileURL else { return }
         guard canonicalPath(url) != "/" else {
-            folderError = L("Choose a Codex folder containing sessions or archived_sessions.")
+            folderError = layout == .codex ? L("Choose a Codex folder containing sessions or archived_sessions.")
+                : L("Choose a session folder for %@.", layout.displayName)
             return
         }
         // Selecting the official directory in the additional-folder picker is an explicit
         // approval of the official source, so it cannot be registered twice.
-        if samePath(url, defaultFolder) { approveDefaultFolder(url) }
+        if layout.hasDefaultFolder && samePath(url, defaultFolder) { approveDefaultFolder(url) }
         else { approve(url, isDefault: false, picked: true) }
     }
 
@@ -180,7 +197,7 @@ final class ReplayService: ObservableObject {
 
     private func tryApprovedDefault() {
         #if !APP_STORE
-        guard pendingApproval == nil, defaultAccess == .approved,
+        guard layout.hasDefaultFolder, pendingApproval == nil, defaultAccess == .approved,
               !settings.sources.contains(where: { $0.isDefault }) else { return }
         approve(defaultFolder, isDefault: true, picked: false)
         #endif
@@ -202,7 +219,8 @@ final class ReplayService: ObservableObject {
                         service.replace(official)
                         service.saveSettings()
                     } else {
-                        service.folderError = L("This session folder is already configured.")
+                        service.folderError = service.layout.usesExportFile ? L("This session export is already connected.")
+                            : L("This session folder is already configured.")
                     }
                     return
                 }
@@ -226,9 +244,15 @@ final class ReplayService: ObservableObject {
                         service.settings.defaultAccess = .needsFolder
                         service.saveSettings()
                     }
-                    service.folderError = L("The default Codex session folder is unavailable.")
+                    service.folderError = service.layout == .codex ? L("The default Codex session folder is unavailable.")
+                        : L("The default session folder is unavailable.")
                 } else {
-                    service.folderError = L("Choose a Codex folder containing sessions or archived_sessions.")
+                    if service.layout.usesExportFile {
+                        service.folderError = L("Choose a readable %@ session export.", service.layout.displayName)
+                    } else {
+                        service.folderError = service.layout == .codex ? L("Choose a Codex folder containing sessions or archived_sessions.")
+                            : L("Choose a session folder for %@.", service.layout.displayName)
+                    }
                 }
             }
         }
@@ -293,6 +317,7 @@ final class ReplayService: ObservableObject {
         enqueuePendingCleanup(preferred: current.worker, for: source.storage)
         folderError = nil
         if source.grant.paused {
+            guard !layout.requiresHistoricalApproval else { return }
             resetIndex(source, paused: false, backfill: false)
         } else {
             current.nextScan = .now
@@ -325,16 +350,19 @@ final class ReplayService: ObservableObject {
     }
 
     func events(for route: ReplaySessionRoute, offset: Int = 0, limit: Int = 200,
-                expectedSourceRevision: UUID? = nil) async -> [ReplayEvent] {
+                expectedSourceRevision: UUID? = nil, expectedWindowStart: Int? = nil) async -> [ReplayEvent] {
         guard let (source, current, session) = context(for: route, revision: expectedSourceRevision),
+              expectedWindowStart == nil || session.eventWindowStart == expectedWindowStart,
               offset >= 0, offset < session.eventCount, limit > 0 else { return [] }
         let revision = session.sourceRevision
+        let windowStart = session.eventWindowStart
         do {
             let events = try await current.worker.events(root: current.root, grant: source.grant, sessionID: route.sessionID,
                                                          offset: offset, limit: min(limit, session.eventCount - offset),
-                                                         expectedSourceRevision: revision, cancellation: current.cancellation)
+                                                         expectedSourceRevision: revision, expectedWindowStart: windowStart,
+                                                         cancellation: current.cancellation)
             guard active[route.sourceID] === current, !Task.isCancelled,
-                  context(for: route, revision: revision) != nil else { return [] }
+                  context(for: route, revision: revision)?.2.eventWindowStart == windowStart else { return [] }
             return events
         } catch CodexRolloutSource.AccessError.permissionLost {
             if active[route.sourceID] === current { loseAccess(to: source) }
@@ -435,9 +463,9 @@ final class ReplayService: ObservableObject {
 
     private func loadSettings() {
         guard let defaults else { return }
-        if let data = defaults.data(forKey: Self.settingsKey) {
+        if let data = defaults.data(forKey: settingsKey) {
             if let saved = try? PropertyListDecoder().decode(Settings.self, from: data) { settings = saved }
-        } else if let data = defaults.data(forKey: Self.legacyKey),
+        } else if layout == .codex, let data = defaults.data(forKey: Self.legacyCodexKey),
                   let grant = try? PropertyListDecoder().decode(Grant.self, from: data), grant.bookmark != nil {
             settings.sources = [.init(storage: .init(id: grant.id, legacy: true), path: nil, isDefault: false, grant: grant)]
             saveSettings()
@@ -447,8 +475,8 @@ final class ReplayService: ObservableObject {
 
     private func saveSettings() {
         guard let defaults, let data = try? PropertyListEncoder().encode(settings) else { return }
-        defaults.set(data, forKey: Self.settingsKey)
-        defaults.removeObject(forKey: Self.legacyKey)
+        defaults.set(data, forKey: settingsKey)
+        if layout == .codex { defaults.removeObject(forKey: Self.legacyCodexKey) }
     }
 
     private func replace(_ source: Source) {
@@ -483,7 +511,7 @@ final class ReplayService: ObservableObject {
     private func worker(for storage: Storage) -> ReplayWorker {
         let url = storage.legacy ? storageURL : storageURL.deletingPathExtension()
             .appendingPathExtension(storage.id.uuidString).appendingPathExtension("sqlite")
-        return ReplayWorker(storageURL: url, queue: queue)
+        return ReplayWorker(storageURL: url, queue: Self.queue, layout: layout)
     }
 
     private func enqueuePendingCleanup(preferred: ReplayWorker? = nil, for preferredStorage: Storage? = nil) {
@@ -520,13 +548,16 @@ final class ReplayService: ObservableObject {
         if sources != statuses { sources = statuses }
         let issues = folders.reduce(into: Set<ReplayCoverageIssue>()) { issues, source in
             if source.permissionLost { issues.insert(.permissionLost) }
-            if source.grant.paused { issues.formUnion([.paused, .liveOnly]) }
+            if source.grant.paused {
+                issues.insert(.paused)
+                if !layout.requiresHistoricalApproval { issues.insert(.liveOnly) }
+            }
             if let snapshot = active[source.id]?.snapshot { issues.formUnion(snapshot.coverage.issues) }
         }
         let updatedCoverage = ReplayCoverage(issues: issues)
         if coverage != updatedCoverage { coverage = updatedCoverage }
         let summaries = folders.flatMap { source -> [ReplaySessionSummary] in
-            let name = source.isDefault ? "~/.codex" : source.path ?? L("Previously approved folder")
+            let name = source.isDefault ? defaultFolderDisplayPath : source.path ?? L("Previously approved folder")
             return active[source.id]?.snapshot.sessions.map { session in
                 var session = session
                 session.sourceID = source.id
@@ -565,10 +596,12 @@ final class ReplayService: ObservableObject {
 final class ReplayWorker: @unchecked Sendable {
     private let queue: DispatchQueue
     private let ingestor: CodexReplayIngestor
+    private let layout: ReplaySourceKind
 
-    init(storageURL: URL, queue: DispatchQueue) {
+    init(storageURL: URL, queue: DispatchQueue, layout: ReplaySourceKind = .codex) {
         self.queue = queue
-        ingestor = CodexReplayIngestor(storageURL: storageURL)
+        self.layout = layout
+        ingestor = CodexReplayIngestor(storageURL: storageURL, layout: layout)
     }
 
     func enqueueClear(completion: @escaping @Sendable (Bool) -> Void) {
@@ -579,10 +612,10 @@ final class ReplayWorker: @unchecked Sendable {
 
     func approve(_ input: URL, selectedAt: Date, backfill: Bool, persist: Bool,
                  requireSessionDirectory: Bool, cancellation: TrafficReadCancellation) async throws -> (URL, CodexReplayIngestor.Grant) {
-        try await run {
+        try await run { [layout] in
             try cancellation.check()
             return try Self.withAccess(input) {
-                let root = try CodexRolloutSource(root: input, checkCancellation: cancellation.check)
+                let root = try CodexRolloutSource(root: input, layout: layout, checkCancellation: cancellation.check)
                 if requireSessionDirectory {
                     try root.validateSessionDirectory(checkCancellation: cancellation.check)
                 }
@@ -605,7 +638,7 @@ final class ReplayWorker: @unchecked Sendable {
 
     func restore(_ bookmark: Data, grant: CodexReplayIngestor.Grant,
                  cancellation: TrafficReadCancellation) async throws -> URL {
-        try await run {
+        try await run { [layout] in
             try cancellation.check()
             var stale = false
             #if APP_STORE
@@ -617,7 +650,7 @@ final class ReplayWorker: @unchecked Sendable {
             return try Self.withAccess(root) {
                 // Even a moved bookmark must still point at the approved directory identity.
                 _ = try CodexRolloutSource(root: root, expectedIdentity: grant.identity,
-                                           checkCancellation: cancellation.check)
+                                           layout: layout, checkCancellation: cancellation.check)
                 return root
             }
         }
@@ -632,12 +665,14 @@ final class ReplayWorker: @unchecked Sendable {
     }
 
     func events(root: URL, grant: CodexReplayIngestor.Grant, sessionID: UUID, offset: Int, limit: Int,
-                expectedSourceRevision: UUID, cancellation: TrafficReadCancellation) async throws -> [ReplayEvent] {
+                expectedSourceRevision: UUID, expectedWindowStart: Int? = nil,
+                cancellation: TrafficReadCancellation) async throws -> [ReplayEvent] {
         try await run { [self] in
             try cancellation.check()
             return try Self.withAccess(root) {
                 try ingestor.events(root: root, grant: grant, sessionID: sessionID, offset: offset, limit: limit,
-                                    expectedSourceRevision: expectedSourceRevision, cancellation: cancellation)
+                                    expectedSourceRevision: expectedSourceRevision, expectedWindowStart: expectedWindowStart,
+                                    cancellation: cancellation)
             }
         }
     }

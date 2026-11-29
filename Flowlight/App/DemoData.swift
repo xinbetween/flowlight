@@ -24,6 +24,19 @@ enum DemoData {
     }
     static var showsPackReview: Bool { launchFlag("FLDemoPackReview") }
     static var isAgentsStress: Bool { launchFlag("FLDemo") && launchFlag("FLDemoAgentsStress") }
+    static var showsAgentInventoryLayout: Bool { isUITesting && launchFlag("FLDemoAgentInventoryLayout") }
+
+    static func seedAgentInventoryLayout(_ db: TrafficDatabase, now: Date = .now) throws {
+        let minute = Int64(now.timeIntervalSince1970) / 60 * 60
+        let records = (0..<50).map { index in
+            let key = FlowKey(pid: Int32(7_410 + index), bundleID: "net.example.layout-client-\(index)",
+                              appName: "Layout Client \(index)", appPath: "", remoteIP: "203.0.113.76",
+                              domain: "api.openai.com", port: 443, transport: .tcp, appProtocol: "HTTPS")
+            return TrafficRecord(key: key, counters: .init(bytesIn: 100, bytesOut: 200, flows: 1))
+        }
+        try db.insert([TrafficBatch(timestamp: minute - 120, records: records)])
+        try db.rollup(now: now, retention: TrafficDatabase.Retention())
+    }
 
     /// The live UI screen is also a recognized test launch contract; it keeps this fixture deterministic on Xcode
     /// hosts that strip one custom boolean argument while retaining the demo-mode guard.

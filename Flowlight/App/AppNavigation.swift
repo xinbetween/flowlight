@@ -332,8 +332,15 @@ final class AppNavigation: ObservableObject {
         agentInventorySelection = id
     }
 
-    func openAgentSession(_ route: ReplaySessionRoute) {
-        guard selection == .agents, !agentDetailPath.isEmpty else { return }
+    /// Inventory routes use the canonical catalog identity. Resolve it independently of the session route
+    /// and of traffic snapshots, which can be absent when the window or Focus changes.
+    var agentReplayLayout: ReplaySourceKind? {
+        guard let id = agentDetailPath.last else { return nil }
+        return ReplaySourceKind.resolve(identities: [id])
+    }
+
+    func openAgentSession(_ route: ReplaySessionRoute, from layout: ReplaySourceKind) {
+        guard selection == .agents, agentReplayLayout == layout else { return }
         replayReturnStepID = nil
         replaySessionRoute = route
     }

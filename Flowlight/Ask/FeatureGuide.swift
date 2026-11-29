@@ -90,6 +90,17 @@ extension FeatureGuide {
             keywords: ["claude", "codex", "cursor", "copilot", "agent", "mcp", "llm"]),
 
         FeatureGuide(
+            id: "session-replay", title: "Session Replay",
+            summary: "Read saved sessions from supported local recordings and follow newly completed events when a recording is live.",
+            steps: ["Open AI Agents, pick a supported agent, and choose Sessions.",
+                    "Approve read access to its session folder. Use the gear in Sessions to manage folders.",
+                    "Select a session to replay its recorded events. Use Follow live when the session is active."],
+            screen: .agents,
+            caveats: ["Flowlight indexes the latest 2,000 supported events per session and reads excerpts from the approved source on demand.",
+                      "Recorded fields vary by agent. Cursor Replay shows text messages."],
+            keywords: ["session", "replay", "transcript", "recording", "follow live"]),
+
+        FeatureGuide(
             id: "allowlists", title: "Agent allowlists",
             summary: "\"Claude Code may talk to GitHub and npm, nothing else.\" Anything else raises an alert, and with enforcement on the extension refuses the connection too.",
             steps: ["Open AI Agents and select the agent.", "Under Allowlist, add domains, addresses or ranges, or start from a preset.",

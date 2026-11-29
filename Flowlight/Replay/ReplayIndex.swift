@@ -8,8 +8,14 @@ final class ReplayIndex {
         var offset: UInt64 = 0
         var snapshotSize: UInt64 = 0
         var modification: CodexRolloutSource.OpenFile.FileModification?
+        var snapshotContentChange: CodexRolloutSource.OpenFile.FileModification?
         var prefixProof: Data?
         var discard: ReplayJSONLFramer.Discard?
+        /// Historical Markdown has independent block boundaries and discard state.
+        var aider: AiderReplayParser.Checkpoint?
+        var gemini: GeminiReplayProjection.Checkpoint?
+        var geminiGeneration: UUID?
+        var geminiChange: CodexRolloutSource.OpenFile.FileModification?
         var requiresPostConsentTimestamp = false
         var sessionID: UUID?
         /// A missing key denotes a legacy checkpoint. An empty value records that the
@@ -19,8 +25,12 @@ final class ReplayIndex {
         var first: Date?
         var last: Date?
         var eventCount = 0
+        /// Legacy checkpoints omit this value. The retained rows start at ordinal zero until the first eviction.
+        var discardedEventCount: Int?
         var issues: Set<ReplayCoverageIssue> = []
         var unsupported = false
+
+        var resumeOffset: UInt64 { aider?.offset ?? offset }
     }
 
     private let connection: SQLiteConnection
@@ -87,8 +97,8 @@ final class ReplayIndex {
     }
 
     /// The cursor, generation change and corresponding rows are committed together, including on retry.
-    func commit(_ checkpoint: Checkpoint, fileID: String, replacing: Bool, events: [ReplayEvent],
-                firstAppendedSequence: Int64?, maximumEvents: Int,
+    func commit(_ checkpoint: Checkpoint, fileID: String, replacing: Bool, replaceEvents: Bool = false,
+                events: [ReplayEvent], firstAppendedSequence: Int64?, maximumEvents: Int,
                 cancellation: TrafficReadCancellation) throws -> (checkpoint: Checkpoint, appended: Bool) {
         var next = checkpoint
         var appended = false
@@ -97,9 +107,12 @@ final class ReplayIndex {
             try cancellation.check()
             if replacing { try connection.run("DELETE FROM replay_checkpoint WHERE file_id = ?", [key]) }
             try connection.run("INSERT OR IGNORE INTO replay_checkpoint VALUES (?, X'')", [key])
+            if replaceEvents {
+                try connection.run("DELETE FROM replay_event WHERE file_id = ?", [key])
+                next.eventCount = 0
+            }
             for event in events {
                 try cancellation.check()
-                guard next.eventCount < maximumEvents else { next.issues.insert(.indexLimit); break }
                 try connection.run("INSERT OR IGNORE INTO replay_event VALUES (?, ?, ?, ?)",
                                    [key, .text(event.id), .int(event.sequence), .blob(try encoder.encode(event))])
                 if connection.changes != 0 {
@@ -110,6 +123,17 @@ final class ReplayIndex {
                         next.last = next.last.map { max($0, time) } ?? time
                     }
                 }
+            }
+            let excess = next.eventCount - maximumEvents
+            if excess > 0 {
+                try connection.run("""
+                    DELETE FROM replay_event WHERE file_id = ? AND event_id IN (
+                        SELECT event_id FROM replay_event WHERE file_id = ? ORDER BY sequence, event_id LIMIT ?
+                    )
+                    """, [key, key, .int(Int64(excess))])
+                next.eventCount -= connection.changes
+                next.discardedEventCount = (next.discardedEventCount ?? 0) + connection.changes
+                next.issues.insert(.indexLimit)
             }
             try connection.run("UPDATE replay_checkpoint SET state = ? WHERE file_id = ?",
                                [.blob(try encoder.encode(next)), key])
@@ -135,7 +159,8 @@ final class ReplayIndex {
             WHERE file_id = ? AND EXISTS (SELECT 1 FROM replay_scope WHERE id = ?)
             """, [file, .text(scope.uuidString)], map: { $0.blob(0) }).first
         guard let state else { return false }
-        return try decoder.decode(Checkpoint.self, from: state).revision == revision
+        struct Revision: Decodable { let revision: UUID }
+        return try decoder.decode(Revision.self, from: state).revision == revision
     }
 
     func events(fileID: String, scope: UUID, revision: UUID, offset: Int, limit: Int,

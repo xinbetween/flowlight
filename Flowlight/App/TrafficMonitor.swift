@@ -141,11 +141,17 @@ final class TrafficMonitor: ObservableObject {
     @Published var lastError: String?
 
     let db: TrafficDatabase
-    /// Independent of the capture and inspection lifecycles; uses the same data directory.
-    lazy var replay = DemoData.isEnabled
-        ? ReplayService(storageURL: db.url.deletingLastPathComponent().appendingPathComponent("demo-replay.sqlite"),
-                        persistGrant: false)
-        : ReplayService(database: db)
+    /// Each agent gets separate preferences and indexes. Access begins on its Sessions page.
+    private var replayServices: [ReplaySourceKind: ReplayService] = [:]
+
+    var replay: ReplayService { replayService(for: .codex) }
+
+    func replayService(for kind: ReplaySourceKind) -> ReplayService {
+        if let service = replayServices[kind] { return service }
+        let service = ReplayService(database: db, layout: kind, persistGrant: !DemoData.isEnabled)
+        replayServices[kind] = service
+        return service
+    }
     /// Opt-in HTTPS inspection (off by default).
     let inspection = InspectionController()
     /// Everything Flowlight has been told to block or allow, and what those rules have done.
@@ -288,6 +294,10 @@ final class TrafficMonitor: ObservableObject {
                 print("Flowlight UI demo alert fixture failed: \(error)")
                 #endif
             }
+        }
+        if DemoData.showsAgentInventoryLayout && databaseURL == nil {
+            do { try DemoData.seedAgentInventoryLayout(db) }
+            catch { lastError = L("Could not open database: %@", "\(error)") }
         }
         readDB = (try? TrafficDatabase(url: db.url, readOnly: true)) ?? db
         advisories.attach(db: db)
@@ -1489,7 +1499,9 @@ final class TrafficMonitor: ObservableObject {
     }
 
     func clearAllData() {
-        replay.clearReplayData()
+        for kind in ReplaySourceKind.allCases {
+            replayService(for: kind).clearReplayData()
+        }
         rulePacks.beginActivityClear()
         devices.beginHistoryClear()
         proxyRulePackEvents.invalidate { [weak self, db] in

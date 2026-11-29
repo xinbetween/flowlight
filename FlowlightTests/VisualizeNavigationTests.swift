@@ -191,11 +191,11 @@ final class VisualizeNavigationTests: XCTestCase {
         let nav = AppNavigation()
         let session = ReplaySessionRoute(sourceID: UUID(), sessionID: UUID())
         nav.show(.agents)
-        nav.openAgentSession(session)
+        nav.openAgentSession(session, from: .codex)
         XCTAssertNil(nav.replaySessionRoute)
 
         nav.openAgentDetail("codex")
-        nav.openAgentSession(session)
+        nav.openAgentSession(session, from: .codex)
         nav.showReport(filter: TrafficFilter(bundleID: "codex"))
         XCTAssertNil(nav.replaySessionRoute)
         nav.goBack()
