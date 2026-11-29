@@ -120,6 +120,61 @@ final class GeminiReplayBackendTests: XCTestCase {
         XCTAssertTrue(reveal(old.event.id, reader: reader, bytes: changed, generation: generation).isEmpty)
     }
 
+    func testIngestorRestoresAllHistoryFromLegacyRollingIndex() throws {
+        let manager = FileManager.default
+        let fixture = manager.temporaryDirectory.appendingPathComponent("gemini-full-history-\(UUID())", isDirectory: true)
+        defer { try? manager.removeItem(at: fixture) }
+        let root = fixture.appendingPathComponent(GeminiReplayLocation.defaultRootPath, isDirectory: true)
+        let chats = root.appendingPathComponent("\(components[0])/chats", isDirectory: true)
+        try manager.createDirectory(at: chats, withIntermediateDirectories: true)
+        let transcript = chats.appendingPathComponent(components[2])
+        let database = fixture.appendingPathComponent("replay.sqlite")
+        let count = 2_005
+        let lines = [header()] + (0..<count).map { message("native-\($0)", "Fixture \($0)") }
+        try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: transcript)
+        let identity = try CodexRolloutSource(root: root, layout: .geminiCLI).identity
+        let grant = CodexReplayIngestor.Grant(id: UUID(), tokenKey: UUID(), identity: identity,
+                                             bookmark: nil, selectedAt: .now, backfill: true, paused: false)
+        let cancellation = TrafficReadCancellation()
+        func scanFull(_ ingestor: CodexReplayIngestor) throws -> ReplaySessionSummary {
+            for _ in 0..<32 {
+                let scan = try ingestor.scan(root: root, grant: grant, cancellation: cancellation)
+                if let session = scan.sessions.first { return session }
+            }
+            return try XCTUnwrap(nil as ReplaySessionSummary?, "Snapshot never finished indexing")
+        }
+        let initial = try scanFull(CodexReplayIngestor(storageURL: database, layout: .geminiCLI))
+        XCTAssertEqual(initial.eventCount, count)
+        let index = try ReplayIndex(url: database)
+        let (fileID, stored) = try XCTUnwrap(index.checkpoints().first)
+        let removed = count - 2_000
+        let legacyRows = try index.events(fileID: fileID, scope: grant.id, revision: stored.revision,
+                                          offset: removed, limit: 2_000, cancellation: cancellation)
+        var legacy = stored
+        legacy.discardedEventCount = removed
+        legacy.issues.insert(.indexLimit)
+        _ = try index.commit(legacy, fileID: fileID, replacing: false, replaceEvents: true, events: legacyRows,
+                             firstAppendedSequence: nil, cancellation: cancellation)
+
+        let reopened = CodexReplayIngestor(storageURL: database, layout: .geminiCLI)
+        let restored = try scanFull(reopened)
+        XCTAssertEqual(restored.eventCount, count)
+        XCTAssertEqual(restored.eventWindowStart, 0)
+        XCTAssertNotEqual(restored.sourceRevision, initial.sourceRevision)
+        func page(_ offset: Int) throws -> [ReplayEvent] {
+            try reopened.events(root: root, grant: grant, sessionID: restored.id, offset: offset, limit: 10,
+                                expectedSourceRevision: restored.sourceRevision, cancellation: cancellation)
+        }
+        let first = try XCTUnwrap(page(0).first)
+        let tail = try page(2_000)
+        XCTAssertEqual(tail.count, 5)
+        let last = try XCTUnwrap(tail.last)
+        let excerpts = try reopened.excerpts(root: root, grant: grant, sessionID: restored.id, revision: restored.sourceRevision,
+                                             eventIDs: [first.id, last.id], cancellation: cancellation)
+        XCTAssertEqual(excerpts[first.id]?.map(\.text), ["Fixture 0"])
+        XCTAssertEqual(excerpts[last.id]?.map(\.text), ["Fixture 2004"])
+    }
+
     func testIngestorBindsDiscoveryRestartsAndInvalidatesExcerptRevisions() throws {
         let manager = FileManager.default
         let fixture = URL(fileURLWithPath: "/private/tmp/gemini-replay-backend-\(UUID())", isDirectory: true)

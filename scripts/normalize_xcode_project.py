@@ -19,42 +19,32 @@ PHASE = re.compile(
 def main() -> int:
     source = PROJECT.read_text()
     matches = list(PHASE.finditer(source))
-    if len(matches) != 2:
+    if len(matches) != 3:
         print(
-            f"expected exactly two Embed Dependencies phases, found {len(matches)}",
+            f"expected exactly three Embed Dependencies phases, found {len(matches)}",
             file=sys.stderr,
         )
         return 1
 
-    bodies = [match.group("body") for match in matches]
-    destinations = []
-    for body in bodies:
-        found = re.search(r"^\t\t\tdstPath = (.*);$", body, re.MULTILINE)
-        if found is None:
-            print("an Embed Dependencies phase has no destination", file=sys.stderr)
-            return 1
-        destinations.append(found.group(1))
-
-    expected = {"../Library/Helpers", "../Library/SystemExtensions"}
-    if set(destinations) != expected:
-        print(
-            f"unexpected Embed Dependencies destinations: {sorted(destinations)}",
-            file=sys.stderr,
-        )
-        return 1
-
-    phase_ids = [match.group("id") for match in matches]
     direct_target = re.search(
         r"/\* Flowlight \*/ = \{\n\t\t\tisa = PBXNativeTarget;.*?"
         r"\t\t\tbuildPhases = \(\n(?P<phases>.*?)\t\t\t\);",
         source,
         re.DOTALL,
     )
-    if direct_target is None or any(
-        f"{phase_id} /* Embed Dependencies */" not in direct_target.group("phases")
-        for phase_id in phase_ids
-    ):
-        print("both Embed Dependencies phases must belong to the Flowlight target", file=sys.stderr)
+    if direct_target is None:
+        print("missing Flowlight target", file=sys.stderr)
+        return 1
+    # The Store target has its own SystemExtensions copy phase. Canonicalize only the Developer target's pair.
+    matches = [match for match in matches if
+               f"{match.group('id')} /* Embed Dependencies */" in direct_target.group("phases")]
+    if len(matches) != 2:
+        print("expected two Developer Embed Dependencies phases", file=sys.stderr)
+        return 1
+    bodies = [match.group("body") for match in matches]
+    destinations = [re.search(r"^\t\t\tdstPath = (.*);$", body, re.MULTILINE).group(1) for body in bodies]
+    if set(destinations) != {"../Library/Helpers", "../Library/SystemExtensions"}:
+        print(f"unexpected Developer destinations: {destinations}", file=sys.stderr)
         return 1
 
     ordered_bodies = sorted(bodies, key=lambda body: re.search(

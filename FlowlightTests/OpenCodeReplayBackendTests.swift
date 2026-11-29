@@ -102,7 +102,7 @@ final class OpenCodeReplayBackendTests: XCTestCase {
         }
     }
 
-    func testRetainsLatestTwoThousandInByteOrderAndUsesFreshRevisionForChanges() throws {
+    func testPagesFullSnapshotInByteOrderAndUsesFreshRevisionForChanges() throws {
         try withExport { file, index in
             let count = 2_007
             try self.write((0..<count).map { self.message("Fixture text \($0)", index: $0) }, to: file)
@@ -110,17 +110,21 @@ final class OpenCodeReplayBackendTests: XCTestCase {
             let reader = CodexReplayIngestor(storageURL: index, layout: .openCode)
             let first = try reader.scan(root: file, grant: grant, cancellation: self.cancellation)
             let session = try XCTUnwrap(first.sessions.first)
-            XCTAssertEqual(first.state, .partial)
-            XCTAssertEqual(first.coverage.issues, [.indexLimit])
-            XCTAssertEqual(session.eventCount, 2_000)
-            XCTAssertEqual(session.eventWindowStart, 7)
-            let events = try self.events(reader, file: file, grant: grant, session: session, limit: 2_000)
-            XCTAssertEqual(events.count, 2_000)
-            XCTAssertEqual(events.map(\.sequence), events.map(\.sequence).sorted())
-            let firstEvent = try XCTUnwrap(events.first)
-            let lastEvent = try XCTUnwrap(events.last)
+            XCTAssertEqual(first.state, .ready)
+            XCTAssertTrue(first.coverage.issues.isEmpty)
+            XCTAssertEqual(session.eventCount, count)
+            XCTAssertEqual(session.eventWindowStart, 0)
+            let head = try self.events(reader, file: file, grant: grant, session: session, limit: 2_000)
+            let tail = try self.events(reader, file: file, grant: grant, session: session, offset: head.count)
+            XCTAssertEqual(head.count, 2_000)
+            XCTAssertEqual(tail.count, 7)
+            let sequences = (head + tail).map(\.sequence)
+            XCTAssertEqual(sequences, sequences.sorted())
+            XCTAssertEqual(Set(sequences).count, count)
+            let firstEvent = try XCTUnwrap(head.first)
+            let lastEvent = try XCTUnwrap(tail.last)
             XCTAssertEqual(try self.excerpts(reader, file: file, grant: grant, session: session, event: firstEvent)[firstEvent.id]?.map(\.text),
-                           ["Fixture text 7"])
+                           ["Fixture text 0"])
             XCTAssertEqual(try self.excerpts(reader, file: file, grant: grant, session: session, event: lastEvent)[lastEvent.id]?.map(\.text),
                            ["Fixture text 2006"])
             let unchanged = try reader.scan(root: file, grant: grant, cancellation: self.cancellation)
@@ -213,8 +217,8 @@ final class OpenCodeReplayBackendTests: XCTestCase {
     }
 
     private func events(_ reader: CodexReplayIngestor, file: URL, grant: CodexReplayIngestor.Grant,
-                        session: ReplaySessionSummary, limit: Int = 10) throws -> [ReplayEvent] {
-        try reader.events(root: file, grant: grant, sessionID: session.id, offset: 0, limit: limit,
+                        session: ReplaySessionSummary, offset: Int = 0, limit: Int = 10) throws -> [ReplayEvent] {
+        try reader.events(root: file, grant: grant, sessionID: session.id, offset: offset, limit: limit,
                           expectedSourceRevision: session.sourceRevision, cancellation: cancellation)
     }
 

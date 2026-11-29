@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// What to call a process that isn't inside an `.app` bundle.
@@ -10,6 +11,60 @@ import Foundation
 /// Both capture engines need the same answer. The sampler and the Network Extension resolve processes through
 /// different APIs, and when they disagree the same agent appears twice — once per engine.
 enum ProcessNaming {
+    /// The `bin.pi` entries published by Pi's current and legacy npm packages. The managed installer and
+    /// Homebrew run the same modules via npm symlinks, and the Nix wrapper passes the current module to Node.
+    static func piEntryPoint(_ path: String, resolveSymlink: (String) -> String = {
+        URL(fileURLWithPath: $0).resolvingSymlinksInPath().path
+    }) -> Bool {
+        guard path.hasPrefix("/") else { return false }
+        func matches(_ candidate: String) -> Bool {
+            let components = candidate.split(separator: "/")
+            return components.suffix(6).elementsEqual(["node_modules", "@earendil-works", "pi-coding-agent",
+                                                       "dist", "bundle", "cli.js"])
+                || components.suffix(5).elementsEqual(["node_modules", "@mariozechner", "pi-coding-agent",
+                                                       "dist", "cli.js"])
+        }
+        if matches(path) { return true }
+        guard path.split(separator: "/").last == "pi" else { return false }
+        return matches(resolveSymlink(path))
+    }
+
+    /// Only the executable or Node's actual script operand proves Pi. A package mentioned in a flag, prompt,
+    /// shell command, npm installer, or a different Node script doesn't identify that process as the agent.
+    static func identifiesPi(path: String, arguments: () -> [String]) -> Bool {
+        if piEntryPoint(path) { return true }
+        let executable = path.split(separator: "/").last
+        guard executable == "node" || executable == "nodejs" else { return false }
+        let operands = arguments().dropFirst()
+        let script = operands.first == "--" ? operands.dropFirst().first : operands.first
+        return script.map { piEntryPoint(String($0)) } ?? false
+    }
+
+    /// KERN_PROCARGS2 contains the executable path, then NUL padding and argc argument strings. Stop before
+    /// the environment. Both capture engines need the script operand when the executable itself is Node.
+    static func launchArguments(pid: Int32) -> (path: String, argv: [String])? {
+        guard pid > 1 else { return nil }
+        var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
+        var size = 0
+        let start = MemoryLayout<Int32>.size
+        guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > start else { return nil }
+        var bytes = [UInt8](repeating: 0, count: size)
+        guard sysctl(&mib, 3, &bytes, &size, nil, 0) == 0, size > start,
+              let end = bytes[start..<size].firstIndex(of: 0), end > start else { return nil }
+        let argc = Int(bytes.withUnsafeBytes { $0.loadUnaligned(as: Int32.self) })
+        guard argc >= 0 else { return nil }
+        var index = end
+        while index < size, bytes[index] == 0 { index += 1 }
+        var argv: [String] = []
+        while index < size, argv.count < argc {
+            let argumentStart = index
+            while index < size, bytes[index] != 0 { index += 1 }
+            argv.append(String(decoding: bytes[argumentStart..<index], as: UTF8.self))
+            index += 1
+        }
+        return (String(decoding: bytes[start..<end], as: UTF8.self), argv)
+    }
+
     /// Directories that name a layout rather than a tool, so they are never the answer.
     static let genericDirectories: Set<String> = ["bin", "sbin", "libexec", "versions", "current", "latest",
                                                   "lib", "share", "local", "macos"]

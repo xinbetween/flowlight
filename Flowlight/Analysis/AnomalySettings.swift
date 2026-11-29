@@ -35,7 +35,12 @@ struct AnomalySettings: Sendable {
         static let ignoreAppleApps = "alerts.ignoreAppleApps"
         static let notifications = "alerts.notifications"
         static let retentionHours = "storage.secondRetentionHours"
+        #if APP_STORE
+        // The Store previously ignored the Developer edition's capture preference.
+        static let captureMode = "capture.storeMode"
+        #else
         static let captureMode = "capture.mode"
+        #endif
         static let agentSensitive = "agents.sensitiveChannels"
         static let agentUnnamed = "agents.unnamedHosts"
         static let agentEgressMB = "agents.egressMBPerHour"
@@ -52,7 +57,7 @@ struct AnomalySettings: Sendable {
             Keys.idleUploadMB: 5.0, Keys.firstContact: true, Keys.nonStandardPorts: true,
             Keys.notifications: true, Keys.retentionHours: 6.0, Keys.ignoreAppleApps: true,
             Keys.agentSensitive: true, Keys.agentUnnamed: true, Keys.agentEgressMB: 100.0, Keys.agentAway: true,
-            Keys.agentAwayMinutes: 15.0, Keys.captureMode: CaptureMode.nettop.rawValue,
+            Keys.agentAwayMinutes: 15.0,
             Keys.menuBarRates: true,
             Keys.ownerLookup: true, Keys.packetCapture: true,
         ])

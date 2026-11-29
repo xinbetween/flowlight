@@ -64,16 +64,98 @@ final class CodexReplayExcerptTests: XCTestCase {
         }
     }
 
+    func testCodeModeLiteralShellDisplaysOnlyTheRecordedCommand() throws {
+        let command = "git worktree list --porcelain"
+        let expected = ReplayExcerptSection(kind: .command, text: command, truncated: false, programLabel: "git")
+        let upstream = #"await tools.exec_command({ cmd: "printf code_mode_exec_marker" })"#
+        XCTAssertEqual(try Self.customExec(upstream), [.init(kind: .command, text: "printf code_mode_exec_marker", truncated: false)])
+        XCTAssertEqual(try Self.customExec(#"await tools.exec_command({cmd: "git worktree list --porcelain"})"#), [expected])
+        XCTAssertEqual(try Self.customExec(#"""
+            const r = await tools.exec_command({
+                "cmd": "git worktree list --porcelain", workdir: "/synthetic/project",
+                yield_time_ms: 1000, max_output_tokens: 2000,
+            });
+            """#, namespace: NSNull()), [expected, .init(kind: .arguments, text: "Working directory: /synthetic/project", truncated: false)])
+        XCTAssertEqual(try Self.customExec(#"await tools.exec_command({cmd:"git worktree list --porcelain"})"#), [expected])
+    }
+
+    func testCodeModeUnprovenOrNamespacedFormsStayGeneric() throws {
+        let rejected = [
+            #"await tools.exec_command({cmd: command})"#,
+            #"await tools.exec_command({cmd: `git ${operation}`})"#,
+            #"await tools.exec_command({cmd: "git " + "status"})"#,
+            #"await tools.exec_command({cmd: tools.exec_command({cmd: "git status"})})"#,
+            #"await tools.exec_command({cmd: "git status", workdir: getDirectory()})"#,
+            #"await tools.exec_command({cmd: "git status", yield_time_ms: timeout})"#,
+            #"await tools.exec_command({cmd: "git status", max_output_tokens: 10 * 20})"#,
+            #"await tools.exec_command({cmd: "git status", cmd: "pwd"})"#,
+            #"await tools.exec_command({cmd: "git status", "cmd": "pwd"})"#,
+            #"await tools.exec_command({cmd: "git status", ...options})"#,
+            #"await tools.exec_command({cmd: "git status", env: {TOKEN: "private"}})"#,
+            #"await Promise.all([tools.exec_command({cmd: "git status"})])"#,
+            #"await tools["exec_command"]({cmd: "git status"})"#,
+            #"log("await tools.exec_command({cmd: 'git status'})")"#,
+            #"await tools.exec_command({cmd: "git status"}); await tools.exec_command({cmd: "git status"})"#,
+            #"if (false) await tools.exec_command({cmd: "git status"})"#,
+            #"await tools.exec_command({cmd: "git status""#,
+            #"await tools.exec_command({cmd: "git status && git worktree list"})"#,
+            #"await tools.exec_command({cmd: "git status \n git worktree list"})"#,
+            #"await tools.exec_command({cmd: "git $(pwd)"})"#,
+            #"await tools.exec_command({cmd: "git status"})"# + String(repeating: " ", count: 16 * 1024)
+        ]
+        let generic = ReplayExcerptSection(kind: .invocation, text: "exec", truncated: false)
+        for source in rejected {
+            XCTAssertEqual(try Self.customExec(source), [generic], source)
+        }
+        for namespace in ["third_party", "", true] as [Any] {
+            let parts = try Self.customExec(#"await tools.exec_command({cmd: "git status"})"#, namespace: namespace)
+            XCTAssertEqual(parts.map(\.kind), [.invocation])
+            XCTAssertTrue(parts.allSatisfy { $0.programLabel == nil && !$0.text.contains("git status") })
+        }
+        XCTAssertEqual(try Self.replay(["type": "function_call", "name": "exec", "arguments": #"{"cmd":"git status"}"#]).map(\.kind), [.invocation, .arguments])
+    }
+
+    func testShellRedactsDecodedSecretsBeforeClippingAndLabelsOnlyFixedPrograms() throws {
+        for source in [#"await tools.exec_command({cmd: "git --password hidden-value"})"#,
+                       #"await tools.exec_command({cmd: "git --pass'word' 'hidden-value'"})"#,
+                       #"await tools.exec_command({cmd: "git 'https://example.test/?value=hidden-value'"})"#,
+                       #"await tools.exec_command({cmd: "git " , workdir: "token=hidden-value"})"#] {
+            let rendered = try Self.customExec(source)
+            XCTAssertTrue(rendered.contains { $0.text.contains("[Redacted]") }, source)
+            XCTAssertTrue(rendered.allSatisfy { !$0.text.contains("hidden-value") })
+        }
+        let command = "git '" + String(repeating: "long ", count: 1_800) + "' --password late-secret"
+        XCTAssertEqual(CodexReplayExcerpt.shellCommand(command), [.init(kind: .command, text: "[Redacted]", truncated: false, programLabel: "git")])
+        for raw in ["/private/synthetic/git status", "git status | cat", "env git status", "./git status", "git\u{200b} status"] {
+            XCTAssertNil(CodexReplayExcerpt.shellCommand(raw).first?.programLabel, raw)
+        }
+        XCTAssertEqual(CodexReplayExcerpt.shellCommand(["/bin/zsh", "-lc", "git status"]),
+                       [.init(kind: .command, text: "git status", truncated: false, programLabel: "git")])
+        XCTAssertEqual(CodexReplayExcerpt.shellCommand(["/usr/bin/git", "status"]).first?.programLabel, "git")
+    }
+
+    func testStructuredShellRequestsUseSharedDisplay() throws {
+        let expected = [ReplayExcerptSection(kind: .command, text: "git status", truncated: false, programLabel: "git"),
+                        .init(kind: .arguments, text: "Working directory: /synthetic/project", truncated: false)]
+        let fields = ["command": "git status", "cwd": "/synthetic/project"]
+        XCTAssertEqual(try Self.replay(["type": "local_shell_call", "action": fields.merging(["type": "exec"]) { $1 }]), expected)
+        XCTAssertEqual(try Self.replay(["type": "exec_command_begin"].merging(fields) { $1 }, envelope: "event_msg"), expected)
+        XCTAssertEqual(try Self.replay(["type": "item_started", "item": fields.merging(["type": "CommandExecution"]) { $1 }], envelope: "event_msg"), expected)
+        let arguments = #"{"cmd":"git status","workdir":"/synthetic/project","ignored":"secret-value"}"#
+        XCTAssertEqual(try Self.replay(["type": "function_call", "name": "exec_command", "arguments": arguments]), expected)
+        XCTAssertEqual(try Self.replay(["type": "function_call", "namespace": "foreign", "name": "exec_command", "arguments": arguments]).map(\.kind), [.invocation, .arguments])
+    }
+
     func testLegacyShellAndMCPResultSectionsUseTheirRecordedFields() throws {
         let shell = try Self.replay([
             "type": "exec_command_begin", "command": ["tool", "--password", "private-flag"], "cwd": "/path/to/project",
             "env": ["OTHER": "private-env"]
         ], envelope: "event_msg")
-        XCTAssertEqual(shell.map(\.kind), [.invocation, .arguments])
+        XCTAssertEqual(shell.map(\.kind), [.command, .arguments])
         XCTAssertEqual(shell.map(\.text), ["[Redacted]", "Working directory: /path/to/project"])
         let safeShell = try Self.replay(["type": "exec_command_begin", "command": ["echo", "one argument", ""],
                                         "interaction_input": "private shell input"], envelope: "event_msg")
-        XCTAssertEqual(safeShell, [.init(kind: .invocation, text: #"["echo","one argument",""]"#, truncated: false)])
+        XCTAssertEqual(safeShell, [.init(kind: .command, text: #"["echo","one argument",""]"#, truncated: false)])
         let result = try Self.replay(["type": "exec_command_end", "aggregated_output": "recorded output", "stdout": "duplicate", "stdin": "unrelated"], envelope: "event_msg")
         XCTAssertEqual(result.map(\.text), ["recorded output"])
         let mcp = try Self.replay([
@@ -233,6 +315,12 @@ final class CodexReplayExcerptTests: XCTestCase {
             bundleID: "codex", appName: "Codex", agent: "codex", agentName: "Codex", mcpServer: nil,
             toolCalls: [], llm: .init(provider: .openAIResponses, model: "fixture-model"), note: nil, mockRule: nil,
             guardrail: nil)
+    }
+
+    private static func customExec(_ source: String, namespace: Any? = nil) throws -> [ReplayExcerptSection] {
+        var payload: [String: Any] = ["type": "custom_tool_call", "name": "exec", "input": source]
+        payload["namespace"] = namespace
+        return try replay(payload)
     }
 
     private static func replay(_ payload: [String: Any], envelope: String = "response_item") throws -> [ReplayExcerptSection] {

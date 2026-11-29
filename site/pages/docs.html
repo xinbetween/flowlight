@@ -119,8 +119,8 @@ open build/Build/Products/Release/Flowlight.app</pre>
       <p>Select a node or connection for exact values, then continue to History, Inspect, or an unsaved blocking-rule editor with the same app and exact destination. <strong>List</strong> exposes the same complete graph 25 relationships at a time for keyboard, VoiceOver, and anyone who prefers no spatial view. “Connections” means network flows, not HTTP requests. “Observed” means traffic exists; it is not an allow verdict.</p>
 
       <h2 id="agents">AI agent rules</h2>
-      <p>An app counts as an agent if Flowlight knows it by name (16 today, including Claude Code, Codex, Cursor, GitHub Copilot,
-        Gemini CLI, Ollama and ZCode) or if it calls one of {{providers}} LLM API providers. Browsers are excluded.</p>
+      <p>An app counts as an agent if Flowlight recognizes it (including Claude Code, Codex, Cursor, GitHub Copilot,
+        Gemini CLI, Pi Coding Agent, Ollama and ZCode) or if it calls one of {{providers}} LLM API providers. Browsers are excluded.</p>
       <table>
         <tr><th>Rule</th><th>Fires when an agent…</th><th>Default</th></tr>
         <tr><td>Sensitive channel</td><td>uses email, file transfer, SSH or remote desktop, a tunnel or proxy, peer-to-peer, or a database connection</td><td>On. Critical for email, file transfer, tunnels and P2P</td></tr>
@@ -135,7 +135,8 @@ open build/Build/Products/Release/Flowlight.app</pre>
       <table>
         <tr><th>Agent</th><th>Default source</th><th>Coverage</th></tr>
         <tr><td>Codex</td><td><code>~/.codex</code></td><td>Active and archived JSONL rollouts, including recorded messages, tools and turns.</td></tr>
-        <tr><td>Claude Code</td><td><code>~/.claude/projects</code></td><td>Main project transcripts. Messages and supported standalone tool records.</td></tr>
+        <tr><td>Claude Code</td><td><code>~/.claude/projects</code></td><td>Choose a project to see its main sessions. Replay shows messages and supported standalone tool records.</td></tr>
+        <tr><td>Pi Coding Agent</td><td><code>~/.pi/agent/sessions</code></td><td>Version 3 JSONL recordings with messages, tools, and recorded branch annotations in file order.</td></tr>
         <tr><td>GitHub Copilot</td><td><code>~/.copilot/session-state</code></td><td>Canonical CLI and desktop <code>events.jsonl</code>. Messages, tools and turns when recorded. Rotated history and subagent events have limited coverage.</td></tr>
         <tr><td>Cursor</td><td><code>~/.cursor/projects</code></td><td>Current main IDE JSONL transcripts. Text messages appear in recording order.</td></tr>
         <tr><td>Windsurf</td><td><code>~/.windsurf/transcripts</code></td><td>Reads completed prompts and responses from existing Cascade JSONL hook output. Flowlight does not install hooks. The recordings do not carry reliable event timestamps.</td></tr>
@@ -151,8 +152,8 @@ open build/Build/Products/Release/Flowlight.app</pre>
         <tr><td>ZCode</td><td>Unavailable</td><td>No verified local recording or session export.</td></tr>
         <tr><td>Zed</td><td>Unavailable</td><td>Native threads use a local database. Zed can also open a thread as Markdown.</td></tr>
       </table>
-      <p>Use <strong>Execution flow</strong>, <strong>Relationships</strong> and <strong>Search steps</strong> to explore available events. Nearby links open retained <strong>Inspect</strong> or <strong>History</strong> records with matching time, agent and destination. Attribution to an individual step is unverified.</p>
-      <p>Replay reads local recordings in bounded batches. It indexes the latest 2,000 supported events per session and reads excerpts from the authorized source on demand. Earlier events remain in the source files. Playback is read-only. Removing a folder also clears its local Replay index.</p>
+      <p>Use <strong>Execution flow</strong>, <strong>Relationships</strong> and <strong>Search steps</strong> to explore recorded events. When a captured provider exchange contains a uniquely matching recorded tool call or result, Replay links to that exchange in <strong>Inspect</strong>. Nearby links show traffic from the corresponding time window without attributing it to a specific step.</p>
+      <p>Playback starts at the first indexed step. Scroll to load more events. Replay reads local recordings in bounded batches and retrieves excerpts from the authorized source on demand. Playback is read-only. Removing a folder also clears its local Replay index.</p>
 
       <h2 id="tools">Tools &amp; MCP servers</h2>
       <p>Agents do much of their work through other processes: a shell tool runs <code>curl</code>, <code>git</code> or <code>npm</code>, and MCP
@@ -208,6 +209,11 @@ open build/Build/Products/Release/Flowlight.app</pre>
       <p>It is called <em>Worth a look</em> and not <em>Suspicious</em> deliberately. What the data supports is "unusual next to the other
         apps in this report" — a backup tool talks to a lot of places for good reasons, and a quiet Mac produces no findings at all. It
         says nothing about traffic every app shares.</p>
+
+      <p><strong>Move traffic history between editions.</strong> In <strong>Settings › Data &amp; Privacy</strong>, export a traffic History
+        archive from one installation and import it in the other. The archive contains traffic totals and the dates, apps, and destinations
+        needed to read them. It excludes inspection bodies, policies, and session recordings. Select the imported dataset in
+        <strong>History</strong>. Each dataset keeps its own totals, even when their dates overlap.</p>
 
       <h2 id="channels">Which way the bytes left</h2>
       <p>Not all traffic goes to the internet. AirDrop, Handoff, AirPlay, Sidecar and Universal Control go straight to a device in the
@@ -378,8 +384,9 @@ open build/Build/Products/Release/Flowlight.app</pre>
 
       <h2 id="policies"><span id="rules"></span>Policies</h2>
       <p><strong>Policies</strong> is one inventory for every control Flowlight can apply: ordinary allow/block rules, agent
-        allowlists, managed packs, and—where HTTPS inspection is available—guardrails, mocks, and request rewrites. Developer ID
-        builds also include response transforms; the Store product does not expose response-transform scripts or script plugins.
+        allowlists, managed packs, and—where HTTPS inspection is available—guardrails, mocks, request rewrites, and response changes.
+        The Mac App Store edition can replace eligible response bodies with text or JSON. Developer ID builds support executable
+        response transforms and script plugins.
         Each row distinguishes configured state from actual effect: enforcing, reporting, watching, waiting,
         scheduled, paused, spent, applying, review required, unavailable, incompatible, or failed. Selecting a row opens the
         contextual editor that owns that policy; Policies does not replace or blur those separate consent and persistence models.</p>
@@ -529,7 +536,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
       <p>Flowlight records traffic one of two ways, chosen under <strong>Sources › Collector</strong>. They differ in what they can miss, which is worth
         understanding before you rely on either.</p>
       <table>
-        <tr><th></th><th>nettop sampler (default)</th><th>Network Extension</th></tr>
+        <tr><th></th><th>nettop sampler (DMG default)</th><th>Network Extension (Store default)</th></tr>
         <tr><td>Needs</td><td>Nothing</td><td>Installing a system extension, and your approval</td></tr>
         <tr><td>How it sees traffic</td><td>Reads running totals once a second and records the difference</td><td>macOS calls it as each connection is made</td></tr>
         <tr><td>Long transfers</td><td>Counted exactly, however bursty</td><td>Counted</td></tr>
@@ -544,12 +551,10 @@ open build/Build/Products/Release/Flowlight.app</pre>
         either: traffic from before you enabled it isn't there, some system traffic is exempt from content filters, and its byte counts
         come from the filter's own statistics rather than from counting packets. It refuses a connection only where a rule or an
         allowlist you wrote says to.</p>
-      <p><strong>When the extension stops answering.</strong> macOS runs whichever build of the extension was activated last, so
-        after an app update the two can disagree — and when they do, macOS refuses the connection between them. System Settings says
-        the filter is enabled, Flowlight says the connection was invalidated, and neither changes its mind. Flowlight now climbs out
-        of that by itself: it redials a couple of times, then asks macOS which build it is running and reinstalls the extension if it
-        isn't this app's, and if none of that works it captures with the nettop sampler so there is still data — saying so plainly,
-        and leaving your chosen source alone. <em>Try the extension again</em> under Network Extension starts over.</p>
+      <p><strong>When the extension stops answering.</strong> Flowlight retries the connection and checks which version macOS is running.
+        It can temporarily capture with nettop while keeping your selected source. In the Store edition, automatic fallback requires a
+        previously healthy filter and no outstanding macOS approval, version, or restart issue. You can select the sampler yourself in
+        <strong>Sources › Collector</strong>. The sampler reports traffic only. <em>Try the extension again</em> under Network Extension restarts recovery.</p>
       <p><strong>It also can't run at all on some Macs.</strong> macOS allows one content filter at a time, and corporate security software
         normally holds it — Palo Alto Networks GlobalProtect, CrowdStrike Falcon and the like. Flowlight's filter will install and connect on those
         machines and then never be handed a connection. Sources › Collector lists any it finds and offers to switch you back to the sampler, which

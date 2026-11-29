@@ -210,9 +210,70 @@ struct HistoryCoverage: Equatable {
 
 struct ReportsView: View {
     @EnvironmentObject var monitor: TrafficMonitor
+
+    var body: some View { HistoryDatasetSwitcher(store: monitor.historyArchives) }
+
+    static func effectiveFilter(_ filter: TrafficFilter, focus: FocusScope) -> TrafficFilter {
+        HistoryDatasetReport.effectiveFilter(filter, focus: focus)
+    }
+
+    static func trimLeadingEmpty(_ points: [SeriesPoint]) -> [SeriesPoint] {
+        HistoryDatasetReport.trimLeadingEmpty(points)
+    }
+}
+
+private struct HistoryDatasetSwitcher: View {
+    @EnvironmentObject var nav: AppNavigation
+    @ObservedObject var store: HistoryArchiveStore
+    @State private var selection: String?
+
+    var body: some View {
+        let archive = store.archives.first { $0.id == selection }
+        HistoryDatasetReport(archive: archive, archives: store.archives, datasetSelection: $selection)
+            // Query tasks, projections, drill-down history, and contributor caches belong to this dataset.
+            .id(archive?.id)
+            .onChange(of: nav.reportRequest) { _, request in
+                if request != nil { selection = nil }
+            }
+            .onChange(of: store.archives) { _, archives in
+                if let selection, !archives.contains(where: { $0.id == selection }) { self.selection = nil }
+            }
+    }
+}
+
+private struct HistoryDatasetReport: View {
+    @EnvironmentObject var monitor: TrafficMonitor
     @EnvironmentObject var nav: AppNavigation
     @EnvironmentObject var focus: FocusStore
-    @AppStorage("reports.granularity") private var granularity: Granularity = .minute
+    let archive: HistoryArchive?
+    let archives: [HistoryArchive]
+    @Binding var datasetSelection: String?
+    @AppStorage("reports.granularity") private var localGranularity: Granularity = .minute
+    @State private var archiveGranularity: Granularity = .day
+    private var granularity: Granularity {
+        get { archive == nil ? localGranularity : archiveGranularity }
+        nonmutating set {
+            if archive == nil { localGranularity = newValue } else { archiveGranularity = newValue }
+        }
+    }
+    private var calendar: Calendar { archive?.header.calendar ?? .current }
+    private var dataVersion: Int { archive == nil ? monitor.dataVersion : 0 }
+
+    init(archive: HistoryArchive?, archives: [HistoryArchive], datasetSelection: Binding<String?>) {
+        self.archive = archive
+        self.archives = archives
+        _datasetSelection = datasetSelection
+        if let archive {
+            let bounds = archive.header.bounds.range
+            let whole = HistoryWindow(start: bounds.lowerBound, end: bounds.upperBound, followNow: false)
+            _availableRange = State(initialValue: bounds)
+            _startDate = State(initialValue: whole.start)
+            _endDate = State(initialValue: whole.end)
+            _followNow = State(initialValue: false)
+            _selectedPreset = State(initialValue: .all)
+            _archiveGranularity = State(initialValue: archive.header.resolution(for: bounds, preferred: whole.granularity))
+        }
+    }
     @AppStorage(AnomalySettings.Keys.sigma) private var sigma = 3.0
     @State private var startDate = Date().addingTimeInterval(-6 * 3_600)
     @State private var endDate = Date()
@@ -239,6 +300,7 @@ struct ReportsView: View {
     @FocusState private var chartFocused: Bool
     /// Top apps per bucket, fetched on hover or keyboard selection and cached until the next reload.
     @State private var contributors: [Date: BucketContributors] = [:]
+    @State private var contributorRevision = UUID()
     /// How many children each parent row shows (grown by "Show more"); "__root__" is the app list.
     @State private var childLimits: [String: Int] = [:]
     @State private var breakdownTruncated = false
@@ -296,8 +358,24 @@ struct ReportsView: View {
         // detail viewport so the table takes the remaining height instead of pushing the report header under the bar.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .navigationTitle(L("History"))
+        .environment(\.calendar, calendar)
+        .environment(\.timeZone, calendar.timeZone)
         .searchable(text: $query, placement: .flowlightToolbar, prompt: L("Filter table rows: app, domain, IP, port"))
         .mainPageActions(for: .reports) {
+            if !archives.isEmpty {
+                Menu {
+                    Picker(L("History dataset"), selection: $datasetSelection) {
+                        Text(L("This Mac")).tag(String?.none)
+                        ForEach(archives) { entry in
+                            Text(verbatim: "\(entry.title) · \(entry.header.bounds.dateLabel)").tag(Optional(entry.id))
+                        }
+                    }
+                } label: {
+                    Label(archive?.title ?? L("This Mac"), systemImage: "externaldrive")
+                }
+                .help(L("Choose a History dataset"))
+                .accessibilityIdentifier("history.dataset")
+            }
             Menu {
                 Picker(L("Way out"), selection: $filter.channel) {
                     Text(L("Every way out")).tag(NetworkChannel?.none)
@@ -312,22 +390,24 @@ struct ReportsView: View {
 
             Menu {
                 Button(L("Time series (CSV)…")) { export(csv: CSVExport.series(series, granularity: granularity), name: "flowlight-series") }
-                Button(L("Breakdown (CSV)…")) { export(csv: CSVExport.breakdown(breakdownRows, query: query), name: "flowlight-breakdown") }
+                Button(L("Breakdown (CSV)…")) {
+                    export(csv: CSVExport.breakdown(breakdownRows, query: query, inertMetadata: archive != nil), name: "flowlight-breakdown")
+                }
             } label: { Label(L("Export"), systemImage: "square.and.arrow.up") }
             .help(L("Export the current report as CSV"))
         }
         .task(id: ReloadKey(granularity: granularity,
                             duration: endDate.timeIntervalSince(startDate),
                             end: followNow ? nil : endDate, filter: scoped,
-                            version: monitor.dataVersion,
-                            localRiskVersion: monitor.localRiskVersion,
+                            version: dataVersion,
+                            localRiskVersion: archive == nil ? monitor.localRiskVersion : 0,
                             mode: lowerMode, metric: metric)) {
             await reload()
         }
-        .task(id: NavigatorKey(filter: scoped, version: monitor.dataVersion)) {
+        .task(id: NavigatorKey(filter: scoped, version: dataVersion)) {
             await reloadNavigator()
         }
-        .task(id: NavigatorDetailKey(filter: scoped, version: monitor.dataVersion,
+        .task(id: NavigatorDetailKey(filter: scoped, version: dataVersion,
                                      start: startDate, end: endDate,
                                      availableStart: availableRange.lowerBound,
                                      availableEnd: availableRange.upperBound)) {
@@ -335,7 +415,7 @@ struct ReportsView: View {
         }
         .task(id: granularity) {
             // Second-level data changes every second; other tiers refresh after each rollup.
-            guard granularity == .second else { return }
+            guard archive == nil, granularity == .second else { return }
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(2))
                 if followNow && !Task.isCancelled { await reload() }
@@ -349,11 +429,24 @@ struct ReportsView: View {
         .onChange(of: ReportNavigationState(granularity: granularity, startDate: startDate,
                                             endDate: endDate, followNow: followNow,
                                             filter: filter, preset: selectedPreset), initial: true) { _, scope in
+            guard archive == nil else { return }
             nav.updateCurrentReportScope(filter: scope.filter, granularity: scope.granularity,
                                          startDate: scope.startDate ?? startDate, endDate: scope.endDate,
                                          followNow: scope.followNow, preset: scope.preset)
         }
-        .task(id: highlightedPoint?.date) { await loadContributors(for: highlightedPoint) }
+        .task(id: ContributorKey(date: highlightedPoint?.date, revision: contributorRevision)) {
+            await loadContributors(for: highlightedPoint)
+        }
+    }
+
+    private struct ContributorKey: Equatable {
+        var date: Date?
+        var revision: UUID
+    }
+
+    private func readDataset<T: Sendable>(_ body: @escaping @Sendable (TrafficDatabase) throws -> T) async throws -> T {
+        if let archive { return try await monitor.historyArchives.read(archive, body) }
+        return try await monitor.read(body)
     }
 
     /// What the screen actually queries: the filter chosen here, narrowed by Focus when it's on.
@@ -436,7 +529,7 @@ struct ReportsView: View {
         reportContext
         if !filter.isEmpty { filterChips }
         coverageNotice
-        localRiskSummary
+        if let archive { archiveContext(archive) } else { localRiskSummary }
         summary
         chart
     }
@@ -452,7 +545,9 @@ struct ReportsView: View {
     private var reportContext: some View {
         HStack(spacing: 10) {
             Label(L("Range: %@", rangeLabel), systemImage: "calendar")
-            if followNow {
+            if archive != nil {
+                Text(L("Imported History")).foregroundStyle(.secondary)
+            } else if followNow {
                 Text(L("Following now")).foregroundStyle(.secondary)
             } else {
                 Text(L("Paused")).foregroundStyle(.secondary)
@@ -471,6 +566,40 @@ struct ReportsView: View {
         .help(L("History report context: %@, %@, %@", rangeLabel,
                 reportIsFiltered ? L("filtered traffic") : L("all traffic"), grouping.title))
         .accessibilityIdentifier("history.report-context")
+    }
+
+    private func archiveContext(_ archive: HistoryArchive) -> some View {
+        HStack(spacing: 8) {
+            Label(archive.title, systemImage: "archivebox")
+            Text(archive.header.bounds.dateLabel)
+            Spacer()
+            Picker(L("Resolution"), selection: Binding(get: { granularity }, set: selectArchiveResolution)) {
+                ForEach(archive.header.tiers.filter { $0.count > 0 }, id: \.tier) { tier in
+                    Text(tier.tier.granularity.title).tag(tier.tier.granularity)
+                }
+                if granularity > .day { Text(granularity.title).tag(granularity) }
+            }
+            .fixedSize()
+            .accessibilityIdentifier("history.archive-resolution")
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .help(archive.header.resolutionDetails)
+    }
+
+    private func selectArchiveResolution(_ resolution: Granularity) {
+        guard let archive, let bounds = archive.header.tiers.first(where: { $0.tier == HistoryArchiveTier(resolution) })?.bounds else { return }
+        pushHistory()
+        let range = bounds.range
+        let end = range.contains(endDate) ? endDate : range.upperBound
+        let selected = HistoryWindow(start: end.addingTimeInterval(-resolution.defaultWindow), end: end, followNow: false)
+            .clamped(to: range)
+        let aligned = archive.header.alignedWindow(selected.start...selected.end, resolution: resolution)
+        startDate = aligned.lowerBound
+        endDate = aligned.upperBound
+        granularity = resolution
+        selectedPreset = nil
+        hovered = nil
     }
 
     private var coverageNotice: some View {
@@ -645,7 +774,7 @@ struct ReportsView: View {
                 .fixedSize()
                 .help("\(startDate.formatted(date: .complete, time: .shortened)) – \(endDate.formatted(date: .complete, time: .shortened))")
             if !followNow {
-                Button(L("Now")) { returnToNow() }
+                Button(archive == nil ? L("Now") : L("Latest")) { returnToNow() }
             }
         }
     }
@@ -909,7 +1038,7 @@ struct ReportsView: View {
 
     private func contributorRow(_ app: BucketContributor, share: Double, emphasized: Bool) -> some View {
         HStack(alignment: .top, spacing: 6) {
-            AppIconView(path: app.appPath, size: 16)
+            historyAppIcon(path: app.appPath, size: 16)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 4) {
                     Text(app.appName.isEmpty ? app.bundleID : app.appName).font(.caption.bold()).lineLimit(1)
@@ -940,13 +1069,22 @@ struct ReportsView: View {
         guard let point, point.total > 0, contributors[point.date] == nil else { return }
         try? await Task.sleep(for: .milliseconds(60)) // skip buckets the pointer only passes over
         guard !Task.isCancelled else { return }
-        let end = Calendar.current.date(byAdding: granularity.calendarComponent, value: 1, to: point.date) ?? point.date
-        let (g, f) = (granularity, scoped)
-        if let apps = try? await monitor.read({
-            try $0.contributors(g, from: point.date, to: end, filter: f, limit: 50)
-        }),
-           g == granularity, f == scoped {
+        let bucketEnd = calendar.date(byAdding: granularity.calendarComponent, value: 1, to: point.date) ?? point.date
+        let from = max(point.date, startDate)
+        let end = min(bucketEnd, endDate)
+        let (g, f, revision) = (granularity, scoped, contributorRevision)
+        if let apps = try? await readDataset({
+            try $0.contributors(g, from: from, to: end, filter: f, limit: 50)
+        }), !Task.isCancelled, revision == contributorRevision, g == granularity, f == scoped {
             contributors[point.date] = apps
+        }
+    }
+
+    @ViewBuilder private func historyAppIcon(path: String, size: CGFloat = 18) -> some View {
+        if archive == nil {
+            AppIconView(path: path, size: size)
+        } else {
+            Image(systemName: "app").foregroundStyle(.secondary).frame(width: size, height: size)
         }
     }
 
@@ -954,7 +1092,7 @@ struct ReportsView: View {
     @ViewBuilder private func nameCell(_ node: TrafficNode) -> some View {
         HStack(spacing: 6) {
             switch node.kind {
-            case .app: AppIconView(path: node.appPath)
+            case .app: historyAppIcon(path: node.appPath)
             case .domain: Image(systemName: "globe").foregroundStyle(.secondary)
             case .owner: Image(systemName: "building.2").foregroundStyle(.secondary)
             case .unknown: Image(systemName: "questionmark.circle").foregroundStyle(.secondary)
@@ -1075,7 +1213,7 @@ struct ReportsView: View {
     // MARK: Actions
 
     private func apply(_ request: ReportRequest?) {
-        guard let request else { return }
+        guard archive == nil, let request else { return }
         history.clear()
         filter = request.filter
         if let g = request.granularity { granularity = g }
@@ -1097,35 +1235,45 @@ struct ReportsView: View {
 
     private func apply(_ preset: HistoryRangePreset) {
         pushHistory()
-        let next = preset.window(endingAt: Date(), available: availableRange)
+        let next = preset.window(endingAt: archive?.header.bounds.range.upperBound ?? Date(), available: availableRange)
         selectedPreset = preset
-        startDate = next.start
-        endDate = next.end
-        followNow = next.followNow
-        granularity = next.granularity
+        applyDates(next)
         hovered = nil
     }
 
     private func apply(_ next: HistoryWindow) {
         let clamped = next.clamped(to: availableRange)
         selectedPreset = nil
-        startDate = clamped.start
-        endDate = clamped.end
-        followNow = clamped.followNow
-        granularity = clamped.granularity
+        applyDates(clamped)
         hovered = nil
+    }
+
+    private func applyDates(_ next: HistoryWindow) {
+        let range = next.start...next.end
+        let resolution = archive?.header.resolution(for: range, preferred: next.granularity) ?? next.granularity
+        let aligned = archive?.header.alignedWindow(range, resolution: resolution) ?? range
+        startDate = aligned.lowerBound
+        endDate = aligned.upperBound
+        followNow = archive == nil && next.followNow
+        granularity = resolution
     }
 
     private func drill(into point: SeriesPoint) {
         guard point.total > 0, let finer = granularity.finer else { return }
-        pushHistory()
-        let bucketEnd = Calendar.current.date(byAdding: granularity.calendarComponent, value: 1, to: point.date) ?? point.date
+        let bucketEnd = calendar.date(byAdding: granularity.calendarComponent, value: 1, to: point.date) ?? point.date
         // Show the finer window ending at the bucket's end (or its own natural span, whichever is shorter).
-        let end = min(bucketEnd, point.date.addingTimeInterval(finer.defaultWindow))
-        granularity = finer
-        endDate = min(end, Date())
-        startDate = max(point.date, endDate.addingTimeInterval(-finer.defaultWindow))
-        followNow = endDate >= Date()
+        let end = min(bucketEnd, point.date.addingTimeInterval(finer.defaultWindow), archive?.header.bounds.range.upperBound ?? Date())
+        let start = max(point.date, end.addingTimeInterval(-finer.defaultWindow), archive?.header.bounds.range.lowerBound ?? .distantPast)
+        guard start < end else { return }
+        let range = start...end
+        let resolved = archive?.header.resolution(for: range, preferred: finer) ?? finer
+        guard resolved < granularity else { return }
+        pushHistory()
+        granularity = resolved
+        let aligned = archive?.header.alignedWindow(range, resolution: resolved) ?? range
+        endDate = aligned.upperBound
+        startDate = aligned.lowerBound
+        followNow = archive == nil && endDate >= Date()
         selectedPreset = nil
         hovered = nil
     }
@@ -1276,25 +1424,29 @@ struct ReportsView: View {
 
     private func reloadNavigator() async {
         let activeFilter = scoped
+        let archive = archive
+        let calendar = calendar
         do {
-            let loaded = try await monitor.read { db -> (ClosedRange<Date>, [SeriesPoint]) in
+            let loaded = try await readDataset { db -> (ClosedRange<Date>, [SeriesPoint]) in
                 try db.readSnapshot {
-                    let now = Date()
-                    let retained = try db.trafficDateBounds()
-                        ?? now.addingTimeInterval(-6 * 3_600)...now
-                    let bounds = retained.lowerBound...max(retained.upperBound, now)
-                    let resolution = HistoryWindow(
-                        start: bounds.lowerBound,
-                        end: bounds.upperBound,
-                        followNow: true
-                    ).granularity
+                    let bounds: ClosedRange<Date>
+                    if let archive {
+                        bounds = archive.header.bounds.range
+                    } else {
+                        let now = Date()
+                        let retained = try db.trafficDateBounds() ?? now.addingTimeInterval(-6 * 3_600)...now
+                        bounds = retained.lowerBound...max(retained.upperBound, now)
+                    }
+                    let preferred = HistoryWindow(start: bounds.lowerBound, end: bounds.upperBound, followNow: true).granularity
+                    let resolution = archive?.header.resolution(for: bounds, preferred: preferred) ?? preferred
                     return (bounds, try db.series(resolution, from: bounds.lowerBound,
-                                                  to: bounds.upperBound, filter: activeFilter))
+                                                  to: bounds.upperBound, filter: activeFilter, calendar: calendar))
                 }
             }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, activeFilter == scoped else { return }
             availableRange = loaded.0
             overview = loaded.1
+            guard archive == nil else { return }
             let next = window.clamped(to: loaded.0)
             startDate = next.start
             endDate = next.end
@@ -1315,13 +1467,16 @@ struct ReportsView: View {
         }
 
         let activeFilter = scoped
-        let resolution = HistoryWindow(start: domain.lowerBound, end: domain.upperBound,
-                                       followNow: selected.followNow).granularity
+        let preferred = HistoryWindow(start: domain.lowerBound, end: domain.upperBound,
+                                      followNow: selected.followNow).granularity
+        let resolution = archive?.header.resolution(for: domain, preferred: preferred) ?? preferred
+        let aligned = archive?.header.alignedWindow(domain, resolution: resolution) ?? domain
+        let calendar = calendar
         do {
-            let loaded = try await monitor.read { db in
+            let loaded = try await readDataset { db in
                 try db.readSnapshot {
-                    try db.series(resolution, from: domain.lowerBound,
-                                  to: domain.upperBound, filter: activeFilter)
+                    try db.series(resolution, from: aligned.lowerBound,
+                                  to: aligned.upperBound, filter: activeFilter, calendar: calendar)
                 }
             }
             guard !Task.isCancelled,
@@ -1351,16 +1506,18 @@ struct ReportsView: View {
         }
         let (g, from, to, f, m, requestedMode) = (granularity, startDate, endDate, scoped, metric, lowerMode)
         let wantsCharts = requestedMode == .charts
+        let calendar = calendar
+        let isArchive = archive != nil
         do {
             let wantsBehaviour = requestedMode == .behaviour
-            let result = try await monitor.read { db -> ([SeriesPoint], ReportsBreakdown, InsightsSnapshot?, [BreakdownRow], RiskAssessmentCounts, HistoryCoverage) in
+            let result = try await readDataset { db -> ([SeriesPoint], ReportsBreakdown, InsightsSnapshot?, [BreakdownRow], RiskAssessmentCounts, HistoryCoverage) in
                 try db.readSnapshot {
-                    let series = try db.series(g, from: from, to: to, filter: f)
+                    let series = try db.series(g, from: from, to: to, filter: f, calendar: calendar)
                     let breakdown = try db.reportsBreakdown(g, from: from, to: to, filter: f)
                     let behaviourRows = wantsBehaviour
                         ? try db.appDestinationRows(g, from: from, to: to, filter: f)
                         : []
-                    let risk = try db.localRiskCounts(since: from, to: to, filter: f)
+                    let risk = isArchive ? RiskAssessmentCounts() : try db.localRiskCounts(since: from, to: to, filter: f)
                     let coverage = try db.coverage(g, from: from, to: to, filter: f)
                     let reportCoverage = HistoryCoverage(named: coverage.named, owned: coverage.owned,
                                                          hasTraffic: coverage.hasTraffic)
@@ -1373,7 +1530,8 @@ struct ReportsView: View {
                         granularity: g,
                         from: from,
                         to: to,
-                        filter: f
+                        filter: f,
+                        calendar: calendar
                     )
                     return (series, breakdown, snapshot, behaviourRows, risk, reportCoverage)
                 }
@@ -1392,6 +1550,7 @@ struct ReportsView: View {
             series = Self.trimLeadingEmpty(result.0)
             flagged = SeriesAnomalies.flagged(result.0, sigma: sigma)
             contributors = [:]
+            contributorRevision = UUID()
             breakdownTruncated = result.1.isTruncated
             breakdownRows = result.1.rows
             breakdownAppTotals = result.1.appTotals

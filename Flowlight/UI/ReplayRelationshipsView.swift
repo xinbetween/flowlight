@@ -6,6 +6,7 @@ struct ReplayRelationshipsView: View {
     let position: Int
     let loadedCount: Int
     let totalCount: Int
+    let start: Int
     let select: (Int) -> Void
     let compact: Bool
     @Binding var presentation: Presentation
@@ -45,7 +46,7 @@ struct ReplayRelationshipsView: View {
                 relationshipList(active: active)
             }
             HStack(spacing: Spacing.m) {
-                Label(L("Step %lld", position + 1), systemImage: "record.circle.fill")
+                Label(L("Step %lld", start + position + 1), systemImage: "record.circle.fill")
                     .fontWeight(.semibold)
                     .accessibilityIdentifier("replay.relationships.position")
                 if presentation == .graph {
@@ -54,7 +55,7 @@ struct ReplayRelationshipsView: View {
                 }
                 Spacer(minLength: 0)
                 if loadedCount < totalCount {
-                    Text(L("%lld of %lld steps loaded", loadedCount, totalCount))
+                    Text(L("Steps %lld through %lld of %lld", start + 1, start + loadedCount, totalCount))
                 } else if presentation == .graph && visibleCount < graph.nodes.count {
                     Text(L("List shows all relationships"))
                 }
@@ -194,7 +195,7 @@ struct ReplayRelationshipsView: View {
                             }
                             Spacer()
                             Text(L("%lld steps", edge.steps.count)).font(.caption).foregroundStyle(FL.muted)
-                            Label(L("Step %lld", next + 1), systemImage: "arrow.down.right")
+                            Label(L("Step %lld", start + next + 1), systemImage: "arrow.down.right")
                                 .font(.caption.monospacedDigit())
                         }
                         .padding(.horizontal, Spacing.s)

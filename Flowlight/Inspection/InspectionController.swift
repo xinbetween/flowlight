@@ -190,8 +190,12 @@ final class InspectionController: ObservableObject {
         static let mockRules = "inspection.mockRules"
         /// Rules that rewrite an outgoing request's headers or JSON body before it is forwarded (see `RewriteRule`).
         static let rewriteRules = "inspection.rewriteRules"
-        /// Scripts that change eligible upstream responses after the origin answered (see `ResponseTransformRule`).
+        // Store aliases neither the Developer script settings nor their persisted enablement.
+        #if APP_STORE
+        static let responseTransformRules = "inspection.store.responseBodyRules"
+        #else
         static let responseTransformRules = "inspection.responseTransformRules"
+        #endif
         /// Names of the agents the user asked Flowlight to keep routed through the proxy by editing their own
         /// settings files (see `SettingsEnforcer`), so it applies again on every launch without being asked.
         static let monitoredAgents = "inspection.monitoredAgents"
@@ -246,7 +250,7 @@ final class InspectionController: ObservableObject {
     @Published private(set) var inheritedProxyRoute: StoreInheritedProxyRoute?
     #endif
 
-    private let proxy = InspectionProxy()
+    private let proxy: InspectionProxy
     private let recorder = InspectionRecorder()
     private let ca = CertificateAuthority.shared
     private weak var db: TrafficDatabase?
@@ -325,7 +329,8 @@ final class InspectionController: ObservableObject {
     /// the durable activity record for a filtered declaration.
     nonisolated(unsafe) var onGuardrailHit: @Sendable (RuleEvent) -> Void = { _ in }
 
-    init() {
+    init(proxy: InspectionProxy = InspectionProxy()) {
+        self.proxy = proxy
         #if APP_STORE
         let defaultPort = Int(Self.storeDefaultPort)
         #else
@@ -486,26 +491,7 @@ final class InspectionController: ObservableObject {
             }
         }
         proxy.responseInterventions = { flow in
-            let rules = ResponseTransformRules.matching(responseTransforms(), host: flow.host)
-            guard !rules.isEmpty else { return nil }
-            return ResponseGate.Intervention(
-                transform: { context, responseHead, responseBody in
-                    let applicable = ResponseTransformRules.applicable(rules, host: flow.host, method: context.head.method, path: context.head.target)
-                    guard !applicable.isEmpty else { return nil }
-                    // The runner fails open: an unavailable helper, invalid script, bad output, or timeout leaves the
-                    // upstream bytes untouched instead of making an application fail because its diagnostic rule did.
-                    guard let replacement = ResponseScriptRunner.shared.transform(rules: applicable,
-                                                                                   request: ResponseTransformRequest(head: context.head, host: flow.host, scheme: flow.scheme, port: flow.port),
-                                                                                   responseHead: responseHead, responseBody: responseBody) else { return nil }
-                    let reference = InspectionPolicyReference.encode(replacement.rules.map {
-                        InspectionPolicyReference.Entry(id: $0.id, title: $0.title)
-                    }) ?? replacement.note
-                    return ResponseGate.Replacement(body: replacement.body, note: reference)
-                },
-                shouldTransform: { context in
-                    !ResponseTransformRules.applicable(rules, host: flow.host, method: context.head.method, path: context.head.target).isEmpty
-                }
-            )
+            ResponseTransformRules.intervention(responseTransforms(), flow: flow)
         }
         proxy.authorizeAnswer = { [weak self] rule, flow, head, answer in
             guard let self else { answer(false); return }
@@ -658,12 +644,12 @@ final class InspectionController: ObservableObject {
         return (try? JSONDecoder().decode([RewriteRule].self, from: data)) ?? []
     }
 
-    /// Scripts that change a real server response before the client sees it. Like other inspection rules, these are
-    /// settings rather than captured traffic and survive clearing the inspection database.
+    /// Rules are settings and survive clearing the inspection database.
     var responseTransformRules: [ResponseTransformRule] {
         get { Self.decodeResponseTransformRules(UserDefaults.standard.data(forKey: Keys.responseTransformRules)) }
         set {
-            UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: Keys.responseTransformRules)
+            UserDefaults.standard.set(try? JSONEncoder().encode(ResponseTransformRules.supported(newValue)),
+                                      forKey: Keys.responseTransformRules)
             objectWillChange.send()
         }
     }
@@ -671,8 +657,8 @@ final class InspectionController: ObservableObject {
     var activeResponseTransformRules: Int { responseTransformRules.filter(\.enabled).count }
 
     nonisolated static func decodeResponseTransformRules(_ data: Data?) -> [ResponseTransformRule] {
-        guard let data else { return [] }
-        return (try? JSONDecoder().decode([ResponseTransformRule].self, from: data)) ?? []
+        guard let data, let rules = try? JSONDecoder().decode([ResponseTransformRule].self, from: data) else { return [] }
+        return ResponseTransformRules.supported(rules)
     }
 
     var configuredPort: UInt16 { UInt16(clamping: max(1024, UserDefaults.standard.integer(forKey: Keys.port))) }
@@ -940,22 +926,25 @@ final class InspectionController: ObservableObject {
     /// so a tip has one list to offer and the UI one place to ask.
     nonisolated static var monitorableAgents: [KnownAgent] { AgentCatalog.agents.filter { $0.configRecipe != nil } }
 
-    /// The agents the user asked Flowlight to always monitor. Setting it reconciles the on-disk enforcement now.
+    /// Developer-managed routes may survive a product replacement in defaults. Store routing is manual.
     var monitoredAgents: Set<String> {
-        get { Set(UserDefaults.standard.stringArray(forKey: Keys.monitoredAgents) ?? []) }
-        set {
-            UserDefaults.standard.set(Array(newValue).sorted(), forKey: Keys.monitoredAgents)
-            objectWillChange.send()
-            reconcileEnforcement()
-        }
+        #if APP_STORE
+        []
+        #else
+        Set(UserDefaults.standard.stringArray(forKey: Keys.monitoredAgents) ?? [])
+        #endif
     }
 
+    #if !APP_STORE
     /// Turn "always monitor" on or off for one agent Flowlight knows how to route this way.
     func setAlwaysMonitor(_ on: Bool, agent name: String) {
         var set = monitoredAgents
         if on { set.insert(name) } else { set.remove(name) }
-        monitoredAgents = set
+        UserDefaults.standard.set(Array(set).sorted(), forKey: Keys.monitoredAgents)
+        objectWillChange.send()
+        reconcileEnforcement()
     }
+    #endif
 
     /// Bring the settings files in line with the current state. While the proxy is up and inspection is on, every
     /// monitored agent's file is pointed at it; otherwise none is, because a file pointing at a proxy that isn't

@@ -397,7 +397,9 @@ extension AgentsModel {
     static func derive(_ read: AgentsReadSnapshot, input: AgentsLoadInput, stress: Bool,
                        cancellation: TrafficReadCancellation) throws -> AgentsViewSnapshot {
         try cancellation.check()
-        let apps = input.scanInstalledApps ? InstalledApps.all() : input.installedApps
+        let apps = input.scanInstalledApps
+            ? InstalledApps.all() + [InstalledApps.piInstallation()].compactMap { $0 }
+            : input.installedApps
         try cancellation.check()
         let traffic = try build(projection: read.projection, cancellation: cancellation)
         let inspectedKeys = Set(read.inspectedAgents.map(AgentCatalog.identityComparisonKey))
@@ -405,13 +407,14 @@ extension AgentsModel {
             : (input.inspection.enabled && input.inspection.running ? .stale : .configured)
         var routes = Dictionary(uniqueKeysWithValues: input.monitoredAgentNames.map { ($0, requestedRoute) })
         var candidates: [String: Bool] = [:]
+        let automaticConfiguration = ProductCapabilities.current.automaticExternalAppConfiguration
         for agent in traffic {
             let known = AgentCatalog.knownAgent(bundleID: agent.bundleID, appName: agent.name)
             let routed = [agent.bundleID, agent.name].contains {
                 inspectedKeys.contains(AgentCatalog.identityComparisonKey($0))
             }
             if routed { routes[known?.name ?? agent.bundleID] = .observed }
-            if let known, known.configRecipe != nil, !agent.providers.isEmpty {
+            if let known, !agent.providers.isEmpty, !automaticConfiguration || known.configRecipe != nil {
                 candidates[known.name] = (candidates[known.name] ?? false) || routed
             }
         }

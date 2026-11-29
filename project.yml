@@ -15,8 +15,8 @@ settings:
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic
     ENABLE_HARDENED_RUNTIME: YES
-    MARKETING_VERSION: "0.19.2"
-    CURRENT_PROJECT_VERSION: "100"
+    MARKETING_VERSION: "0.19.3"
+    CURRENT_PROJECT_VERSION: "101"
   configs:
     AppStore:
       DEVELOPMENT_TEAM: 38RJUJHKZS
@@ -75,6 +75,7 @@ targets:
       - path: FlowlightExtension
         excludes:
           - Info-AppStore.plist
+          - StoreFilterMain.swift
       - Shared
     settings:
       base:
@@ -86,17 +87,18 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         SKIP_INSTALL: YES
         # Advance this pair only when the shipped Developer filter inputs change.
-        FL_FILTER_SHORT_VERSION: "0.18.12"
-        FL_FILTER_BUILD: "96"
+        FL_FILTER_SHORT_VERSION: "0.19.3"
+        FL_FILTER_BUILD: "101"
     dependencies:
       - sdk: NetworkExtension.framework
   FlowlightStoreExtension:
-    type: app-extension
+    type: system-extension
     platform: macOS
     sources:
       - path: FlowlightExtension
         excludes:
           - Info.plist
+          - main.swift
       - Shared
     settings:
       base:
@@ -134,14 +136,19 @@ targets:
       - target: FlowlightStoreExtension
         embed: true
         codeSign: true
+        copy:
+          destination: plugins
+          subpath: ../Library/SystemExtensions
       - sdk: libsqlite3.tbd
       - sdk: NetworkExtension.framework
       - sdk: CoreMediaIO.framework
+      - sdk: SystemExtensions.framework
   FlowlightStoreTests:
     type: bundle.unit-test
     platform: macOS
     sources:
       - FlowlightStoreTests
+      - FlowlightTests/HistoryArchiveTests.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.flowlight.app.store-tests

@@ -118,6 +118,58 @@ final class AgentInventoryTests: XCTestCase {
         XCTAssertEqual(item.health, .healthy)
     }
 
+    func testPiInstallationRequiresAnExecutablePackageEntryPoint() throws {
+        let fm = FileManager.default
+        let home = fm.temporaryDirectory.appendingPathComponent("pi-install-\(UUID())")
+        defer { try? fm.removeItem(at: home) }
+        let bin = home.appendingPathComponent("bin", isDirectory: true)
+        let launcher = bin.appendingPathComponent("pi")
+        let cli = home.appendingPathComponent("lib/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js")
+        try fm.createDirectory(at: bin, withIntermediateDirectories: true)
+        try fm.createDirectory(at: cli.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: launcher)
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: launcher.path)
+        XCTAssertNil(InstalledApps.piInstallation(home: home, path: bin.path))
+        try fm.removeItem(at: launcher)
+        try Data().write(to: cli)
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: cli.path)
+        try fm.createSymbolicLink(at: launcher, withDestinationURL: cli)
+        let installation = try XCTUnwrap(InstalledApps.piInstallation(home: home, path: bin.path))
+        XCTAssertEqual(installation.scanEvidence, .packageEntryPoint)
+        let item = try XCTUnwrap(AgentInventoryBuilder.build(.init(installedApps: [installation])).first)
+        XCTAssertEqual(item.id, AgentCatalog.pi.canonicalID)
+        XCTAssertTrue(item.installed)
+        XCTAssertFalse(item.observed)
+    }
+
+    func testPiWorkspaceTrafficPoliciesAndAlertsJoinWithoutConflatingBarePi() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("pi-inventory-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let settings = root.appendingPathComponent(AgentCatalog.piUserSettings)
+        try FileManager.default.createDirectory(at: settings.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: settings)
+        let agent = AgentCatalog.pi
+        let workspaces = AgentWorkspaceScanner.scan(home: root)
+        XCTAssertEqual(workspaces, [AgentWorkspace(agent: agent.canonicalID, root: "~/.pi/agent", isProject: false)])
+        let legacy = try XCTUnwrap(agent.packageIDs.last)
+        let policy = AgentPolicy(agentID: legacy, enabled: true, patterns: ["api.provider.test"], enforce: true)
+        let items = AgentInventoryBuilder.build(AgentInventoryInput(
+            traffic: [summary(id: agent.canonicalID, name: agent.name), summary(id: "pi", name: "pi", known: false)],
+            workspaces: workspaces,
+            policies: [legacy: policy],
+            alerts: [alert(bundleID: legacy, appName: agent.name), alert(bundleID: "pi", appName: "pi")]
+        ))
+        let item = try XCTUnwrap(items.first { $0.id == agent.canonicalID })
+        XCTAssertEqual(items.count, 2)
+        XCTAssertEqual(item.name, "Pi Coding Agent")
+        XCTAssertEqual(Set(item.trafficIdentities), Set(agent.packageIDs))
+        XCTAssertTrue(item.configured)
+        XCTAssertTrue(item.observed)
+        XCTAssertTrue(item.policy.enforcing)
+        XCTAssertEqual(item.unresolvedAlerts, 1)
+        XCTAssertFalse(item.identities.contains("pi"))
+    }
+
     func testKnownAliasesMergeAllTrafficEvidence() throws {
         let primary = summary(id: "claude", name: "Claude Code", provider: "Anthropic")
         let alias = summary(id: "claude-code", name: "Claude Code", provider: "OpenAI",

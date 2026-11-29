@@ -45,6 +45,19 @@ final class AgentPolicyTests: XCTestCase {
         XCTAssertEqual(AgentPolicy.resolve([desktop, code], identities: ["claude"])?.patterns, ["code.example"])
     }
 
+    func testPiPackageIdentityScopesPolicyRulesAndGuardrails() throws {
+        let pi = AgentCatalog.pi
+        let legacy = try XCTUnwrap(pi.packageIDs.last)
+        let policy = AgentPolicy(agentID: legacy, patterns: ["allowed.example"], enforce: true)
+        XCTAssertEqual(AgentPolicy.resolve([policy], identities: [pi.canonicalID])?.agentID, legacy)
+        XCTAssertNil(AgentPolicy.resolve([policy], identities: ["pi", "node"]))
+        XCTAssertTrue(Rule.appMatches(pi.name, bundleID: "curl", agentKey: pi.canonicalID))
+        XCTAssertFalse(Rule.appMatches(pi.name, bundleID: "pi", agentKey: "pi"))
+        let guardrail = Guardrail(agent: legacy, tool: "bash")
+        XCTAssertTrue(guardrail.refuses(agent: pi.canonicalID, server: nil, tool: "bash"))
+        XCTAssertFalse(guardrail.refuses(agent: "pi", server: nil, tool: "bash"))
+    }
+
     func testAllowsProvidersAndLocalNetwork() {
         var policy = AgentPolicy(agentID: "claude", patterns: ["github.com", "npmjs.org"])
         XCTAssertTrue(policy.allows(host: "api.anthropic.com", ip: "160.79.104.10", isAIProvider: true))

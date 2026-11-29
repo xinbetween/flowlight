@@ -39,6 +39,29 @@ final class GooseReplayBackendTests: XCTestCase {
         }
     }
 
+    func testPagesTheFullConversationAndAuthenticatesBothEnds() throws {
+        try withFolder { folder in
+            let file = folder.appendingPathComponent("selected.json")
+            let count = 2_003
+            try write((0..<count).map { message("Fixture \($0)") }, to: file)
+            let grant = try approve(file)
+            let reader = CodexReplayIngestor(storageURL: folder.appendingPathComponent("replay.sqlite"), layout: .goose)
+            let snapshot = try reader.scan(root: file, grant: grant, cancellation: cancellation)
+            let session = try XCTUnwrap(snapshot.sessions.first)
+            XCTAssertEqual(snapshot.state, .ready)
+            XCTAssertEqual(session.eventCount, count)
+            XCTAssertEqual(session.eventWindowStart, 0)
+            let first = try XCTUnwrap(events(reader, file, grant, session).first)
+            let tail = try reader.events(root: file, grant: grant, sessionID: session.id, offset: 2_000, limit: 10,
+                                         expectedSourceRevision: session.sourceRevision, cancellation: cancellation)
+            XCTAssertEqual(tail.count, 3)
+            let last = try XCTUnwrap(tail.last)
+            XCTAssertLessThan(first.sequence, last.sequence)
+            XCTAssertEqual(try excerpts(reader, file, grant, session, first), ["Fixture 0"])
+            XCTAssertEqual(try excerpts(reader, file, grant, session, last), ["Fixture 2002"])
+        }
+    }
+
     func testGrantsKeepSameNativeSessionSeparate() throws {
         try withFolder { folder in
             let left = folder.appendingPathComponent("left.json")

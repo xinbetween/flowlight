@@ -39,18 +39,19 @@ struct CaptureView: View {
     @ObservedObject var liveState: TrafficLiveState
     @EnvironmentObject var monitor: TrafficMonitor
     @EnvironmentObject var extensionManager: ExtensionManager
-    @State private var showExtensionSetup = false
+    #if !APP_STORE
     @State private var otherFilters: [InstalledSystemExtension] = []
+    #endif
 
     /// The dot beside the status line. Three states, because there are three: nothing arriving, arriving from the
     /// source that was chosen, and arriving from the one that stepped in when that source gave up.
     private var statusColor: Color {
+        #if APP_STORE
+        if monitor.coverageCapture == .fellBack { return .yellow }
+        #else
         if monitor.extensionFellBack { return .yellow }
+        #endif
         return liveState.isReceiving ? FL.good : FL.warning
-    }
-
-    private var extensionDetailsVisible: Bool {
-        monitor.mode == .networkExtension || showExtensionSetup
     }
 
     @ViewBuilder var body: some View {
@@ -71,11 +72,18 @@ struct CaptureView: View {
     private var content: some View {
         LazyVStack(alignment: .leading, spacing: 18) {
             statusCard
+            #if !APP_STORE
             CaptureWarningBanner()
             if !otherFilters.isEmpty { OtherFiltersNotice(filters: otherFilters) }
+            #endif
             sourceSection
             filterSection
-            #if !APP_STORE
+            #if APP_STORE
+            VStack(alignment: .leading, spacing: 8) {
+                CaptureHeading(L("Destination names"))
+                NetworkOwnerLookupCard()
+            }
+            #else
             if monitor.mode == .nettop { HostnameSection() }
             #endif
         }
@@ -88,11 +96,9 @@ struct CaptureView: View {
             CaptureHeading(L("Source"))
             VStack(spacing: 0) {
                 sourceRow(.networkExtension)
-                #if !APP_STORE
                 Divider().padding(.leading, 50)
                 sourceRow(.nettop)
                 samplerNotes
-                #endif
             }
             .background(.quaternary.opacity(0.35))
             .clipShape(RoundedRectangle(cornerRadius: 10))
@@ -118,30 +124,30 @@ struct CaptureView: View {
     /// the names are not the choice — what each one can see is.
     private func sourceRow(_ mode: CaptureMode) -> some View {
         let chosen = monitor.mode == mode
-        return Button {
-            monitor.setMode(mode)
-        } label: {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: chosen ? "largecircle.fill.circle" : "circle")
-                    .font(.body)
-                    .foregroundStyle(chosen ? AnyShapeStyle(FL.accent) : AnyShapeStyle(.tertiary))
-                    .frame(width: 26, height: 26)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(sourceName(mode)).font(.body.weight(.medium))
-                    Text(sourceBlurb(mode))
-                        .font(.caption).foregroundStyle(.secondary)
-                        .prose()
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
+        return Button { monitor.setMode(mode) } label: { sourceRowLabel(mode, chosen: chosen) }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(chosen ? .isSelected : [])
+            .help(mode.title)
+    }
+
+    private func sourceRowLabel(_ mode: CaptureMode, chosen: Bool) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: chosen ? "largecircle.fill.circle" : "circle")
+                .font(.body)
+                .foregroundStyle(chosen ? AnyShapeStyle(FL.accent) : AnyShapeStyle(.tertiary))
+                .frame(width: 26, height: 26)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(sourceName(mode)).font(.body.weight(.medium))
+                Text(sourceBlurb(mode))
+                    .font(.caption).foregroundStyle(.secondary)
+                    .prose()
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(chosen ? FL.accent.opacity(0.10) : .clear)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(chosen ? AccessibilityTraits.isSelected : [])
-        .help(mode.title)
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(chosen ? FL.accent.opacity(0.10) : .clear)
+        .contentShape(Rectangle())
     }
 
     private func sourceName(_ mode: CaptureMode) -> String {
@@ -165,7 +171,7 @@ struct CaptureView: View {
                 .background(statusColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 7))
             VStack(alignment: .leading, spacing: 3) {
                 Text(statusHeadline).font(.body.weight(.medium))
-                Text(monitor.status)
+                Text(statusDetail)
                     .font(.caption).foregroundStyle(.secondary)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -174,15 +180,28 @@ struct CaptureView: View {
         .captureCard()
     }
 
+    private var statusDetail: String {
+        #if APP_STORE
+        guard monitor.mode == .networkExtension else { return monitor.status }
+        if extensionManager.state == .needsReboot { return extensionManager.state.label }
+        if liveState.isReceiving { return monitor.status }
+        if extensionManager.state.isChangingFilter { return extensionManager.state.label }
+        if let blocker = extensionManager.blocker { return blocker }
+        if let incident = monitor.extensionUpdateIncident { return incident.diagnosis }
+        #endif
+        return monitor.status
+    }
+
     private var statusHeadline: String {
-        if monitor.extensionFellBack {
-            #if APP_STORE
-            return L("The content filter is unavailable")
-            #else
-            return L("Arriving from nettop, not the extension")
-            #endif
-        }
-        return liveState.isReceiving ? L("Data is arriving") : L("Nothing is arriving")
+        #if APP_STORE
+        if monitor.coverageCapture == .fellBack { return L("Sampling with nettop because the filter is unavailable") }
+        if liveState.isReceiving { return L("Data is arriving") }
+        if monitor.extensionFellBack { return L("The content filter is unavailable") }
+        #else
+        if monitor.extensionFellBack { return L("Arriving from nettop, not the extension") }
+        if liveState.isReceiving { return L("Data is arriving") }
+        #endif
+        return L("Nothing is arriving")
     }
 
     // MARK: Network Extension
@@ -201,42 +220,62 @@ struct CaptureView: View {
                         .font(.caption.monospaced()).foregroundStyle(.tertiary)
                 }
             }
-            if monitor.extensionUpdateIncident != nil {
-                extensionUpdateTip
-            } else {
-                #if !APP_STORE
-                if extensionManager.state == .needsReboot { rebootTip }
-                #endif
-            }
-            if let blocker = extensionManager.blocker { CaptureNote(text: blocker) }
-            if monitor.extensionFellBack {
-                #if APP_STORE
-                CaptureNote(text: L("Flowlight couldn't reach the embedded content filter. Enable it in System Settings, then press Refresh."),
-                            icon: "exclamationmark.triangle.fill")
-                #else
-                CaptureNote(text: L("Flowlight couldn't reach the filter extension and is sampling with nettop so you still get data. Your chosen source is still the extension."),
-                            icon: "arrow.uturn.down.circle.fill")
-                #endif
-            }
             extensionButtons
+            recovery
+            #if APP_STORE
+            if monitor.mode == .networkExtension && monitor.coverageCapture != .filter {
+                Button(L("Use nettop sampler")) { monitor.setMode(.nettop) }
+                    .controlSize(.small)
+            }
+            #endif
         }
         .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 14)
     }
 
-    private var extensionUpdateTip: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(L("The app updated, but the selected Network Extension mode is not using the current filter."))
-                .fixedSize(horizontal: false, vertical: true)
-            if let incident = monitor.extensionUpdateIncident {
-                Text(incident.actual.map { L("Running %@ · expected %@", $0, incident.expected) }
-                     ?? L("Expected filter %@", incident.expected))
-                    .font(.caption.monospaced()).foregroundStyle(.secondary)
+    private var updateIncident: ExtensionUpdateIncident? {
+        if let incident = monitor.extensionUpdateIncident { return incident }
+        if let expected = extensionManager.heldCopiesExpectedVersion {
+            return .init(kind: .heldCopies, actual: nil, expected: expected)
+        }
+        return nil
+    }
+
+    @ViewBuilder private var recovery: some View {
+        if extensionManager.state == .needsReboot {
+            CaptureNote(text: L("macOS will finish the filter change after you restart. Choose Apple menu › Restart."),
+                        icon: "arrow.clockwise.circle")
+        } else {
+            if let blocker = extensionManager.blocker { CaptureNote(text: blocker) }
+            if let incident = updateIncident {
+                extensionUpdateTip(incident)
+            } else if extensionManager.state.allowsFilterChanges, extensionManager.blocker == nil {
+                #if APP_STORE
+                if let warning = monitor.captureWarning {
+                    CaptureNote(text: warning, icon: "exclamationmark.triangle.fill")
+                } else if monitor.extensionFellBack {
+                    CaptureNote(text: L("Check that Flowlight's content filter is enabled and approved in System Settings, then press Refresh."),
+                                icon: "exclamationmark.triangle.fill")
+                }
+                #else
+                if monitor.extensionFellBack {
+                    CaptureNote(text: L("Flowlight couldn't reach the filter extension and is sampling with nettop so you still get data. Your chosen source is still the extension."),
+                                icon: "arrow.uturn.down.circle.fill")
+                }
+                #endif
             }
-            Text(L("Reinstall the filter to finish the update without restarting. If macOS still holds the old copy, restart your Mac."))
+        }
+    }
+
+    private func extensionUpdateTip(_ incident: ExtensionUpdateIncident) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(incident.diagnosis).fixedSize(horizontal: false, vertical: true)
+            Text(L("You can try reinstalling the filter. macOS may still require a restart."))
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            ExtensionReinstallFeedback(state: monitor.extensionReinstallState)
+                .font(.caption)
             Button(L("Reinstall Filter")) { monitor.reinstallExtension(using: extensionManager) }
                 .buttonStyle(.borderedProminent).controlSize(.small)
-                .disabled(!extensionManager.hasEntitlement)
+                .disabled(!monitor.canReinstallExtension(using: extensionManager))
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -245,58 +284,27 @@ struct CaptureView: View {
         .accessibilityIdentifier("extension-update-recovery")
     }
 
-    #if !APP_STORE
-    /// Shown when the update landed but macOS is still running the previous filter because the superseded copies
-    /// hold the single content-filter slot until they are cleared. It names the two things that clear them —
-    /// reinstalling the filter (no restart), or restarting the Mac — rather than leaving someone watching the
-    /// redial counter that cannot succeed until one of them happens.
-    private var rebootTip: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(L("The update installed, but macOS is still running the previous filter — it keeps the earlier copies until they're cleared, and one of them holds the slot the new filter needs."))
-                .fixedSize(horizontal: false, vertical: true)
-            Text(L("Reinstall the filter to clear them now without restarting, or restart your Mac (Apple menu › Restart) to finish the update. Until then, Flowlight keeps capturing with the sampler."))
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Button(L("Reinstall Filter")) { extensionManager.reinstall() }
-                .buttonStyle(.borderedProminent).controlSize(.small)
-                .disabled(!extensionManager.hasEntitlement)
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10).fill(FL.warning.opacity(0.12)))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(FL.warning.opacity(0.35)))
-    }
-    #endif
-
     private var extensionButtons: some View {
         HStack(spacing: 8) {
-            #if APP_STORE
-            Button(L("Enable Filter")) { extensionManager.activate() }
-                .disabled(extensionManager.blocker != nil || extensionManager.state == .enabled)
-            #else
             Button(L("Install & Enable Filter")) { extensionManager.activate() }
-                .disabled(extensionManager.blocker != nil || extensionManager.state == .enabled)
-            #endif
+                .disabled(!extensionManager.canChangeFilter || extensionManager.state == .enabled)
             Button(L("Disable Filter")) { extensionManager.setFilterEnabled(false) }
-                .disabled(extensionManager.state != .enabled)
-            #if !APP_STORE
+                .disabled(!extensionManager.hasEntitlement || extensionManager.state != .enabled)
             Button(L("Uninstall")) { extensionManager.deactivate() }
-                .disabled(!extensionManager.hasEntitlement)
-            #endif
+                .disabled(!extensionManager.canChangeFilter)
             Button(L("Refresh")) {
                 extensionManager.refresh()
-                // Also redial the extension: reloading its settings tells you nothing about whether the app can
-                // actually reach it, which is the part that looked broken.
-                monitor.reconnectSource()
+                if extensionManager.canChangeFilter { monitor.reconnectSource() }
             }
-            .help(L("Re-check the filter and reconnect to it"))
+            .help(extensionManager.canChangeFilter && monitor.mode == .networkExtension
+                  ? L("Re-check the filter and reconnect to it") : L("Re-check filter settings"))
+            #if !APP_STORE
             if monitor.extensionFellBack {
                 Button(L("Try the Extension Again")) { monitor.reconnectSource() }
-                    #if APP_STORE
-                    .help(L("Reconnect to the content filter"))
-                    #else
+                    .disabled(!extensionManager.canChangeFilter)
                     .help(L("Stop sampling with nettop and reconnect to the filter extension"))
-                    #endif
             }
+            #endif
             Spacer(minLength: 0)
         }
         .controlSize(.small)
@@ -327,19 +335,15 @@ struct CaptureView: View {
     /// fail because of them.
     private var extensionFacts: String {
         let entitlement = ExtensionManager.isEntitled ? L("entitled") : L("not entitled")
-        #if APP_STORE
-        return entitlement
-        #else
         let location = extensionManager.isInApplications ? L("in /Applications") : L("not in /Applications")
         return "\(entitlement) · \(location)"
-        #endif
     }
 
     /// What the filter is and what it costs, folded away. Every word of it matters the first time and none of it
     /// matters the twentieth, which is exactly what a disclosure is for.
     private var filterDescription: String {
         #if APP_STORE
-        L("The content filter (NEFilterDataProvider) attributes eligible TCP and UDP flows to their source apps via audit tokens, extracts TLS SNI, HTTP Host and DNS answers, and sends one-second summaries to this app over XPC. It is embedded in the App Store app and uses the Network Extension entitlement (content-filter-provider). It only refuses a connection where a rule says to; with no enforcing rule it reports and nothing else.")
+        L("The content filter (NEFilterDataProvider) attributes eligible TCP and UDP flows to their source apps via audit tokens, extracts TLS SNI, HTTP Host and DNS answers, and sends one-second summaries to this app over XPC. It is installed as a system extension from the App Store app in /Applications and uses the Network Extension entitlement (content-filter-provider). It only refuses a connection where a rule says to; with no enforcing rule it reports and nothing else.")
         #else
         L("The content filter (NEFilterDataProvider) attributes eligible TCP and UDP flows to their source apps via audit tokens, extracts TLS SNI, HTTP Host and DNS answers, and sends one-second summaries to this app over XPC. It requires the Network Extension entitlement (content-filter-provider-systemextension) on a paid developer team, and the app must be in the Applications folder. It only refuses a connection where a rule says to; with no enforcing rule it reports and nothing else.")
         #endif
@@ -353,13 +357,8 @@ struct CaptureView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             CaptureFact(icon: "checkmark.seal", tint: FL.good, title: L("Captures short-lived eligible flows"),
                         detail: L("macOS calls the filter when an eligible connection opens, providing better coverage of short requests than periodic sampling. Traffic from before activation is not available, some system traffic is exempt from content filters, and byte counts come from the filter's statistics reports."))
-            #if APP_STORE
             CaptureFact(icon: "info.circle", tint: .secondary, title: L("It keeps filtering after you quit Flowlight"),
-                        detail: L("The embedded filter remains active until you select Disable. While the Flowlight app is closed, summaries are buffered by the extension for later delivery, subject to its retention limit."))
-            #else
-            CaptureFact(icon: "info.circle", tint: .secondary, title: L("It keeps filtering after you quit Flowlight"),
-                        detail: L("The system extension runs independently and remains active until you select Disable or Uninstall. While the Flowlight app is closed, summaries are buffered by the extension for later delivery, subject to its retention limit."))
-            #endif
+                        detail: L("The system extension runs independently. Disable Filter stops filtering and leaves the extension installed. Uninstall asks macOS to remove it. While Flowlight is closed, the extension buffers summaries for later delivery, subject to its retention limit."))
             CaptureFact(icon: "exclamationmark.triangle", tint: FL.warning,
                         title: L("macOS runs one content filter at a time"),
                         detail: contentFilterConflictDetail)
@@ -384,9 +383,11 @@ struct CaptureView: View {
                 .foregroundStyle(.secondary)
                 .prose()
                 .frame(maxWidth: .infinity, alignment: .leading)
+            #if !APP_STORE
             CaptureFact(icon: "exclamationmark.triangle", tint: FL.warning,
                         title: L("What it misses is whole connections, not bytes"),
                         detail: L("nettop reports running totals, and Flowlight records the difference between one second and the next — so a long transfer is counted exactly, however bursty it was. What never appears is anything that starts and finishes between two readings: a quick DNS lookup, a fast API call, a script that runs curl and exits. The extension sees those."))
+            #endif
         }
         .padding(.horizontal, 12).padding(.bottom, 14).padding(.leading, 38)
     }
@@ -396,7 +397,6 @@ struct CaptureView: View {
 struct HostnameSection: View {
     @EnvironmentObject var monitor: TrafficMonitor
     @AppStorage(AnomalySettings.Keys.packetCapture) private var packetCapture = true
-    @AppStorage(AnomalySettings.Keys.ownerLookup) private var ownerLookup = true
     @State private var working = false
     @State private var message: String?
 
@@ -405,7 +405,7 @@ struct HostnameSection: View {
             CaptureHeading(L("Hostnames"))
             coverageCard
             packetCaptureCard
-            ownerCard
+            NetworkOwnerLookupCard()
         }
     }
 
@@ -437,9 +437,9 @@ struct HostnameSection: View {
 
     private var packetCaptureCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            toggleHeader(L("Learn hostnames from DNS and TLS"),
-                         L("Reads DNS answers and TLS server names (SNI) on the primary network interface. Packet contents are not stored."),
-                         isOn: $packetCapture)
+            captureToggleHeader(L("Learn hostnames from DNS and TLS"),
+                                L("Reads DNS answers and TLS server names (SNI) on the primary network interface. Packet contents are not stored."),
+                                isOn: $packetCapture)
                 .onChange(of: packetCapture) { monitor.updatePacketCapture() }
             if packetCapture {
                 Divider()
@@ -485,28 +485,6 @@ struct HostnameSection: View {
         .background(FL.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: 7))
     }
 
-    private var ownerCard: some View {
-        toggleHeader(L("Identify network owners"),
-                     L("When no hostname is known, look up who operates the IP (e.g. Cloudflare, Google) using Team Cymru's DNS service. Public IPs are sent to that service; private addresses never are."),
-                     isOn: $ownerLookup)
-            .captureCard()
-    }
-
-    private func toggleHeader(_ title: String, _ detail: String, isOn: Binding<Bool>) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.body.weight(.medium))
-                Text(detail)
-                    .font(.caption).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            Toggle("", isOn: isOn)
-                .toggleStyle(.switch).controlSize(.small).labelsHidden()
-                .accessibilityLabel(title)
-                .padding(.top, 1)
-        }
-    }
-
     private var isCapturing: Bool {
         if case .running = monitor.captureState { return true }
         return false
@@ -538,6 +516,32 @@ struct HostnameSection: View {
             message = monitor.performCaptureSetup(action)
             working = false
         }
+    }
+}
+
+private struct NetworkOwnerLookupCard: View {
+    @AppStorage(AnomalySettings.Keys.ownerLookup) private var enabled = true
+
+    var body: some View {
+        captureToggleHeader(L("Identify network owners"),
+                            L("When no hostname is known, look up who operates the IP (e.g. Cloudflare, Google) using Team Cymru's DNS service. Public IPs are sent to that service; private addresses never are."),
+                            isOn: $enabled)
+            .captureCard()
+    }
+}
+
+private func captureToggleHeader(_ title: String, _ detail: String, isOn: Binding<Bool>) -> some View {
+    HStack(alignment: .top, spacing: 12) {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.body.weight(.medium))
+            Text(detail)
+                .font(.caption).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        Toggle("", isOn: isOn)
+            .toggleStyle(.switch).controlSize(.small).labelsHidden()
+            .accessibilityLabel(title)
+            .padding(.top, 1)
     }
 }
 

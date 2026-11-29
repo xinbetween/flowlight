@@ -34,6 +34,7 @@ final class InspectNavigationTests: XCTestCase {
         XCTAssertEqual(request.appName, "Example Agent")
         XCTAssertEqual(request.window, .hour)
         XCTAssertNil(request.interval)
+        XCTAssertNil(request.exchangeID)
     }
 
     func testReplayInspectCarriesFixedBoundsAndReturnsToTheSelectedStepAndSessions() throws {
@@ -54,7 +55,7 @@ final class InspectNavigationTests: XCTestCase {
         nav.replayReturnStepID = "step-42"
 
         nav.showInspect(appIDs: ["agent", "agent-alias"], appName: "Agent", host: "api.example.com",
-                        hostIncludesSubdomains: false, includeAttributedChildren: true, interval: interval)
+                        hostIncludesSubdomains: false, includeAttributedChildren: true, interval: interval, exchangeID: 42)
 
         let request = try XCTUnwrap(nav.inspectRequest)
         XCTAssertEqual(nav.selection, .inspect)
@@ -66,6 +67,7 @@ final class InspectNavigationTests: XCTestCase {
         XCTAssertFalse(request.hostIncludesSubdomains)
         XCTAssertTrue(request.includeAttributedChildren)
         XCTAssertEqual(request.interval, interval)
+        XCTAssertEqual(request.exchangeID, 42)
         XCTAssertEqual(request.search, "")
 
         nav.inspectRequest = nil
@@ -121,8 +123,10 @@ final class InspectNavigationTests: XCTestCase {
     func testClaudeCodeReplayBackFromInspectRestoresItsOwnRouteAndStep() {
         let nav = AppNavigation()
         let session = ReplaySessionRoute(sourceID: UUID(), sessionID: UUID())
+        let project = ReplayProjectRoute(sourceID: session.sourceID, folderID: "fixture-project")
         nav.show(.agents)
         nav.openAgentDetail("claude", tab: .sessions)
+        nav.openReplayProject(project)
         nav.openAgentSession(session, from: .claudeCode)
         nav.replayReturnStepID = "claude-step"
         nav.showInspect(appIDs: ["claude", "claude-code"], appName: "Claude Code", host: "api.example.com")
@@ -133,9 +137,23 @@ final class InspectNavigationTests: XCTestCase {
         XCTAssertEqual(nav.agentReplayLayout, .claudeCode)
         XCTAssertEqual(nav.replaySessionRoute, session)
         XCTAssertEqual(nav.replayReturnStepID, "claude-step")
+        XCTAssertEqual(nav.replayProjectRoute, project)
+
+        nav.replayReturnStepID = "claude-history-step"
+        nav.showReport(filter: TrafficFilter())
+        XCTAssertEqual(nav.selection, .reports)
+        nav.goBack()
+        XCTAssertEqual(nav.replaySessionRoute, session)
+        XCTAssertEqual(nav.replayReturnStepID, "claude-history-step")
+        XCTAssertEqual(nav.replayProjectRoute, project)
+
         nav.goBackInAgents()
         XCTAssertNil(nav.replaySessionRoute)
         XCTAssertNil(nav.replayReturnStepID)
+        XCTAssertEqual(nav.replayProjectRoute, project)
+        XCTAssertEqual(nav.agentDetailTab, .sessions)
+        nav.goBackInAgents()
+        XCTAssertNil(nav.replayProjectRoute)
         XCTAssertEqual(nav.agentDetailTab, .sessions)
     }
 

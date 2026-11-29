@@ -65,6 +65,52 @@ final class MCPAttributionTests: XCTestCase {
         XCTAssertEqual(enriched.upstreamLauncherPath, "/Applications/Ghostty.app/Contents/MacOS/ghostty")
     }
 
+    func testPiTrafficPreservesTheLauncherAndDoesNotAttributeToAnUnrelatedPi() {
+        let pi = AgentCatalog.pi
+        let table: [Int32: ProcessSnapshot] = [
+            10: ProcessSnapshot(pid: 10, ppid: 1, bundleID: "com.apple.Terminal", name: "Terminal", argv: ["Terminal"]),
+            11: ProcessSnapshot(pid: 11, ppid: 10, bundleID: "zsh", name: "zsh", argv: ["/bin/zsh"]),
+            12: ProcessSnapshot(pid: 12, ppid: 11, bundleID: pi.canonicalID, name: pi.name, argv: ["node"]),
+            13: ProcessSnapshot(pid: 13, ppid: 12, bundleID: "curl", name: "curl", argv: ["curl"]),
+            14: ProcessSnapshot(pid: 14, ppid: 11, bundleID: "pi", name: "pi", argv: ["/other/bin/pi"]),
+            15: ProcessSnapshot(pid: 15, ppid: 14, bundleID: "curl", name: "curl", argv: ["curl"]),
+        ]
+        let attributor = AgentAttributor(processLookup: { table[$0] }, loadMCPServers: { [] })
+        let records = [12, 13, 15].compactMap { table[$0] }.map { process in
+            let key = FlowKey(pid: process.pid, bundleID: process.bundleID, appName: process.name, appPath: "",
+                              remoteIP: "203.0.113.8", domain: "example.com", port: 443,
+                              transport: .tcp, appProtocol: "https")
+            return TrafficRecord(key: key, counters: FlowCounters(flows: 1))
+        }
+        let keys = attributor.enrich([TrafficBatch(timestamp: 1, records: records)])[0].records.map(\.key)
+        XCTAssertEqual(keys.map(\.parentAgent), [nil, pi.canonicalID, nil])
+        XCTAssertEqual(keys.map(\.launcherBundleID), ["com.apple.Terminal", "com.apple.Terminal", nil])
+        XCTAssertEqual(keys[1].parentAgentName, pi.name)
+    }
+
+    func testPiLoadsOnlyEnabledDocumentedUserMCPServers() throws {
+        let fm = FileManager.default
+        let home = fm.temporaryDirectory.appendingPathComponent("pi-mcp-\(UUID())")
+        defer { try? fm.removeItem(at: home) }
+        let file = home.appendingPathComponent(AgentCatalog.piUserMCPConfig)
+        try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(#"""
+        {"mcpServers":{
+          "docs":{"url":"https://name:secret@docs.example/mcp?token=hidden","headers":{"Authorization":"ignored"}},
+          "files":{"command":"npx","args":["-y","@modelcontextprotocol/server-filesystem","."]},
+          "disabled":{"command":"local-server","enabled":false},
+          "invalid":null,
+          "legacy":{"type":"sse","url":"https://docs.example/sse"}
+        }}
+        """#.utf8).write(to: file)
+        let loaded = MCPConfigReader.load(home: home)
+        XCTAssertEqual(loaded.map(\.name), ["docs", "files"])
+        XCTAssertTrue(loaded.allSatisfy { $0.client == AgentCatalog.pi.name })
+        XCTAssertEqual(loaded.first?.url?.absoluteString, "https://docs.example/mcp")
+        XCTAssertEqual(loaded.last?.signature, "@modelcontextprotocol/server-filesystem")
+        XCTAssertEqual(AgentWorkspaceScanner.scan(home: home).first?.mcpServers, loaded)
+    }
+
     func testSignatureAndMatching() {
         XCTAssertEqual(servers[0].signature, "@modelcontextprotocol/server-github")
         XCTAssertEqual(servers[1].signature, "mcp-server-fetch")

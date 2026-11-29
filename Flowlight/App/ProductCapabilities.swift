@@ -11,8 +11,12 @@ struct ProductCapabilities: Equatable, Sendable {
     var guardrails: Bool
     var mocks: Bool
     var requestRewrites: Bool
-    var responseTransforms: Bool
+    var responseTransformMode: ResponseTransformMode?
+    var responseTransforms: Bool { responseTransformMode != nil }
+
+    enum ResponseTransformMode: Equatable, Sendable { case bodyReplacement, script }
     var scriptPlugins: Bool
+    var providerProfiles: Bool
 
     static var current: ProductCapabilities {
         #if APP_STORE
@@ -25,8 +29,9 @@ struct ProductCapabilities: Equatable, Sendable {
             guardrails: true,
             mocks: true,
             requestRewrites: true,
-            responseTransforms: false,
-            scriptPlugins: false
+            responseTransformMode: .bodyReplacement,
+            scriptPlugins: false,
+            providerProfiles: true
         )
         #else
         ProductCapabilities(
@@ -38,8 +43,9 @@ struct ProductCapabilities: Equatable, Sendable {
             guardrails: true,
             mocks: true,
             requestRewrites: true,
-            responseTransforms: true,
-            scriptPlugins: true
+            responseTransformMode: .script,
+            scriptPlugins: true,
+            providerProfiles: true
         )
         #endif
     }

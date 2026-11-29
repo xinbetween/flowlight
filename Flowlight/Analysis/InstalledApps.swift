@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import Foundation
 
 /// The applications on this Mac, by name and bundle identifier.
@@ -7,9 +8,10 @@ import Foundation
 /// one. Typing "Cursor" has to become `com.todesktop.230313mzl4w4u92` somewhere, and the only place that mapping
 /// exists is the app bundles themselves.
 enum InstalledApps {
-    /// Evidence that the identity came from an application bundle discovered by the filesystem scan.
+    /// Filesystem evidence behind an installed identity.
     enum ScanEvidence: String, Equatable, Hashable, Sendable {
         case applicationBundle
+        case packageEntryPoint
     }
 
     /// Evidence that version values came from the bundle's Info.plist, rather than a guessed filename or path.
@@ -174,6 +176,38 @@ enum InstalledApps {
             },
             complete: complete && !found.isEmpty
         )
+    }
+
+    /// Checks a bounded set of Pi entry points for the agent inventory. The app/Bluetooth inventory stays scoped
+    /// to application bundles. Never run a launcher, including to obtain a version.
+    static func piInstallation(home: URL = FileManager.default.homeDirectoryForCurrentUser,
+                               path: String = ProcessInfo.processInfo.environment["PATH"] ?? "",
+                               manager: FileManager = .default) -> App? {
+        let search = path.split(separator: ":").prefix(128).map(String.init).filter { $0.hasPrefix("/") }
+        var launchers = search.map { $0 + "/pi" }
+        launchers += [home.appendingPathComponent(".local/bin/pi").path,
+                      "/opt/homebrew/opt/pi-coding-agent/libexec/bin/pi", "/usr/local/opt/pi-coding-agent/libexec/bin/pi"]
+        let install = home.appendingPathComponent(".pi/agent/install")
+        let descriptor = open(install.appendingPathComponent("current-version").path,
+                              O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+        if descriptor >= 0 {
+            let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+            defer { try? handle.close() }
+            var info = stat()
+            if fstat(descriptor, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG,
+               let data = try? handle.read(upToCount: 128), data.count < 128,
+               let version = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .newlines),
+               version.first?.isASCII == true, version.first?.isNumber == true,
+               version.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0)
+                   || [43, 45, 46, 95].contains($0) }) {
+                launchers.append(install.appendingPathComponent("releases/\(version)/node_modules/.bin/pi").path)
+            }
+        }
+        guard let executable = launchers.first(where: { manager.isExecutableFile(atPath: $0) && ProcessNaming.piEntryPoint($0) }) else {
+            return nil
+        }
+        return App(name: AgentCatalog.pi.name, bundleID: AgentCatalog.pi.canonicalID, path: executable,
+                   scanEvidence: .packageEntryPoint)
     }
 
     /// The applications built to use Bluetooth, as they say so themselves in their Info.plist.

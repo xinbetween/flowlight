@@ -27,6 +27,8 @@ enum ProxyRelaunch {
     /// name instead, so the relaunch picks up whatever is on `PATH` — the version someone would get by typing
     /// it themselves, rather than the one that happened to be running.
     static func target(bundleID: String, name: String, appPath: String) -> Target? {
+        // A Pi traffic row can point at Node itself. There is no verified automated proxy setup for Pi.
+        if AgentCatalog.knownAgent(bundleID: bundleID, appName: name) == AgentCatalog.pi { return nil }
         if let range = appPath.range(of: ".app/") ?? appPath.range(of: ".app", options: .backwards) {
             return .app(URL(fileURLWithPath: String(appPath[..<range.lowerBound]) + ".app"))
         }
@@ -116,6 +118,8 @@ enum ProxyRelaunch {
     /// long gone, and a dead pid answers nothing about what is starting agents now. Asking the process table
     /// for a current one keeps the question in the present tense.
     static func runningPID(bundleID: String, name: String) -> Int32? {
+        // The UI uses this lookup to offer restarting a supervisor with proxy settings.
+        if AgentCatalog.knownAgent(bundleID: bundleID, appName: name) == AgentCatalog.pi { return nil }
         let capacity = Int(proc_listallpids(nil, 0))
         guard capacity > 0 else { return nil }
         var pids = [Int32](repeating: 0, count: capacity * 2)

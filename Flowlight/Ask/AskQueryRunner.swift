@@ -256,15 +256,17 @@ enum AskQueryRunner {
         let rows = try Self.agentRows(db: db, window: window, grain: grain)
         var byAgent: [String: (name: String, providers: Set<String>, other: Set<String>, counters: FlowCounters)] = [:]
         for row in rows {
-            let key = row.parentAgent.isEmpty ? row.bundleID : row.parentAgent
+            let identity = row.parentAgent.isEmpty ? row.bundleID : row.parentAgent
             let name = row.parentAgentName.isEmpty ? row.appName : row.parentAgentName
-            let isAgent = !row.parentAgent.isEmpty
-                || AgentCatalog.knownAgent(bundleID: row.bundleID, appName: row.appName) != nil
-                || AgentCatalog.provider(domain: row.domain) != nil
-            guard isAgent else { continue }
-            var entry = byAgent[key] ?? (name, [], [], FlowCounters())
+            let known = row.parentAgent.isEmpty
+                ? AgentCatalog.knownAgent(bundleID: row.bundleID, appName: row.appName)
+                : AgentCatalog.knownAgent(identity: row.parentAgent)
+            let provider = AgentCatalog.provider(domain: row.domain)
+            guard !row.parentAgent.isEmpty || known != nil || provider != nil else { continue }
+            let key = known?.canonicalID ?? identity
+            var entry = byAgent[key] ?? (known?.name ?? name, [], [], FlowCounters())
             entry.counters += row.counters
-            if let provider = AgentCatalog.provider(domain: row.domain) {
+            if let provider {
                 entry.providers.insert(provider)
             } else if !row.domain.isEmpty {
                 entry.other.insert(AnomalyEngine.registrableDomain(row.domain))

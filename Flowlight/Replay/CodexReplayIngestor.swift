@@ -26,6 +26,7 @@ final class CodexReplayIngestor {
         let checkpoint: ReplayIndex.Checkpoint
         let fileID: String
         let isActive: Bool
+        var project: ReplaySessionProject? = nil
         var isPendingUpdate = false
     }
 
@@ -33,7 +34,8 @@ final class CodexReplayIngestor {
     private static let maximumFiles = 128
     private static let maximumGeminiFiles = 8
     private static let maximumGeminiBytes: UInt64 = 16 * 1024 * 1024
-    private static let maximumEventsPerFile = 2_000
+    private static let legacyEventLimit = 2_000
+    private static let maximumEventRead = 2_000
     private static let maximumExportBytes: UInt64 = 256 * 1024 * 1024
     private static let filesPerPass = 6
     private static let bytesPerFile = 320 * 1024
@@ -70,6 +72,15 @@ final class CodexReplayIngestor {
         bytes[8] = (bytes[8] & 0x3f) | 0x80
         return UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
                            bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
+    }
+
+    private func sessionProject(_ locator: CodexRolloutSource.Locator, grant: Grant) -> ReplaySessionProject? {
+        guard layout == .claudeCode, let folder = locator.components.first,
+              let identity = locator.parentIdentities.first else { return nil }
+        // Discovery already validates the folder name and captures its no-follow descriptor identity.
+        // The encoded name is a display label, never a path to decode or probe.
+        let folderID = Self.token([identity.key], scope: "claude-project", grant: grant)
+        return .init(route: .init(sourceID: grant.id, folderID: folderID), folderName: folder)
     }
 
     func clear() throws {
@@ -110,6 +121,7 @@ final class CodexReplayIngestor {
             try index.selectScope(grant.id)
             selectedScope = grant.id
         }
+        try index.prepareCallIndex(checkCancellation: cancellation.check)
         let maximumFiles = layout == .geminiCLI ? Self.maximumGeminiFiles : Self.maximumFiles
         let inventory = try source.discover(maximumEntries: Self.maximumEntries, maximumFiles: maximumFiles,
                                             cancellation: cancellation)
@@ -143,12 +155,11 @@ final class CodexReplayIngestor {
             guard old != nil || shouldRead else { backlog = true; continue }
             do {
                 let result = try source.withFile(locator, checkCancellation: cancellation.check) { file -> ReadResult in
-                    // 0.19.1 advanced the cursor after reaching the first 2,000 events. Reindex
-                    // truncated history once for approvals that already allow backfill. A live-only
-                    // approval keeps its established boundary and starts rolling on the next append.
-                    let needsRollingWindow = layout == .codex && grant.backfill && old.map {
-                        $0.discardedEventCount == nil && $0.eventCount == Self.maximumEventsPerFile
-                            && $0.issues.contains(.indexLimit)
+                    // Older indexes either stopped keeping new rows at 2,000 or evicted the
+                    // oldest rows. Restore both using the ordinary batch reader when history is approved.
+                    let needsFullReplay = grant.backfill && old.map {
+                        ($0.discardedEventCount ?? 0) > 0 ||
+                        ($0.eventCount == Self.legacyEventLimit && $0.issues.contains(.indexLimit))
                     } == true
                     if layout == .geminiCLI && !shouldRead {
                         guard let old, matchesGeminiMetadata(old, file: file) else {
@@ -156,7 +167,7 @@ final class CodexReplayIngestor {
                         }
                         return .current(old, pending: old.offset < file.size && !old.unsupported && !old.issues.contains(.incompleteRecord))
                     }
-                    let matches = needsRollingWindow ? false : try old.map { try matchesSnapshot($0, file: file, grant: grant) } ?? false
+                    let matches = needsFullReplay ? false : try old.map { try matchesSnapshot($0, file: file, grant: grant) } ?? false
                     if let old, matches {
                         let unchanged = file.size == old.snapshotSize && file.modification == old.modification
                         let pending = old.resumeOffset < file.size && !old.issues.contains(.incompleteRecord) && !old.unsupported
@@ -188,8 +199,9 @@ final class CodexReplayIngestor {
                     // withFile has revalidated the path by the time metadata can reach SQLite.
                     let result = try index.commit(batch.checkpoint, fileID: key, replacing: replacing,
                                                   replaceEvents: batch.replaceEvents, events: batch.events,
+                                                  streamedEvents: batch.streamedEvents,
                                                   firstAppendedSequence: batch.firstAppendedSequence,
-                                                  maximumEvents: Self.maximumEventsPerFile, cancellation: cancellation)
+                                                  cancellation: cancellation)
                     committed = result.checkpoint
                     if result.appended && !replacing { appendedRevisions.insert(result.checkpoint.revision) }
                     if old == nil { existingCount += 1 }
@@ -197,13 +209,18 @@ final class CodexReplayIngestor {
                 }
                 if let committed {
                     issues.formUnion(committed.issues)
-                    if let sessionID = committed.sessionID {
+                    if let indexedID = committed.sessionID {
+                        // Scope the visible route to the project without changing checkpoint or event IDs.
+                        let project = sessionProject(locator, grant: grant)
+                        let sessionID = project.map {
+                            Self.sessionAlias("\($0.route.folderID):\(indexedID.uuidString)", layout: layout, grant: grant)
+                        } ?? indexedID
                         if committed.issues.contains(.conflictingSource) { conflictingSessions.insert(sessionID) }
                         if !committed.unsupported && (layout != .geminiCLI || committed.offset == committed.snapshotSize) {
                             let isActive = layout.supportsLivePlayback
                                 && (layout.usesLocatorIdentity || locator.components.first == "sessions")
                             candidates[sessionID, default: []].append(.init(locator: locator, checkpoint: committed,
-                                                                           fileID: key, isActive: isActive))
+                                                                           fileID: key, isActive: isActive, project: project))
                         } else if layout == .geminiCLI, !committed.unsupported,
                                   var previous = visible[sessionID], previous.fileID == key {
                             previous.isPendingUpdate = true
@@ -257,7 +274,8 @@ final class CodexReplayIngestor {
                                    metadata: best.checkpoint.sessionMetadata?.ifPresent,
                                    isLive: nextLastAppend[revision] != nil, sourceID: grant.id,
                                    eventWindowStart: best.checkpoint.discardedEventCount ?? 0,
-                                   isPendingUpdate: best.isPendingUpdate))
+                                   isPendingUpdate: best.isPendingUpdate, canPairCalls: best.checkpoint.canPairCalls,
+                                   project: best.project))
         }
         let unambiguousIDs = Set(summaries.filter { candidates[$0.id]?.count == 1 }.map(\.id))
         let titles = try Self.titles(in: source, for: unambiguousIDs, grant: grant, cancellation: cancellation)
@@ -328,6 +346,7 @@ final class CodexReplayIngestor {
         let events: [ReplayEvent]
         var firstAppendedSequence: Int64?
         var replaceEvents = false
+        var streamedEvents: ReplayIndex.EventStream? = nil
     }
 
     private enum ReadResult {
@@ -343,7 +362,7 @@ final class CodexReplayIngestor {
               selectedScope == grant.id, let visible = visible[sessionID],
               expectedSourceRevision == nil || visible.checkpoint.revision == expectedSourceRevision,
               expectedWindowStart == nil || (visible.checkpoint.discardedEventCount ?? 0) == expectedWindowStart,
-              offset >= 0, offset < Self.maximumEventsPerFile, limit > 0 else { return [] }
+              offset >= 0, offset < visible.checkpoint.eventCount, limit > 0 else { return [] }
         let source = try CodexRolloutSource(root: root, expectedIdentity: grant.identity, layout: layout,
                                             checkCancellation: cancellation.check)
         let index = try openIndex()
@@ -353,10 +372,54 @@ final class CodexReplayIngestor {
             }
             let events = try index.events(fileID: visible.fileID, scope: grant.id,
                                           revision: visible.checkpoint.revision, offset: offset,
-                                          limit: min(limit, max(0, visible.checkpoint.eventCount - offset), Self.maximumEventsPerFile),
+                                          limit: min(limit, visible.checkpoint.eventCount - offset, Self.maximumEventRead),
                                           cancellation: cancellation)
             try cancellation.check()
             return events
+        }
+    }
+
+    func eventOffset(root: URL, grant: Grant, sessionID: UUID, revision: UUID, eventID: String,
+                     expectedWindowStart: Int, cancellation: TrafficReadCancellation) throws -> Int? {
+        try cancellation.check()
+        guard !grant.paused, !layout.requiresHistoricalApproval || grant.backfill,
+              selectedScope == grant.id, let visible = visible[sessionID],
+              visible.checkpoint.revision == revision,
+              (visible.checkpoint.discardedEventCount ?? 0) == expectedWindowStart else { return nil }
+        let source = try CodexRolloutSource(root: root, expectedIdentity: grant.identity, layout: layout,
+                                            checkCancellation: cancellation.check)
+        let index = try openIndex()
+        return try source.withFile(visible.locator, checkCancellation: cancellation.check) { file in
+            guard !visible.isPendingUpdate, try matchesVisibleSnapshot(visible.checkpoint, file: file, grant: grant)
+            else { throw CodexRolloutSource.AccessError.changed }
+            return try index.eventOffset(fileID: visible.fileID, scope: grant.id, revision: revision,
+                                         eventID: eventID, cancellation: cancellation)
+        }
+    }
+
+    func callPairs(root: URL, grant: Grant, sessionID: UUID, revision: UUID, expectedEventCount: Int,
+                   callIDs: [String], grantCancellation: TrafficReadCancellation,
+                   requestCancellation: TrafficReadCancellation) throws -> [String: ReplayIndexedCallPair] {
+        func checkCancellation() throws {
+            try grantCancellation.check()
+            try requestCancellation.check()
+        }
+        try checkCancellation()
+        guard !grant.paused, !layout.requiresHistoricalApproval || grant.backfill,
+              selectedScope == grant.id, let visible = visible[sessionID],
+              visible.checkpoint.revision == revision, visible.checkpoint.eventCount == expectedEventCount,
+              visible.checkpoint.canPairCalls, !visible.isPendingUpdate else { return [:] }
+        let source = try CodexRolloutSource(root: root, expectedIdentity: grant.identity, layout: layout,
+                                            checkCancellation: checkCancellation)
+        let index = try openIndex()
+        return try source.withFile(visible.locator, allowAppend: false, checkCancellation: checkCancellation) { file in
+            guard file.size == visible.checkpoint.snapshotSize,
+                  try matchesVisibleSnapshot(visible.checkpoint, file: file, grant: grant) else {
+                throw CodexRolloutSource.AccessError.changed
+            }
+            return try index.callPairs(fileID: visible.fileID, scope: grant.id, revision: revision,
+                                       expectedEventCount: expectedEventCount, callIDs: callIDs,
+                                       checkCancellation: checkCancellation)
         }
     }
 
@@ -386,38 +449,21 @@ final class CodexReplayIngestor {
             let maximumExcerptBytes: Int = switch layout {
             case .aider: AiderReplayParser.maximumBlockBytes
             case .openCode, .goose: ReplayJSONExportReader.maximumObjectBytes
+            case .pi: ReplayJSONLFramer.defaultMaximumLineBytes + 2
             default: ReplayJSONLFramer.defaultMaximumLineBytes + 1
             }
             for id in eventIDs.prefix(2) {
                 try checkCancellation()
                 guard let event = try index.excerptEvent(fileID: visible.fileID, scope: grant.id,
                                                          revision: revision, eventID: id),
-                      let locator = event.excerptLocator, event.sequence >= 0,
-                      (1...maximumExcerptBytes).contains(locator.byteCount) else { continue }
-                let start = UInt64(event.sequence)
-                let end = start + UInt64(locator.byteCount)
-                guard end <= visible.checkpoint.resumeOffset else { continue }
-                var bytes = try file.read(at: start, count: locator.byteCount)
-                guard bytes.count == locator.byteCount else { continue }
-                // Prefix samples alone cannot detect a rewrite at an arbitrary event offset.
+                      let bytes = try verifiedExcerptBytes(for: event, file: file, revision: revision, grant: grant,
+                                                           resumeOffset: visible.checkpoint.resumeOffset,
+                                                           maximumBytes: maximumExcerptBytes) else { continue }
                 if layout.usesExportFile {
-                    guard event.source == .transcript,
-                          locator.proof == Self.snapshotExcerptProof(bytes, at: start, revision: revision, layout: layout, grant: grant)
-                    else { continue }
                     sections[id] = ReplayExportAdapter.sections(layout, from: bytes, expectedKind: event.kind) {
                         Self.sessionAlias($0, layout: layout, grant: grant) == sessionID
                     }
                     continue
-                }
-                guard bytes.last == 0x0A else { continue }
-                if layout == .aider {
-                    guard event.kind == .transcriptBlock, event.source == .transcript,
-                          locator.proof == Self.snapshotExcerptProof(bytes, at: start, revision: revision, layout: layout, grant: grant)
-                    else { continue }
-                } else {
-                    bytes.removeLast()
-                    if bytes.last == 0x0D { bytes.removeLast() }
-                    guard locator.proof == Self.excerptProof(bytes, grant: grant) else { continue }
                 }
                 sections[id] = adapter.sections(bytes, expectedNativeSessionID: layout.nativeSessionID(in: visible.locator.components),
                                                 kind: event.kind)
@@ -425,6 +471,73 @@ final class CodexReplayIngestor {
             try checkCancellation()
             return sections
         }
+    }
+
+    func modelReference(root: URL, grant: Grant, sessionID: UUID, revision: UUID, eventID: String,
+                        grantCancellation: TrafficReadCancellation,
+                        requestCancellation: TrafficReadCancellation) throws -> ReplayModelReference? {
+        func checkCancellation() throws {
+            try requestCancellation.check()
+            try grantCancellation.check()
+        }
+        try checkCancellation()
+        guard adapter.supportsModelReference || layout == .geminiCLI,
+              !grant.paused, !layout.requiresHistoricalApproval || grant.backfill, selectedScope == grant.id,
+              let visible = visible[sessionID], visible.checkpoint.revision == revision else { return nil }
+        let source = try CodexRolloutSource(root: root, expectedIdentity: grant.identity, layout: layout,
+                                            checkCancellation: checkCancellation)
+        let index = try openIndex()
+        return try source.withFile(visible.locator, checkCancellation: checkCancellation) { file in
+            guard !visible.isPendingUpdate, try matchesVisibleSnapshot(visible.checkpoint, file: file, grant: grant),
+                  let event = try index.excerptEvent(fileID: visible.fileID, scope: grant.id, revision: revision, eventID: eventID),
+                  event.kind == .toolCall || event.kind == .toolResult else { return nil }
+            if layout == .geminiCLI {
+                let checkpoint = visible.checkpoint
+                guard let state = checkpoint.gemini, let generation = checkpoint.geminiGeneration,
+                      let location = GeminiReplayLocation(components: visible.locator.components) else { return nil }
+                let reader = try GeminiReplayProjection.Reader(historicalApproval: grant.backfill, resuming: state,
+                                                               expectedSessionID: checkpoint.sessionID, location: location)
+                guard let range = reader.excerpt(for: eventID)?.range, range.upperBound <= checkpoint.offset else { return nil }
+                let line = try file.read(at: range.lowerBound, count: Int(range.upperBound - range.lowerBound))
+                try checkCancellation()
+                return reader.modelReference(for: eventID, exactLine: line) { offset, bytes in
+                    Self.snapshotExcerptProof(bytes, at: offset, revision: generation, layout: .geminiCLI, grant: grant)
+                }
+            }
+            guard let bytes = try verifiedExcerptBytes(for: event, file: file, revision: revision, grant: grant,
+                                                       resumeOffset: visible.checkpoint.resumeOffset,
+                                                       maximumBytes: ReplayJSONLFramer.defaultMaximumLineBytes + 1) else { return nil }
+            let reference = adapter.modelReference(bytes, expectedNativeSessionID: layout.nativeSessionID(in: visible.locator.components),
+                                                   kind: event.kind)
+            try checkCancellation()
+            return reference
+        }
+    }
+
+    private func verifiedExcerptBytes(for event: ReplayEvent, file: CodexRolloutSource.OpenFile, revision: UUID,
+                                      grant: Grant, resumeOffset: UInt64, maximumBytes: Int) throws -> Data? {
+        guard let locator = event.excerptLocator, event.sequence >= 0,
+              (1...maximumBytes).contains(locator.byteCount) else { return nil }
+        let start = UInt64(event.sequence)
+        guard start + UInt64(locator.byteCount) <= resumeOffset else { return nil }
+        var bytes = try file.read(at: start, count: locator.byteCount)
+        guard bytes.count == locator.byteCount else { return nil }
+        // A file identity and prefix samples cannot detect a rewrite at an arbitrary record offset.
+        if layout.usesExportFile || layout == .aider {
+            guard event.source == .transcript, layout.usesExportFile || event.kind == .transcriptBlock,
+                  layout.usesExportFile || bytes.last == 0x0A,
+                  locator.proof == Self.snapshotExcerptProof(bytes, at: start, revision: revision, layout: layout, grant: grant)
+            else { return nil }
+        } else {
+            guard bytes.last == 0x0A else { return nil }
+            bytes.removeLast()
+            if bytes.last == 0x0D { bytes.removeLast() }
+            let proof = layout == .pi
+                ? Self.snapshotExcerptProof(bytes, at: start, revision: revision, layout: .pi, grant: grant)
+                : Self.excerptProof(bytes, grant: grant)
+            guard locator.proof == proof else { return nil }
+        }
+        return bytes
     }
 
     private static func excerptProof(_ bytes: Data, grant: Grant) -> Data {
@@ -471,7 +584,10 @@ final class CodexReplayIngestor {
             return try checkpoint.prefixProof == Self.proof(of: file.size, in: file)
         }
         guard file.size >= checkpoint.snapshotSize, file.size >= checkpoint.offset else { return false }
-        if file.size == checkpoint.snapshotSize && file.modification != checkpoint.modification { return false }
+        if file.size == checkpoint.snapshotSize {
+            guard file.modification == checkpoint.modification,
+                  layout != .pi || file.contentChange == checkpoint.snapshotContentChange else { return false }
+        }
         return try checkpoint.prefixProof == Self.proof(of: min(checkpoint.snapshotSize, checkpoint.offset), in: file)
     }
 
@@ -514,6 +630,7 @@ final class CodexReplayIngestor {
         var checkpoint = old ?? ReplayIndex.Checkpoint()
         checkpoint.snapshotSize = file.size
         checkpoint.modification = file.modification
+        if adapter.layout == .pi { checkpoint.snapshotContentChange = file.contentChange }
         checkpoint.issues.remove(.incompleteRecord)
         // A live-only grant reads only the first record for verified identity and takes an EOF baseline
         // for older files, skipping any record that had already started at that boundary.
@@ -584,6 +701,44 @@ final class CodexReplayIngestor {
             checkpoint.prefixProof = try proof(of: checkpoint.offset, in: file)
             return Batch(checkpoint: checkpoint, pending: false, events: [])
         }
+        if adapter.layout == .pi, checkpoint.sessionID == nil, !checkpoint.unsupported, let locatorIdentity {
+            // Only the first complete record can establish a Pi session. The filename is a locator, not evidence.
+            let headerLimit = 65_536
+            let header = try file.read(at: 0, count: headerLimit)
+            if let lf = header.firstIndex(of: 0x0A) {
+                var line = header[..<lf]
+                if line.last == 0x0D { line.removeLast() }
+                switch PiReplayParser.header(line, expectedID: locatorIdentity) {
+                case .valid(let time):
+                    checkpoint.sessionID = sessionAlias(locatorIdentity, layout: .pi, grant: grant)
+                    checkpoint.sessionMetadata = ReplaySessionMetadata()
+                    checkpoint.piBranch = PiReplayParser.BranchState()
+                    checkpoint.offset = UInt64(lf + 1)
+                    if grant.backfill {
+                        checkpoint.first = time.date
+                        checkpoint.last = time.date
+                    } else if existingLiveFile && file.size > checkpoint.offset {
+                        return try baselineAtEOF()
+                    }
+                case .conflict:
+                    checkpoint.sessionID = sessionAlias(locatorIdentity, layout: .pi, grant: grant)
+                    checkpoint.issues.insert(.conflictingSource)
+                    checkpoint.unsupported = true
+                case .unsupported:
+                    checkpoint.unsupported = true
+                }
+            } else if header.count == headerLimit {
+                checkpoint.issues.insert(.oversizedRecords)
+                checkpoint.unsupported = true
+            } else {
+                checkpoint.issues.insert(.incompleteRecord)
+            }
+        }
+        if adapter.layout == .pi && (checkpoint.sessionID == nil || checkpoint.unsupported) {
+            if checkpoint.unsupported { checkpoint.issues.insert(.unsupportedFormat) }
+            checkpoint.prefixProof = try proof(of: checkpoint.offset, in: file)
+            return Batch(checkpoint: checkpoint, pending: false, events: [])
+        }
         if untimedLiveOnly && checkpoint.sessionID != nil && checkpoint.requiresPostConsentTimestamp {
             return try baselineAtEOF()
         }
@@ -604,7 +759,31 @@ final class CodexReplayIngestor {
                                                  cancellation: cancellation, readAt: file.read(at:count:)) { line, range in
             switch line {
             case .record(let data):
-                switch adapter.parse(data, expectedNativeSessionID: nativeSessionID) {
+                let parsed: ReplayRecordAdapter.Parsed
+                var piTransition: ReplayPiBranchTransition?
+                if adapter.layout == .pi, let sessionID = checkpoint.sessionID {
+                    switch PiReplayParser.row(data) {
+                    case .unexpectedHeader: parsed = .conflictingSession
+                    case .malformed:
+                        checkpoint.piBranch?.gap()
+                        parsed = .record(.malformed)
+                    case .entry(let entry):
+                        guard grant.backfill || entry.timestamp.date >= grant.selectedAt else {
+                            checkpoint.piBranch?.gap()
+                            return true
+                        }
+                        checkpoint.piBranch?.observe(entry) {
+                            token([sessionID.uuidString, $0], scope: "pi-entry", grant: grant)
+                        }
+                        if entry.omittedFields { checkpoint.issues.insert(.unknownRecords) }
+                        let projection = entry.record
+                        if case .record = projection { piTransition = checkpoint.piBranch?.takeTransition() }
+                        parsed = .record(projection)
+                    }
+                } else {
+                    parsed = adapter.parse(data, expectedNativeSessionID: nativeSessionID)
+                }
+                switch parsed {
                 case .conflictingSession:
                     if checkpoint.sessionID == nil, let locatorIdentity {
                         // A tombstone associates the conflict with other copies without exposing the wire ID.
@@ -647,13 +826,20 @@ final class CodexReplayIngestor {
                                     firstAppendedSequence = sequence
                                 }
                                 var projected = project(event, record: record, sequence: sequence,
-                                                        grant: grant, sessionID: sessionID, layout: adapter.layout)
-                                switch projected.kind {
-                                case .userMessage, .assistantMessage, .toolCall, .toolResult:
+                                                        grant: grant, sessionID: sessionID, layout: adapter.layout,
+                                                        piTransition: piTransition)
+                                if adapter.layout == .pi {
                                     projected.excerptLocator = .init(byteCount: Int(range.upperBound - range.lowerBound),
-                                                                     proof: excerptProof(data, grant: grant))
-                                case .turnStarted, .turnCompleted, .turnAborted, .transcriptBlock:
-                                    break
+                                        proof: snapshotExcerptProof(data, at: range.lowerBound, revision: checkpoint.revision,
+                                                                    layout: .pi, grant: grant))
+                                } else {
+                                    switch projected.kind {
+                                    case .userMessage, .assistantMessage, .toolCall, .toolResult:
+                                        projected.excerptLocator = .init(byteCount: Int(range.upperBound - range.lowerBound),
+                                                                         proof: excerptProof(data, grant: grant))
+                                    case .turnStarted, .turnCompleted, .turnAborted, .transcriptBlock:
+                                        break
+                                    }
                                 }
                                 events.append(projected)
                             }
@@ -664,7 +850,9 @@ final class CodexReplayIngestor {
                     case .ignored: break
                     }
                 }
-            case .oversized: checkpoint.issues.insert(.oversizedRecords)
+            case .oversized:
+                checkpoint.issues.insert(.oversizedRecords)
+                checkpoint.piBranch?.gap()
             case .skippedPrefix: break
             }
             return !checkpoint.unsupported
@@ -820,40 +1008,49 @@ final class CodexReplayIngestor {
             return Batch(checkpoint: checkpoint, pending: false, events: [])
         }
         guard file.size <= maximumExportBytes else { return reject(.oversizedRecords) }
-        struct Staged {
+        struct Staged: Codable {
             let kind: ReplayEventKind
             let timestamp: Date
             let precision: ReplayTimestampPrecision
             let metadata: ReplayStepMetadata
-            let sequence: Int64
             let excerpt: ReplayExcerptLocator
         }
+        // An empty SQLite filename creates a private temporary database that is deleted on close.
+        // Keep a small page cache and stage only derived metadata and excerpt proofs.
+        let staging = try SQLiteConnection(path: "")
+        try staging.execute("""
+            PRAGMA temp_store=FILE;
+            PRAGMA cache_size=-1024;
+            CREATE TABLE export_event (sequence INTEGER PRIMARY KEY, metadata BLOB NOT NULL);
+            """)
+        let encoder = JSONEncoder()
         let revision = checkpoint.revision
-        var staged: [Staged] = []
         var projectedCount = 0
         var first: Date?
         var last: Date?
-        let nativeSessionID: String
+        var nativeSessionID: String?
         do {
-            nativeSessionID = try ReplayExportAdapter.read(layout, snapshotSize: file.size, cancellation: cancellation,
-                                                          readAt: file.read(at:count:)) { frame, projection in
-                switch projection {
-                case .limited(.malformedRecords):
-                    throw InvalidExportMessage()
-                case .limited(let issue):
-                    checkpoint.issues.insert(issue)
-                case .message(let message):
-                    checkpoint.issues.formUnion(message.coverage)
-                    first = first.map { min($0, message.timestamp) } ?? message.timestamp
-                    last = last.map { max($0, message.timestamp) } ?? message.timestamp
-                    let start = frame.range.lowerBound
-                    let row = Staged(kind: message.kind, timestamp: message.timestamp,
-                                     precision: message.precision, metadata: message.metadata,
-                                     sequence: Int64(start), excerpt: .init(byteCount: frame.bytes.count,
-                        proof: snapshotExcerptProof(frame.bytes, at: start, revision: revision, layout: layout, grant: grant)))
-                    if staged.count < maximumEventsPerFile { staged.append(row) }
-                    else { staged[projectedCount % maximumEventsPerFile] = row }
-                    projectedCount += 1
+            try staging.transaction {
+                nativeSessionID = try ReplayExportAdapter.read(layout, snapshotSize: file.size, cancellation: cancellation,
+                                                              readAt: file.read(at:count:)) { frame, projection in
+                    switch projection {
+                    case .limited(.malformedRecords):
+                        throw InvalidExportMessage()
+                    case .limited(let issue):
+                        checkpoint.issues.insert(issue)
+                    case .message(let message):
+                        checkpoint.issues.formUnion(message.coverage)
+                        first = first.map { min($0, message.timestamp) } ?? message.timestamp
+                        last = last.map { max($0, message.timestamp) } ?? message.timestamp
+                        let start = frame.range.lowerBound
+                        let row = Staged(kind: message.kind, timestamp: message.timestamp,
+                                         precision: message.precision, metadata: message.metadata,
+                                         excerpt: .init(byteCount: frame.bytes.count,
+                            proof: snapshotExcerptProof(frame.bytes, at: start, revision: revision, layout: layout, grant: grant)))
+                        try staging.run("INSERT INTO export_event VALUES (?, ?)",
+                                        [.int(Int64(start)), .blob(try encoder.encode(row))])
+                        projectedCount += 1
+                    }
                 }
             }
         } catch ReplayJSONExportReader.ReadError.shortRead {
@@ -868,25 +1065,27 @@ final class CodexReplayIngestor {
         guard try checkpoint.prefixProof == proof(of: file.size, in: file) else {
             throw CodexRolloutSource.AccessError.changed
         }
+        guard let nativeSessionID else { return reject(.unsupportedFormat) }
         let sessionID = sessionAlias(nativeSessionID, layout: layout, grant: grant)
         checkpoint.sessionID = sessionID
         checkpoint.sessionMetadata = ReplaySessionMetadata()
         checkpoint.first = first
         checkpoint.last = last
-        if projectedCount > staged.count {
-            checkpoint.discardedEventCount = projectedCount - staged.count
-            checkpoint.issues.insert(.indexLimit)
-        } else if staged.isEmpty && checkpoint.issues.isEmpty {
-            checkpoint.issues.insert(.noRollouts)
-        }
+        if projectedCount == 0 && checkpoint.issues.isEmpty { checkpoint.issues.insert(.noRollouts) }
         let eventScope = layout == .openCode ? "opencode-export-event" : "\(layout.rawValue)-export-event"
-        let events = staged.map { row in
-            let id = token([sessionID.uuidString, revision.uuidString, String(row.sequence)], scope: eventScope, grant: grant)
-            return ReplayEvent(id: id, kind: row.kind, source: .transcript, sequence: row.sequence, timestamp: row.timestamp,
-                               timestampPrecision: row.precision, toolFamily: nil, outcome: nil, turnID: nil, callID: nil,
-                               stepMetadata: row.metadata, excerptLocator: row.excerpt)
+        let stream: ReplayIndex.EventStream = { visit in
+            let decoder = JSONDecoder()
+            try staging.forEachRow("SELECT sequence, metadata FROM export_event ORDER BY sequence") { entry in
+                try cancellation.check()
+                let sequence = entry.int(0)
+                let row = try decoder.decode(Staged.self, from: entry.blob(1))
+                let id = token([sessionID.uuidString, revision.uuidString, String(sequence)], scope: eventScope, grant: grant)
+                try visit(.init(id: id, kind: row.kind, source: .transcript, sequence: sequence, timestamp: row.timestamp,
+                                timestampPrecision: row.precision, toolFamily: nil, outcome: nil, turnID: nil, callID: nil,
+                                stepMetadata: row.metadata, excerptLocator: row.excerpt))
+            }
         }
-        return Batch(checkpoint: checkpoint, pending: false, events: events)
+        return Batch(checkpoint: checkpoint, pending: false, events: [], streamedEvents: stream)
     }
 
     private static func readAider(_ file: CodexRolloutSource.OpenFile, starting old: ReplayIndex.Checkpoint?,
@@ -969,7 +1168,8 @@ final class CodexReplayIngestor {
     }
 
     private static func project(_ metadata: CodexEventMetadata, record: CodexRolloutRecord, sequence: Int64,
-                                grant: Grant, sessionID: UUID, layout: ReplaySourceKind) -> ReplayEvent {
+                                grant: Grant, sessionID: UUID, layout: ReplaySourceKind,
+                                piTransition: ReplayPiBranchTransition?) -> ReplayEvent {
         func scopedToken(_ parts: [String]) -> String { token(parts, scope: sessionID.uuidString, grant: grant) }
         let kind = ReplayEventKind(rawValue: metadata.kind.rawValue) ?? .assistantMessage
         let turn = metadata.turnID.map { scopedToken(["turn", $0.rawValue]) }
@@ -982,6 +1182,7 @@ final class CodexReplayIngestor {
         } ?? ["line", String(sequence)]
         let time = metadata.occurredAt ?? record.writtenAt
         var step = metadata.step.metadata
+        step.piBranchTransition = piTransition
         var entities = step.entities ?? []
         if let tool = step.builtInTool {
             entities.insert(.init(kind: .tool, label: tool.rawValue), at: 0)

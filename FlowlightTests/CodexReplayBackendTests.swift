@@ -39,6 +39,147 @@ final class CodexReplayBackendTests: XCTestCase {
         }
     }
 
+    func testCodeModeShellPlaybackFromExistingIndexPreservesCustomResultLink() throws {
+        try withFixture { fixture in
+            let file = fixture.sessions.appendingPathComponent("rollout-code-mode-shell.jsonl")
+            let command = "git worktree list --porcelain"
+            let script = #"await tools.exec_command({ cmd: "\#(command)" })"#
+            let nativeID = "synthetic-code-mode-native-call"
+            let records = try [
+                ["type": "custom_tool_call", "name": "exec", "call_id": nativeID, "input": script],
+                ["type": "custom_tool_call_output", "call_id": nativeID, "output": "fixture result"],
+                ["type": "function_call_output", "call_id": nativeID, "output": "different wire family"]
+            ].map { payload in
+                var payload: [String: Any] = payload
+                payload["internal_chat_message_metadata_passthrough"] = ["turn_id": "synthetic-turn"]
+                return try JSONSerialization.data(withJSONObject: ["type": "response_item", "payload": payload])
+            }
+            guard case .record(let record) = CodexRolloutParser.parse(records[0]),
+                  case .event(let projected) = record.content else { return XCTFail("Expected a tool call record") }
+            XCTAssertEqual(projected.toolFamily, .custom)
+            XCTAssertNil(projected.step.metadata.builtInTool)
+            try Self.write(Self.metadata() + records.map { String(decoding: $0, as: UTF8.self) }.joined(separator: "\n") + "\n", to: file)
+            let grant = try fixture.grant()
+            let initial = fixture.ingestor()
+            let revision = try XCTUnwrap(fixture.scan(initial, grant).sessions.first?.sourceRevision)
+            let events = try fixture.events(initial, grant)
+            XCTAssertEqual(events.map(\.kind), [.toolCall, .toolResult, .toolResult])
+            XCTAssertNotNil(events[0].callID)
+            XCTAssertEqual(events[0].callID, events[1].callID)
+            XCTAssertNotEqual(events[0].callID, events[2].callID)
+
+            let reopened = fixture.ingestor()
+            XCTAssertEqual(try fixture.scan(reopened, grant).sessions.first?.sourceRevision, revision)
+            XCTAssertEqual(try fixture.events(reopened, grant), events)
+            let excerpts = try reopened.excerpts(root: fixture.root, grant: grant, sessionID: Self.sessionID,
+                                                 revision: revision, eventIDs: Array(events.prefix(2)).map(\.id), cancellation: .init())
+            XCTAssertEqual(excerpts[events[0].id], [.init(kind: .command, text: command, truncated: false, programLabel: "git")])
+            XCTAssertEqual(excerpts[events[1].id], [.init(kind: .result, text: "fixture result", truncated: false)])
+            try fixture.assertMarkerOmitted(extra: [command, nativeID])
+        }
+    }
+
+    func testCrossPageCallPairUpgradesLiveOnlyIndexAndRejectsStaleOrDuplicateRows() throws {
+        try withFixture { fixture in
+            let file = fixture.sessions.appendingPathComponent("rollout-cross-page-pair.jsonl")
+            let nativeID = "synthetic-cross-page-native-call"
+            func tool(_ type: String, id: String, fields: String) -> String {
+                #"{"type":"response_item","payload":{"type":"\#(type)","call_id":"\#(id)","internal_chat_message_metadata_passthrough":{"turn_id":"fixture-turn"}\#(fields)}}"# + "\n"
+            }
+            let call = tool("custom_tool_call", id: nativeID, fields: #", "name":"exec","input":"fixture command""#)
+            let result = tool("custom_tool_call_output", id: nativeID, fields: #", "output":"fixture result""#)
+            let reversedCall = tool("custom_tool_call", id: "reversed-native-call", fields: #", "name":"exec","input":"reverse""#)
+            let reversedResult = tool("custom_tool_call_output", id: "reversed-native-call", fields: #", "output":"reverse""#)
+            let padding = Self.event("user_message", extra: #", "message":"padding""#)
+            let resultPosition = 4 * ReplayTimelinePaging.pageSize + 1
+            try Self.write(Self.metadata() + call, to: file)
+            let grant = try fixture.grant(backfill: false)
+            do {
+                let ingestor = fixture.ingestor()
+                XCTAssertTrue(try fixture.scan(ingestor, grant).sessions.isEmpty)
+                try Self.append(call + String(repeating: padding, count: resultPosition - 1) + result
+                                + reversedResult + reversedCall, to: file)
+                XCTAssertEqual(try fixture.scan(ingestor, grant).sessions.first?.eventCount, resultPosition + 3)
+            }
+
+            let connection = try SQLiteConnection(path: fixture.database.path)
+            let previous = try XCTUnwrap(ReplayIndex(url: fixture.database).checkpoints().values.first)
+            // Removing the later table leaves the pre-upgrade schema and derived BLOBs intact.
+            try connection.execute("DROP TABLE replay_call_position")
+            let ingestor = fixture.ingestor()
+            let session = try XCTUnwrap(fixture.scan(ingestor, grant).sessions.first)
+            XCTAssertEqual(try ReplayIndex(url: fixture.database).checkpoints().values.first, previous)
+            XCTAssertEqual(session.sourceRevision, previous.revision)
+            let first = try XCTUnwrap(fixture.events(ingestor, grant, limit: 1).first)
+            let last = try fixture.events(ingestor, grant, offset: resultPosition, limit: 3)
+            XCTAssertEqual(last.map(\.kind), [.toolResult, .toolResult, .toolCall])
+            let callID = try XCTUnwrap(first.callID)
+            let reversedID = try XCTUnwrap(last.last?.callID)
+            XCTAssertEqual(last.first?.callID, callID)
+            let storedKeys = try connection.query("SELECT DISTINCT call_id FROM replay_call_position", map: { $0.text(0) })
+            XCTAssertEqual(Set(storedKeys), [callID, reversedID])
+            func pairs(_ snapshot: ReplaySessionSummary, revision: UUID? = nil,
+                       grant requestGrant: CodexReplayIngestor.Grant? = nil,
+                       token: TrafficReadCancellation = .init()) throws -> [String: ReplayIndexedCallPair] {
+                try ingestor.callPairs(root: fixture.root, grant: requestGrant ?? grant, sessionID: snapshot.id,
+                                       revision: revision ?? snapshot.sourceRevision, expectedEventCount: snapshot.eventCount,
+                                       callIDs: [callID, reversedID, nativeID], grantCancellation: .init(),
+                                       requestCancellation: token)
+            }
+            let pair = try XCTUnwrap(pairs(session)[callID])
+            XCTAssertEqual(pair.call, first)
+            XCTAssertEqual(pair.result, last.first)
+            XCTAssertEqual(pair.callPosition, 0)
+            XCTAssertEqual(pair.resultPosition, resultPosition)
+            XCTAssertNil(try pairs(session)[reversedID])
+            XCTAssertTrue(try pairs(session, revision: UUID()).isEmpty)
+            XCTAssertTrue(try pairs(session, grant: fixture.grant(backfill: false)).isEmpty)
+            let cancelled = TrafficReadCancellation()
+            cancelled.cancel()
+            XCTAssertThrowsError(try pairs(session, token: cancelled)) { XCTAssertTrue($0 is CancellationError) }
+            let excerpts = try ingestor.excerpts(root: fixture.root, grant: grant, sessionID: session.id,
+                                                 revision: session.sourceRevision, eventIDs: [pair.call.id, pair.result.id],
+                                                 cancellation: .init())
+            XCTAssertEqual(excerpts[pair.result.id]?.first?.text, "fixture result")
+
+            try Self.append(String(padding.dropLast()), to: file)
+            XCTAssertThrowsError(try pairs(session)) { error in
+                guard case .changed? = error as? CodexRolloutSource.AccessError else {
+                    return XCTFail("Unexpected error: \(error)")
+                }
+            }
+            let pending = try XCTUnwrap(fixture.scan(ingestor, grant).sessions.first)
+            XCTAssertFalse(pending.canPairCalls)
+            XCTAssertEqual(pending.eventCount, session.eventCount)
+            XCTAssertTrue(try pairs(pending).isEmpty)
+            try Self.append("\n", to: file)
+            // A second worker can advance the index within the same revision.
+            let writer = fixture.ingestor()
+            let complete = try XCTUnwrap(fixture.scan(writer, grant).sessions.first)
+            XCTAssertEqual(complete.sourceRevision, session.sourceRevision)
+            XCTAssertEqual(complete.eventCount, session.eventCount + 1)
+            let index = try ReplayIndex(url: fixture.database)
+            try index.prepareCallIndex(checkCancellation: {})
+            let fileID = try XCTUnwrap(index.checkpoints().keys.first)
+            func indexedPairs(count: Int) throws -> [String: ReplayIndexedCallPair] {
+                try index.callPairs(fileID: fileID, scope: grant.id, revision: session.sourceRevision,
+                                    expectedEventCount: count, callIDs: [callID], checkCancellation: {})
+            }
+            XCTAssertTrue(try indexedPairs(count: session.eventCount).isEmpty)
+            XCTAssertEqual(try indexedPairs(count: complete.eventCount)[callID], pair)
+            XCTAssertEqual(try fixture.scan(ingestor, grant).sessions.first?.eventCount, complete.eventCount)
+            XCTAssertTrue(try pairs(session).isEmpty)
+            XCTAssertEqual(try pairs(complete)[callID], pair)
+
+            try Self.append(result, to: file)
+            let duplicate = try XCTUnwrap(fixture.scan(ingestor, grant).sessions.first)
+            XCTAssertEqual(duplicate.sourceRevision, session.sourceRevision)
+            XCTAssertEqual(duplicate.eventCount, complete.eventCount + 1)
+            XCTAssertTrue(try pairs(duplicate).isEmpty)
+            try fixture.assertMarkerOmitted(extra: [nativeID, "reversed-native-call", "fixture command", "fixture result"])
+        }
+    }
+
     func testQueuedExcerptChecksGrantAndRequestCancellationBeforeOpeningSource() async throws {
         let fixture = try Fixture()
         defer { try? FileManager.default.removeItem(at: fixture.base) }
@@ -429,24 +570,18 @@ final class CodexReplayBackendTests: XCTestCase {
                 let first = try XCTUnwrap(capped.sessions.first)
                 XCTAssertEqual(first.eventCount, 2_000)
                 let inspector = try SQLiteConnection(path: fixture.database.path)
-                let firstRows = try inspector.query("""
-                    SELECT file_id, event_id, sequence, metadata FROM replay_event ORDER BY sequence LIMIT 3
-                    """, map: { row in
-                    [SQLValue.text(row.text(0)), .text(row.text(1)), .int(row.int(2)), .blob(row.blob(3))]
-                })
                 let earlyCursor = try XCTUnwrap(ReplayIndex(url: fixture.database).checkpoints().values.first)
                 try Self.append(String(repeating: assistant, count: 3), to: file)
-                let rolled = try fixture.scan(ingestor, grant)
-                XCTAssertEqual(rolled.sessions.first?.eventWindowStart, 3)
+                let complete = try fixture.scan(ingestor, grant)
+                XCTAssertEqual(complete.sessions.first?.eventCount, 2_003)
+                XCTAssertEqual(complete.sessions.first?.eventWindowStart, 0)
 
-                // In 0.19.1, the cursor advanced past these three records but the index
-                // kept the first 2,000 rows and did not persist an eviction count.
+                // Reproduce a 0.19.1 sidecar that advanced the cursor but retained only the first 2,000 rows.
                 var legacy = try XCTUnwrap(ReplayIndex(url: fixture.database).checkpoints().values.first)
-                legacy.discardedEventCount = nil
-                XCTAssertTrue(legacy.issues.contains(.indexLimit))
+                legacy.eventCount = 2_000
+                legacy.issues.insert(.indexLimit)
                 try inspector.transaction {
                     try inspector.run("DELETE FROM replay_event WHERE sequence >= ?", [.int(Int64(earlyCursor.offset))])
-                    for row in firstRows { try inspector.run("INSERT INTO replay_event VALUES (?, ?, ?, ?)", row) }
                     try inspector.run("UPDATE replay_checkpoint SET state = ?", [.blob(try JSONEncoder().encode(legacy))])
                 }
 
@@ -454,18 +589,18 @@ final class CodexReplayBackendTests: XCTestCase {
                 var migrated = try fixture.scan(reopened, grant)
                 for _ in 0..<8 where migrated.state == .indexing { migrated = try fixture.scan(reopened, grant) }
                 let session = try XCTUnwrap(migrated.sessions.first)
-                XCTAssertEqual(session.eventCount, 2_000)
-                XCTAssertEqual(session.eventWindowStart, backfill ? 3 : 0)
+                XCTAssertEqual(session.eventCount, backfill ? 2_003 : 2_000)
+                XCTAssertEqual(session.eventWindowStart, 0)
                 XCTAssertEqual(session.sourceRevision == first.sourceRevision, !backfill)
                 XCTAssertFalse(session.isLive)
-                XCTAssertEqual(try fixture.events(reopened, grant, offset: 1_997).map(\.kind),
-                               Array(repeating: backfill ? .assistantMessage : .userMessage, count: 3))
+                XCTAssertEqual(try fixture.events(reopened, grant, offset: 2_000).map(\.kind),
+                               backfill ? Array(repeating: .assistantMessage, count: 3) : [])
                 try Self.append(assistant, to: file)
                 let appended = try XCTUnwrap(fixture.scan(reopened, grant).sessions.first)
                 XCTAssertEqual(appended.sourceRevision, session.sourceRevision)
-                XCTAssertEqual(appended.eventWindowStart, backfill ? 4 : 1)
+                XCTAssertEqual(appended.eventWindowStart, 0)
                 XCTAssertTrue(appended.isLive)
-                XCTAssertEqual(try fixture.events(reopened, grant, offset: 1_999).map(\.kind), [.assistantMessage])
+                XCTAssertEqual(try fixture.events(reopened, grant, offset: session.eventCount).map(\.kind), [.assistantMessage])
             }
         }
     }
@@ -1015,23 +1150,28 @@ final class CodexReplayBackendTests: XCTestCase {
 
         try Self.append(String(repeating: event, count: 847), to: file)
         service.refresh(session.sourceID)
-        try await waitUntil { service.sessions.first?.eventWindowStart == 50 }
-        let complete = await service.events(for: session.route, limit: Int.max, expectedSourceRevision: session.sourceRevision,
-                                            expectedWindowStart: 50)
-        XCTAssertEqual(complete.count, 2_000)
-        XCTAssertEqual(Array(complete.prefix(1_153)), Array((history + appended).dropFirst(50)))
-        let oldWindow = await service.events(for: session.route, expectedSourceRevision: session.sourceRevision,
+        try await waitUntil { service.sessions.first?.eventCount == 2_050 }
+        let firstPage = await service.events(for: session.route, limit: Int.max, expectedSourceRevision: session.sourceRevision,
                                              expectedWindowStart: 0)
-        XCTAssertTrue(oldWindow.isEmpty)
+        XCTAssertEqual(firstPage.count, 2_000)
+        XCTAssertEqual(Array(firstPage.prefix(history.count + appended.count)), history + appended)
+        let tailPage = await service.events(for: session.route, offset: 2_000, limit: 100,
+                                            expectedSourceRevision: session.sourceRevision, expectedWindowStart: 0)
+        XCTAssertEqual(tailPage.count, 50)
+        let tailAnchor = try XCTUnwrap(tailPage.last)
+        let tailOffset = await service.eventOffset(for: session.route, revision: session.sourceRevision,
+                                                  eventID: tailAnchor.id, expectedWindowStart: 0)
+        XCTAssertEqual(tailOffset, 2_049)
         try Self.append(event, to: file)
         service.refresh(session.sourceID)
-        try await waitUntil { service.sessions.first?.eventWindowStart == 51 }
+        try await waitUntil { service.sessions.first?.eventCount == 2_051 }
         XCTAssertEqual(service.sessions.first?.sourceRevision, session.sourceRevision)
+        XCTAssertEqual(service.sessions.first?.eventWindowStart, 0)
         XCTAssertEqual(service.sessions.first?.isLive, true)
-        let newest = await service.events(for: session.route, offset: 1_999, limit: 1,
-                                          expectedSourceRevision: session.sourceRevision, expectedWindowStart: 51)
+        let newest = await service.events(for: session.route, offset: 2_050, limit: 1,
+                                          expectedSourceRevision: session.sourceRevision, expectedWindowStart: 0)
         XCTAssertEqual(newest.count, 1)
-        XCTAssertGreaterThan(try XCTUnwrap(newest.first?.sequence), try XCTUnwrap(complete.last?.sequence))
+        XCTAssertGreaterThan(try XCTUnwrap(newest.first?.sequence), tailAnchor.sequence)
         let stale = await service.events(for: session.route, offset: 1, expectedSourceRevision: UUID())
         XCTAssertTrue(stale.isEmpty)
     }

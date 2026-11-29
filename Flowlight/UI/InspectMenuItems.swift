@@ -57,9 +57,12 @@ struct InspectMenuItems: View {
     /// Says what will happen rather than promising what will be there. Inspect can only show what was
     /// decrypted, and arriving at an empty screen without knowing that is how a feature reads as broken.
     private var helpText: String {
-        monitor.inspection.enabled
-            // The app identity is structured, not a body-search term. The bounded window makes the handoff clear.
-            ? L("Opens Inspect with an exact structured scope over %@. Only traffic that went through the proxy can be shown.", window.title)
-            : L("Opens Inspect with an exact structured scope over %@. HTTPS inspection is off — nothing has been decrypted yet, so there will be nothing to show.", window.title)
+        guard monitor.inspection.enabled else {
+            return L("Opens Inspect with an exact structured scope over %@. Turn on HTTPS inspection in Setup to record new requests.", window.title)
+        }
+        if !ProductCapabilities.current.automaticExternalAppConfiguration {
+            return L("Opens Inspect with an exact structured scope over %@. Use Setup to route an app or Terminal session through the proxy to record new requests.", window.title)
+        }
+        return L("Opens Inspect with an exact structured scope over %@. Only traffic that went through the proxy can be shown.", window.title)
     }
 }

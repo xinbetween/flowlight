@@ -88,8 +88,13 @@ Run the Store-hosted inspection tests with `xcodebuild test -project Flowlight.x
 The Developer ID and Store targets share inspection parsing, policy, recorder, and proxy logic but compile different
 capability and packaging graphs. The Developer app embeds the system extension and response-script helper, may configure
 a system PAC file and supported external apps, and supports response transforms and script plugins. The Store app embeds
-only `FlowlightStoreExtension.appex`; it must not embed the Developer system extension or response helper, link
-`SystemExtensions.framework`, or contain `OSSystemExtension` symbols.
+a Store-signed `com.flowlight.app.filter.systemextension` under `Contents/Library/SystemExtensions` and uses
+`SystemExtensions.framework` for activation, approval, replacement, and uninstall. macOS content filters cannot be
+packaged as `.appex` providers ([TN3134](https://developer.apple.com/documentation/technotes/tn3134-network-extension-provider-deployment)).
+The Store app must not embed the Developer response helper or privileged packet-capture installer. Both Store targets
+retain App Sandbox, their shared App Group, and `content-filter-provider`; the Store host additionally declares
+`com.apple.developer.system-extension.install`. Developer ID distribution keeps `content-filter-provider-systemextension`.
+Store recovery queries public system-extension properties; it does not run `systemextensionsctl`.
 
 The Store app hosts its own sandboxed loopback HTTP/HTTPS proxy and declares `network.server`. Its extension does not.
 Users import and trust the exported public CA themselves and explicitly configure each client application; Store code
@@ -108,8 +113,10 @@ the durable protocol, macOS reports the filter running, and the extension acknow
 
 The first Store launch disables any inherited Developer inspection session, clears external-agent routing markers, and
 moves the explicit listener to port 8878. It reads effective macOS proxy state only to detect a Developer PAC or stale
-loopback proxy and gives manual remediation; Store code never changes that state. Response transforms and script plugins
-stay absent from Store UI and execution paths.
+loopback proxy and gives manual remediation. Store code never changes that state. Store response replacement supports
+literal UTF-8 text or JSON for eligible complete responses. Executable response transforms and script plugins are
+Developer ID features. Both editions use provider endpoint profiles to scope assigned bundled advisory rules during
+live evaluation and backfill.
 
 `project.yml` remains the editable project definition. After changing it, run
 `scripts/check_xcode_project.sh --write`, verify with `scripts/check_xcode_project.sh`, and commit the four shared files under
@@ -493,7 +500,7 @@ The Developer ID filter has its own `FL_FILTER_SHORT_VERSION` and `FL_FILTER_BUI
 values when the shipped filter inputs match the previous stable public Developer release. When compiled sources,
 resources, or material build settings change, increase `FL_FILTER_BUILD` and keep or increase the short version.
 Changes to compiled `Shared/` files count. Regenerate the project after changing either value. The release PR and
-signing preparation each check the published baseline. The Store app and its filter `.appex` share the app release pair.
+signing preparation each check the published baseline. The Store app and its filter `.systemextension` share the app release pair.
 
 A tag push starts `release.yml` automatically in preparation-only mode; push-triggered runs cannot publish. It first
 requires an open or merged `main` pull request and an exact-SHA `Reviewed-Commit: <exact SHA>` comment posted by a
@@ -616,3 +623,13 @@ App Store Connect key only notarizes and can't sign, so rotating it is cheap; th
 the ones that matter, and they're revocable in Apple's developer portal. If that trade is ever the wrong one, the
 local recipe above still works and the workflow can sit unused.
 
+
+### Store content-filter acceptance
+
+An unsigned build and the structural product gate do not prove macOS activation. Before release, the maintainer must
+validate a Store-signed build on a clean Mac: install into `/Applications`, request and grant system-extension and
+content-filter approval, confirm XPC registration and actual new TCP/UDP flows, then exercise a temporary blocking rule.
+Check Disable/Enable, Uninstall/Reinstall, app relaunch and reboot. Repeat from the old Store `.appex` installation and
+from a Developer ID installation, including an old enabled filter configuration. Confirm that a pending approval,
+replacement failure or reboot requirement stays actionable and capture/enforcement are unavailable until the provider
+handshake succeeds. Manual Store inspection setup and its existing feature restrictions remain unchanged.

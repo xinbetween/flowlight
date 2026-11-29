@@ -206,16 +206,10 @@ enum AgentInventoryBuilder {
             }
     }
 
-    private static func canonicalID(_ agent: KnownAgent) -> String {
-        agent.bundleIDs.sorted().first ?? agent.processNames.sorted().first ?? agent.name.lowercased()
-    }
-
     private static func mergedSummary(from evidence: Evidence) -> AgentSummary? {
         guard !evidence.summaries.isEmpty else { return nil }
         let known = evidence.known
-        let preferredIDs = (known?.bundleIDs.sorted() ?? [])
-            + (known?.processNames.sorted() ?? [])
-            + evidence.installed.map(\.bundleID).sorted()
+        let preferredIDs = (known?.identifiers ?? []) + evidence.installed.map(\.bundleID).sorted()
         let rank: (AgentSummary) -> (Int, String) = { summary in
             let index = preferredIDs.firstIndex {
                 $0.caseInsensitiveCompare(summary.bundleID) == .orderedSame
@@ -275,7 +269,7 @@ enum AgentInventoryBuilder {
             return $0.id < $1.id
         }
         return AgentSummary(
-            bundleID: known.map(canonicalID) ?? canonical.bundleID,
+            bundleID: known?.canonicalID ?? canonical.bundleID,
             name: known?.name ?? canonical.name,
             vendor: known?.vendor ?? ordered.compactMap(\.vendor).sorted().first,
             isKnown: known != nil || ordered.contains(where: \.isKnown),
@@ -313,7 +307,7 @@ enum AgentInventoryBuilder {
         let observed = summary.map { !$0.total.isEmpty } ?? false
         let durableAgentIDs = evidence.durableAgentIDs.sorted()
         let rawName = known?.name ?? summary?.name ?? installed?.name ?? durableAgentIDs.first
-        let id = known.map(canonicalID) ?? summary?.bundleID ?? installed?.bundleID
+        let id = known?.canonicalID ?? summary?.bundleID ?? installed?.bundleID
             ?? durableAgentIDs.first ?? rawName?.lowercased() ?? "detected-agent"
         let name = rawName.map { safeDisplayName($0, fallback: id) } ?? L("Detected agent")
         let aliases = identityAliases(id: id, name: name, known: known, durableAgentIDs: durableAgentIDs,
@@ -380,9 +374,7 @@ enum AgentInventoryBuilder {
 
     private static func catalogAgent(matching value: String, preferDisplayName: Bool) -> KnownAgent? {
         let exactName = AgentCatalog.agents.first { $0.name == value }
-        let exactIdentifier = AgentCatalog.agents.first { agent in
-            agent.bundleIDs.contains(value) || agent.processNames.contains(value)
-        }
+        let exactIdentifier = AgentCatalog.agents.first { $0.identifiers.contains(value) }
         let unambiguous = AgentCatalog.knownAgent(identity: value)
         return preferDisplayName
             ? exactName ?? exactIdentifier ?? unambiguous
@@ -405,8 +397,7 @@ enum AgentInventoryBuilder {
                                         summaries: [AgentSummary]) -> Set<String> {
         var values = [id, name]
         values.append(contentsOf: durableAgentIDs)
-        values.append(contentsOf: known?.bundleIDs.sorted() ?? [])
-        values.append(contentsOf: known?.processNames.sorted() ?? [])
+        values.append(contentsOf: known?.identifiers ?? [])
         for app in installed {
             values.append(app.bundleID)
             values.append(app.name)
@@ -423,8 +414,7 @@ enum AgentInventoryBuilder {
                                          summaries: [AgentSummary]) -> [String] {
         var candidates = [id]
         candidates.append(contentsOf: durableAgentIDs)
-        candidates.append(contentsOf: known?.bundleIDs.sorted() ?? [])
-        candidates.append(contentsOf: known?.processNames.sorted() ?? [])
+        candidates.append(contentsOf: known?.identifiers ?? [])
         candidates.append(contentsOf: summaries.map(\.bundleID).sorted())
         if let knownName = known?.name { candidates.append(knownName) }
         candidates.append(name)
@@ -443,8 +433,7 @@ enum AgentInventoryBuilder {
         summaries: [AgentSummary]
     ) -> [String] {
         var candidates = [id]
-        candidates.append(contentsOf: known?.bundleIDs.sorted() ?? [])
-        candidates.append(contentsOf: known?.processNames.sorted() ?? [])
+        candidates.append(contentsOf: known?.identifiers ?? [])
         if known == nil { candidates.append(contentsOf: durableAgentIDs) }
         candidates.append(contentsOf: installed.map(\.bundleID).sorted())
         candidates.append(contentsOf: summaries.map(\.bundleID).sorted())

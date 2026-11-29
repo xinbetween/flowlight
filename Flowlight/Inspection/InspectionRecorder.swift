@@ -58,8 +58,12 @@ struct HTTPExchange: Identifiable, Equatable, Sendable {
 }
 
 extension HTTPExchange {
-    /// The tool or MCP server that made the request for an agent ("curl", "github MCP"), or nil when the agent itself did.
+    /// The tool or MCP server associated with the request ("curl", "github MCP").
     var via: String? {
+        #if APP_STORE
+        // A direct connection by the agent also has a destination label when the approved evidence matches.
+        if let mcpServer { return "\(mcpServer) MCP" }
+        #endif
         guard let agent, agent != bundleID, !appName.isEmpty else { return nil }
         return mcpServer.map { "\($0) MCP" } ?? appName
     }
@@ -151,6 +155,9 @@ final class InspectionRecorder: ProxyObserver, @unchecked Sendable {
         var agent: String?
         var agentName: String?
         var mcpServer: String?
+        #if APP_STORE
+        var approvedMCPDisplayOwner: ApprovedMCPOwner?
+        #endif
     }
 
     /// Bodies are parsed up to this size (agents resend whole conversations, so LLM requests get large)…
@@ -167,6 +174,13 @@ final class InspectionRecorder: ProxyObserver, @unchecked Sendable {
     private let lookupQueue = DispatchQueue(label: "flowlight.inspect.owner", qos: .utility)
     private let emitQueue = DispatchQueue(label: "flowlight.inspect.emit", qos: .utility)
     private let processes = ProcessLookup()
+    #if APP_STORE
+    private let mcpDisplayAttributor: AgentAttributor
+
+    init(mcpDisplayAttributor: AgentAttributor = .shared) {
+        self.mcpDisplayAttributor = mcpDisplayAttributor
+    }
+    #endif
 
     func flowStarted(_ flow: ProxyFlow) {
         let state = FlowState(limit: parseLimit)
@@ -254,6 +268,14 @@ final class InspectionRecorder: ProxyObserver, @unchecked Sendable {
                 budgetNote = L("Bodies not kept: this app reached its daily inspection budget.")
             }
             let notes = [note, budgetNote].compactMap { $0 }
+            #if APP_STORE
+            let displayMCPServer = owner.mcpServer ?? owner.approvedMCPDisplayOwner.flatMap {
+                guard let port = UInt16(exactly: flow.port) else { return nil }
+                return mcpDisplayAttributor.approvedMCPLabel(owner: $0, host: flow.host, port: port)
+            }
+            #else
+            let displayMCPServer = owner.mcpServer
+            #endif
             let exchange = HTTPExchange(
                 id: nil, started: request.started, duration: finished.timeIntervalSince(request.started), scheme: flow.scheme,
                 host: flow.host, port: flow.port, method: request.head.method, path: request.head.target, status: responseHead?.status,
@@ -264,7 +286,7 @@ final class InspectionRecorder: ProxyObserver, @unchecked Sendable {
                 // The request's media type is the relevant one for post-capture risk triage. A response type can
                 // be an unrelated JSON/error envelope and would make an opaque upload look safely textual.
                 contentType: request.head.value("Content-Type") ?? responseHead?.value("Content-Type") ?? "", pid: owner.pid, bundleID: owner.bundleID, appName: owner.appName,
-                agent: owner.agent, agentName: owner.agentName, mcpServer: owner.mcpServer, toolCalls: calls,
+                agent: owner.agent, agentName: owner.agentName, mcpServer: displayMCPServer, toolCalls: calls,
                 toolResults: results, mcp: mcp, llm: llm, note: notes.isEmpty ? nil : notes.joined(separator: " "),
                 mockRule: request.mock, guardrail: request.guardrail, requestRewrite: request.requestRewrite,
                 responseTransform: request.responseTransform)
@@ -363,6 +385,11 @@ final class InspectionRecorder: ProxyObserver, @unchecked Sendable {
             appName: identity.name,
             appPath: identity.path
         )
+        if identity.pid > 1 {
+            owner.approvedMCPDisplayOwner = ApprovedMCPOwner(bundleID: identity.bundleID,
+                                                            parentAgent: identity.agentBundleID?.nilIfEmpty,
+                                                            executablePath: identity.path)
+        }
         if let agent = identity.agentBundleID, !agent.isEmpty {
             owner.agent = agent
             owner.agentName = identity.agentName

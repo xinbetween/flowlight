@@ -913,19 +913,25 @@ struct RulesView: View {
     /// What the rules as a set can't do here. Per-rule limitations sit on the rows; this is the one worth saying
     /// once, because it applies to almost everything in the list.
     private var engineWarning: String? {
-        let blind = RuleBook.unenforceable(store.rules, extensionRunning: monitor.mode == .networkExtension,
-                                           inspecting: monitor.inspection.enabled)
+        let inspection = monitor.inspection
+        let blind = RuleBook.unenforceable(store.rules, extensionRunning: monitor.canBlock,
+                                           inspecting: inspection.enabled && inspection.running)
         guard !blind.isEmpty else { return nil }
-        // One key per sentence, singular and plural apart: a count spliced into the middle of a translated
-        // sentence is a sentence no translator can shape.
-        if monitor.mode != .networkExtension && blind.contains(where: { $0.engine == .flow }) {
-            return blind.count == 1
-                ? L("One rule is being watched but not carried out. Only the Network Extension sits in the data path and can refuse a connection; the nettop sampler counts traffic after the fact. Select the Network Extension in Sources › Collector to enforce these rules.")
-                : L("%lld rules are being watched but not carried out. Only the Network Extension sits in the data path and can refuse a connection; the nettop sampler counts traffic after the fact. Select the Network Extension in Sources › Collector to enforce these rules.", blind.count)
+        var reasons: [String] = []
+        if blind.contains(where: { $0.engine == .flow }) {
+            switch monitor.coverageCapture {
+            case .sampler, .fellBack:
+                reasons.append(L("The nettop sampler counts traffic after the fact. A running Network Extension is needed to enforce connection rules."))
+            case .unavailable, .filter, .demo:
+                reasons.append(L("The content filter can't enforce connection rules right now. Check its status in Sources › Collector."))
+            }
         }
-        return blind.count == 1
-            ? L("One rule is being watched but not carried out — a rule that names a path can only be matched by HTTPS inspection, and it is off.")
-            : L("%lld rules are being watched but not carried out — a rule that names a path can only be matched by HTTPS inspection, and it is off.", blind.count)
+        if blind.contains(where: { $0.engine != .flow }) {
+            reasons.append(L("Request rules need a running inspection proxy and traffic routed through it."))
+        }
+        let summary = blind.count == 1 ? L("One rule cannot be carried out right now.")
+            : L("%lld rules cannot be carried out right now.", blind.count)
+        return ([summary] + reasons).joined(separator: " ")
     }
 
     // MARK: The list

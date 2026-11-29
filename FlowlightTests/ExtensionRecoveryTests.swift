@@ -185,7 +185,11 @@ final class ExtensionRecoveryTests: XCTestCase {
         XCTAssertTrue(repair.contains("matches this app"))
 
         let fallBack = ExtensionRecovery.statusLine("Extension connection invalidated", step: .fallBack, attempt: 6)
+        #if APP_STORE
+        XCTAssertTrue(fallBack.contains("unavailable"), "Store cannot promise fallback until eligibility is known")
+        #else
         XCTAssertTrue(fallBack.contains("sampler"), "giving up has to name what takes over")
+        #endif
     }
 }
 

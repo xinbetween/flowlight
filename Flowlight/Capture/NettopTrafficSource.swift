@@ -7,7 +7,12 @@ import Foundation
 /// its stdout is a pipe. A one-shot sample takes ~0.3 s of mostly waiting, so polling stays cheap.
 final class NettopTrafficSource: TrafficSource, @unchecked Sendable {
     var displayName: String { L("nettop sampler") }
-    private let parser = NettopParser()
+    private var parser = NettopParser()
+    #if APP_STORE
+    /// A fallback delta must not span a gap during which the filter might also have recorded traffic.
+    var requiresAdjacentSamples = false
+    private var lastSampleSecond: Int64?
+    #endif
     private let processes = ProcessLookup()
     private let queue = DispatchQueue(label: "flowlight.nettop", qos: .utility)
     private var timer: DispatchSourceTimer?
@@ -26,7 +31,9 @@ final class NettopTrafficSource: TrafficSource, @unchecked Sendable {
     static let sampleLimit: TimeInterval = 8
 
     func start(sink: @escaping ([TrafficBatch]) -> Void, status: @escaping (String) -> Void) {
+        #if !APP_STORE
         Self.killStrayNettops()
+        #endif
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now(), repeating: 1, leeway: .milliseconds(50))
         timer.setEventHandler { [weak self] in self?.sampleOnce(sink: sink, status: status) }
@@ -75,13 +82,27 @@ final class NettopTrafficSource: TrafficSource, @unchecked Sendable {
             fail(L("nettop exited with status %lld", Int(process.terminationStatus)), status: status)
             return
         }
+        let output = String(decoding: data, as: UTF8.self)
+        #if APP_STORE
+        guard NettopParser.hasSampleHeader(output) else {
+            fail(L("nettop returned no readable sample."), status: status)
+            return
+        }
+        #endif
         if consecutiveFailures > 0 {
             consecutiveFailures = 0
             status(L("Sampling with nettop every second"))
         }
-        let deltas = parser.feedSample(String(decoding: data, as: UTF8.self))
+        let sampleSecond = Int64(sampledAt.timeIntervalSince1970)
+        #if APP_STORE
+        if requiresAdjacentSamples {
+            if lastSampleSecond != sampleSecond - 1 { parser = NettopParser() }
+            lastSampleSecond = sampleSecond
+        }
+        #endif
+        let deltas = parser.feedSample(output)
         // The delta covers the second that just ended.
-        let batch = makeBatch(deltas, timestamp: Int64(sampledAt.timeIntervalSince1970) - 1)
+        let batch = makeBatch(deltas, timestamp: sampleSecond - 1)
         // An empty batch still tells the app the sampler is alive; a quiet second isn't a stalled one.
         sink(batch.records.isEmpty ? [] : [batch])
     }

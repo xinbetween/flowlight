@@ -388,12 +388,19 @@ enum CSVExport {
     }
 
     /// Flat rows (one per app × destination × IP), independent of how the table is grouped.
-    static func breakdown(_ rows: [BreakdownRow], query: String = "") -> String {
+    static func breakdown(_ rows: [BreakdownRow], query: String = "", inertMetadata: Bool = false) -> String {
         let q = query.trimmingCharacters(in: .whitespaces)
         var lines = ["app,bundle_id,domain,network_owner,remote_ip,protocols,ports,channel,bytes_in,bytes_out,total,flows"]
         for r in TrafficNode.backfilled(rows).sorted(by: { $0.counters.total > $1.counters.total }) {
-            let fields = [r.appName, r.bundleID, r.domain, r.owner, r.remoteIP, r.protocols, r.ports, r.channel.title]
+            var fields = [r.appName, r.bundleID, r.domain, r.owner, r.remoteIP, r.protocols, r.ports, r.channel.title]
             if !q.isEmpty && !fields.contains(where: { $0.localizedCaseInsensitiveContains(q) }) { continue }
+            if inertMetadata {
+                fields = fields.map { value in
+                    // Spreadsheet applications may interpret a quoted cell as a formula after trimming whitespace.
+                    guard let first = value.first(where: { !$0.isWhitespace }), "=+-@＝＋－＠".contains(first) else { return value }
+                    return "'" + value
+                }
+            }
             lines.append((fields + ["\(r.counters.bytesIn)", "\(r.counters.bytesOut)", "\(r.counters.total)", "\(r.counters.flows)"])
                 .map(escape).joined(separator: ","))
         }

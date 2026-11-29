@@ -212,10 +212,17 @@ final class FlowState: @unchecked Sendable {
         let channel = NetworkChannel.of(address: remoteIP)
         let host = channel == .peerToPeer && domain.isEmpty
             ? PeerToPeerService.destination(forProcess: process.name) : domain
-        return FlowKey(pid: process.pid, bundleID: process.bundleID, appName: process.name, appPath: process.path,
-                       remoteIP: remoteIP, domain: host, port: remotePort, transport: transport,
-                       appProtocol: ProtocolCatalog.refine(appProtocol, domain: channel == .peerToPeer ? "" : host),
-                       channel: channel)
+        var key = FlowKey(pid: process.pid, bundleID: process.bundleID, appName: process.name, appPath: process.path,
+                          remoteIP: remoteIP, domain: host, port: remotePort, transport: transport,
+                          appProtocol: ProtocolCatalog.refine(appProtocol, domain: channel == .peerToPeer ? "" : host),
+                          channel: channel)
+        #if APP_STORE
+        if process.hasPiParent {
+            key.parentAgent = AgentCatalog.pi.canonicalID
+            key.parentAgentName = AgentCatalog.pi.name
+        }
+        #endif
+        return key
     }
 }
 

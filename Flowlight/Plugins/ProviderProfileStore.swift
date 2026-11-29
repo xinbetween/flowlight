@@ -14,6 +14,44 @@ struct ProviderRuntimeProfile: Equatable, Sendable {
     }
 }
 
+/// Matches the destination recorded by the inspection proxy. A profile never opens a connection.
+struct ProviderInspectionEndpoint: Hashable, Sendable {
+    let scheme: String
+    let host: String
+    let port: Int
+    let path: String?
+
+    init?(_ endpoint: String?) {
+        guard let endpoint, let components = URLComponents(string: endpoint),
+              let scheme = components.scheme?.lowercased(), let rawHost = components.url?.host,
+              components.user == nil, components.password == nil,
+              components.query == nil, components.fragment == nil else { return nil }
+        let host = Self.normalizedHost(rawHost)
+        let port = components.port ?? (scheme == "https" ? 443 : 80)
+        guard host.range(of: #"^[a-z0-9._:-]+$"#, options: .regularExpression) != nil,
+              (1...65535).contains(port),
+              scheme == "https" || (scheme == "http" && ["localhost", "127.0.0.1", "::1"].contains(host)) else { return nil }
+        self.scheme = scheme
+        self.host = host
+        self.port = port
+        let path = components.percentEncodedPath
+        self.path = path.isEmpty || path == "/" ? nil : path
+    }
+
+    func matches(_ exchange: HTTPExchange) -> Bool {
+        guard scheme == exchange.scheme.lowercased(), host == Self.normalizedHost(exchange.host),
+              port == exchange.port else { return false }
+        guard let path else { return true }
+        return exchange.path.prefix(while: { $0 != "?" }).utf8.elementsEqual(path.utf8)
+    }
+
+    static func normalizedHost(_ host: String) -> String {
+        let normalized = host.lowercased()
+        return normalized.hasPrefix("[") && normalized.hasSuffix("]")
+            ? String(normalized.dropFirst().dropLast()) : normalized
+    }
+}
+
 struct ProviderProfile: Codable, Equatable, Identifiable, Sendable {
     static let schemaVersion = 1
 
@@ -95,6 +133,9 @@ enum ProviderProfileValidationError: LocalizedError, Equatable {
     case credentialReference
     case configuration
     case pluginID
+    case inspectionEndpoint
+    case inspectionPlugin
+    case inspectionOptions
 
     var errorDescription: String? {
         switch self {
@@ -103,6 +144,9 @@ enum ProviderProfileValidationError: LocalizedError, Equatable {
         case .credentialReference: return L("Use a Keychain reference such as keychain:service/account, not a credential value.")
         case .configuration: return L("Provider options must be short, non-secret key/value metadata.")
         case .pluginID: return L("An assigned plugin identifier is invalid.")
+        case .inspectionEndpoint: return L("Enter an HTTPS endpoint, or an HTTP endpoint on localhost, to match inspected requests.")
+        case .inspectionPlugin: return L("Assign at least one built-in inspection plugin.")
+        case .inspectionOptions: return L("This edition supports built-in plugin assignments and endpoint matching only.")
         }
     }
 }
@@ -138,7 +182,7 @@ enum ProviderProfileValidator {
             guard endpoint.count <= 500,
                   let components = URLComponents(string: endpoint),
                   let scheme = components.scheme?.lowercased(),
-                  let host = components.host?.lowercased(), !host.isEmpty,
+                  let host = components.host.map(ProviderInspectionEndpoint.normalizedHost), !host.isEmpty,
                   components.user == nil, components.password == nil,
                   components.query == nil, components.fragment == nil,
                   scheme == "https" || (scheme == "http" && ["localhost", "127.0.0.1", "::1"].contains(host)) else {
@@ -176,10 +220,33 @@ enum ProviderProfileValidator {
         }
         return result
     }
+
+    static func normalizedForProduct(_ profile: ProviderProfile) throws -> ProviderProfile {
+        let normalized = try self.normalized(profile)
+        #if APP_STORE
+        guard normalized.provider == .flowlight, normalized.configuration.isEmpty,
+              normalized.credentialReference == nil else { throw ProviderProfileValidationError.inspectionOptions }
+        guard ProviderInspectionEndpoint(normalized.endpoint) != nil else {
+            throw ProviderProfileValidationError.inspectionEndpoint
+        }
+        let supported = Set(PluginEngine.builtInManifests.filter { $0.guardrailProvider == .flowlight }.map(\.id))
+        guard !normalized.pluginIDs.isEmpty, Set(normalized.pluginIDs).isSubset(of: supported) else {
+            throw ProviderProfileValidationError.inspectionPlugin
+        }
+        #endif
+        return normalized
+    }
 }
 
 @MainActor
 final class ProviderProfileStore: ObservableObject {
+    nonisolated static var defaultsKey: String {
+        #if APP_STORE
+        "inspectionProviderEndpointProfiles"
+        #else
+        "inspectionProviderProfiles"
+        #endif
+    }
     @Published private(set) var profiles: [ProviderProfile] = []
     @Published private(set) var loadIssue: String?
 
@@ -187,7 +254,7 @@ final class ProviderProfileStore: ObservableObject {
     private let key: String
     private var runtimeSink: (([ProviderRuntimeProfile]) -> Void)?
 
-    init(defaults: UserDefaults = .standard, key: String = "inspectionProviderProfiles") {
+    init(defaults: UserDefaults = .standard, key: String = ProviderProfileStore.defaultsKey) {
         self.defaults = defaults
         self.key = key
         reload()
@@ -210,7 +277,7 @@ final class ProviderProfileStore: ObservableObject {
         do {
             let document = try JSONDecoder().decode(Document.self, from: data)
             guard document.schemaVersion == ProviderProfile.schemaVersion else { throw DocumentError.schema }
-            profiles = try document.profiles.map(ProviderProfileValidator.normalized).sorted(by: Self.order)
+            profiles = try document.profiles.map(ProviderProfileValidator.normalizedForProduct).sorted(by: Self.order)
             loadIssue = nil
         } catch {
             profiles = []
@@ -220,7 +287,7 @@ final class ProviderProfileStore: ObservableObject {
     }
 
     func save(_ profile: ProviderProfile) throws {
-        let normalized = try ProviderProfileValidator.normalized(profile)
+        let normalized = try ProviderProfileValidator.normalizedForProduct(profile)
         var next = profiles
         if let index = next.firstIndex(where: { $0.id == normalized.id }) {
             next[index] = normalized

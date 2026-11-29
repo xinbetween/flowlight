@@ -25,8 +25,25 @@ struct ReplayRecordAdapter {
             return CursorReplayParser.parse(line, sessionID: expectedNativeSessionID)
         case .windsurf:
             return WindsurfReplayParser.parse(line)
-        case .aider, .openCode, .geminiCLI, .goose:
-            return .record(.unknown) // These adapters have their own framing and state.
+        case .aider, .openCode, .geminiCLI, .goose, .pi:
+            return .record(.unknown) // These adapters have independent state or framing.
+        }
+    }
+
+    var supportsModelReference: Bool {
+        layout == .codex || layout == .claudeCode || layout == .copilot
+    }
+
+    func modelReference(_ line: Data, expectedNativeSessionID: UUID?, kind: ReplayEventKind) -> ReplayModelReference? {
+        switch layout {
+        case .codex: return ReplayModelReference.codexRecord(line, kind: kind)
+        case .claudeCode:
+            guard let expectedNativeSessionID else { return nil }
+            return ClaudeCodeReplayParser.modelReference(line, sessionID: expectedNativeSessionID, kind: kind)
+        case .copilot:
+            guard let expectedNativeSessionID else { return nil }
+            return CopilotReplayParser.modelReference(line, sessionID: expectedNativeSessionID, kind: kind)
+        default: return nil
         }
     }
 
@@ -44,6 +61,8 @@ struct ReplayRecordAdapter {
             return CursorReplayParser.sections(line, sessionID: expectedNativeSessionID, kind: kind)
         case .windsurf:
             return WindsurfReplayParser.sections(line, kind: kind)
+        case .pi:
+            return PiReplayParser.sections(line, kind: kind)
         case .aider:
             return kind == .transcriptBlock ? AiderReplayParser.sections(from: line) : []
         case .openCode, .geminiCLI, .goose:
@@ -119,11 +138,24 @@ private enum ClaudeCodeReplayParser {
         }
     }
 
+    static func modelReference(_ line: Data, sessionID: UUID, kind: ReplayEventKind) -> ReplayModelReference? {
+        guard case .event(let content, _, _) = decode(line, sessionID: sessionID),
+              content.kind.rawValue == kind.rawValue else { return nil }
+        switch content {
+        case .invocation(_, _, let call): return .init(role: .call, wire: .anthropicMessages, callID: call.rawValue)
+        case .result(_, let call, _): return .init(role: .result, wire: .anthropicMessages, callID: call.rawValue)
+        case .message: return nil
+        }
+    }
+
     static func sections(_ line: Data, sessionID: UUID, kind: ReplayEventKind) -> [ReplayExcerptSection] {
         guard case .event(let content, _, _) = decode(line, sessionID: sessionID), content.kind.rawValue == kind.rawValue else { return [] }
         switch content {
         case .message(let text, _): return CodexReplayExcerpt.transcriptText(text, kind: .message)
         case .invocation(let name, let input, _):
+            if name == "Bash", let command = input["command"] as? String {
+                return CodexReplayExcerpt.shellCommand(command)
+            }
             return CodexReplayExcerpt.transcriptTool(name: knownTools.contains(name) ? name : nil, input: input)
         case .result(let text, _, _): return CodexReplayExcerpt.transcriptText(text, kind: .result)
         }

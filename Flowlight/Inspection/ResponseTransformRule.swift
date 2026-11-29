@@ -1,9 +1,7 @@
 import Foundation
 
-/// A script that changes an eligible upstream response after the real server answered it.
-///
-/// Unlike `MockRule`, this never answers a request locally: the matching request reaches its origin first. The
-/// response-side gate only asks a script runner to change complete, bounded HTTP/1.1 replies it can safely reframe.
+/// Changes an eligible upstream response after the real server answered it. The matching request still reaches its
+/// origin. Only complete, bounded replies reach the product's response transform.
 struct ResponseTransformRule: Codable, Equatable, Identifiable, Sendable {
     var id = UUID()
     var enabled = true
@@ -14,33 +12,46 @@ struct ResponseTransformRule: Codable, Equatable, Identifiable, Sendable {
     var path = "*"
     /// Empty (or `ANY`) matches any method.
     var method = ""
-    /// A synchronous JavaScript function named `modifyResponse(args)`.
+    /// Developer ID only. A synchronous JavaScript function named `modifyResponse(args)`.
     var script = ""
+    /// App Store only. A literal body in the same representation as the upstream reply.
+    var bodyReplacement: ResponseBodyReplacement?
 
     static let methods = MockRule.methods
+
+    static func newRule() -> Self {
+        var rule = Self(path: "/*")
+        rule.configure(for: .json)
+        return rule
+    }
+
+    private mutating func configure(for representation: ResponseRepresentation) {
+        #if APP_STORE
+        bodyReplacement = ResponseBodyReplacement(representation: representation)
+        #else
+        script = Self.template(for: representation)
+        #endif
+    }
 
     var title: String {
         name.isEmpty ? "\(method.isEmpty ? "ANY" : method.uppercased()) \(host)\(path)" : name
     }
 
-    /// A complete, editable starting rule for an inspected exchange. Captured payload bytes are deliberately not
-    /// copied into a setting: the script receives the response that is live when the rule later runs.
+    /// Prefill the endpoint from the selected exchange without copying captured payload bytes into settings.
     init(transforming exchange: HTTPExchange, representation: ResponseRepresentation) {
         let endpoint = exchange.path.split(separator: "?").first.map(String.init) ?? "/"
-        name = "Transform \(exchange.method.uppercased()) \(exchange.host)\(endpoint)"
-        host = exchange.host
-        path = endpoint
-        method = exchange.method
-        script = Self.template(for: representation)
+        self.init(name: "Transform \(exchange.method.uppercased()) \(exchange.host)\(endpoint)",
+                  host: exchange.host, path: endpoint, method: exchange.method)
+        configure(for: representation)
     }
 
     init(id: UUID = UUID(), enabled: Bool = true, name: String = "", host: String = "", path: String = "*",
-         method: String = "", script: String = "") {
+         method: String = "", script: String = "", bodyReplacement: ResponseBodyReplacement? = nil) {
         self.id = id; self.enabled = enabled; self.name = name; self.host = host; self.path = path
-        self.method = method; self.script = script
+        self.method = method; self.script = script; self.bodyReplacement = bodyReplacement
     }
 
-    enum CodingKeys: String, CodingKey { case id, enabled, name, host, path, method, script }
+    enum CodingKeys: String, CodingKey { case id, enabled, name, host, path, method, script, bodyReplacement }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -51,6 +62,7 @@ struct ResponseTransformRule: Codable, Equatable, Identifiable, Sendable {
         path = try c.decodeIfPresent(String.self, forKey: .path) ?? "*"
         method = try c.decodeIfPresent(String.self, forKey: .method) ?? ""
         script = try c.decodeIfPresent(String.self, forKey: .script) ?? ""
+        bodyReplacement = try c.decodeIfPresent(ResponseBodyReplacement.self, forKey: .bodyReplacement)
     }
 
     static func template(for representation: ResponseRepresentation) -> String {
@@ -77,7 +89,7 @@ struct ResponseTransformRule: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-/// The only two body representations the first response-transform release accepts.
+/// The supported body representations.
 enum ResponseRepresentation: String, Codable, Equatable, Sendable {
     case json
     case text
@@ -90,6 +102,51 @@ enum ResponseRepresentation: String, Codable, Equatable, Sendable {
         }
         guard String(data: body, encoding: .utf8) != nil else { return nil }
         return .text
+    }
+}
+
+/// Literal, user-authored replacement bytes. The format must agree with the upstream Content-Type.
+struct ResponseBodyReplacement: Codable, Equatable, Sendable {
+    var representation: ResponseRepresentation = .json
+    var text = ""
+
+    var bytes: Data? {
+        guard !text.isEmpty, text.utf8.count <= ResponseGate.holdLimit else { return nil }
+        let data = Data(text.utf8)
+        guard representation != .json || Self.isJSON(data) else { return nil }
+        return data
+    }
+
+    static func representation(headers: [HTTPHeader]) -> ResponseRepresentation? {
+        let types = headers.filter { $0.name.caseInsensitiveCompare("Content-Type") == .orderedSame }
+        guard types.count == 1 else { return nil }
+        let fields = types[0].value.lowercased().components(separatedBy: ";")
+        let type = fields[0].trimmingCharacters(in: .whitespaces)
+        for parameter in fields.dropFirst() {
+            let parts = parameter.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            guard parts.first?.trimmingCharacters(in: .whitespaces) == "charset" else { continue }
+            guard parts.count == 2,
+                  ["utf-8", "\"utf-8\""].contains(parts[1].trimmingCharacters(in: .whitespaces)) else { return nil }
+        }
+        if type == "application/json" || type.hasSuffix("+json") { return .json }
+        return type.hasPrefix("text/") && type != "text/event-stream" ? .text : nil
+    }
+
+    static func accepts(status: Int?, headers: [HTTPHeader]) -> Bool {
+        guard let status, (200...599).contains(status), ![204, 205, 206, 304].contains(status) else { return false }
+        return !headers.contains { $0.name.caseInsensitiveCompare("Content-Range") == .orderedSame }
+    }
+
+    static func detect(headers: [HTTPHeader], body: Data) -> ResponseRepresentation? {
+        guard let representation = representation(headers: headers), body.count <= ResponseGate.holdLimit,
+              !body.contains(0), String(data: body, encoding: .utf8) != nil,
+              representation != .json || isJSON(body) else { return nil }
+        return representation
+    }
+
+    private static func isJSON(_ data: Data) -> Bool {
+        // JSONSerialization also detects UTF-16/32 automatically. Only UTF-8 bytes are permitted here.
+        !data.contains(0) && (try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)) != nil
     }
 }
 
@@ -127,6 +184,69 @@ struct ResponseTransformRequest: Equatable, Sendable {
 }
 
 enum ResponseTransformRules {
+    static func supported(_ rules: [ResponseTransformRule]) -> [ResponseTransformRule] {
+        #if APP_STORE
+        rules.filter { $0.script.isEmpty && $0.bodyReplacement != nil }
+        #else
+        rules
+        #endif
+    }
+
+    static func intervention(_ rules: [ResponseTransformRule], flow: ProxyFlow) -> ResponseGate.Intervention? {
+        let hostRules = matching(supported(rules), host: flow.host)
+        guard !hostRules.isEmpty else { return nil }
+        let applicableRules: (ResponseGate.Context) -> [ResponseTransformRule] = { context in
+            applicable(hostRules, host: flow.host, method: context.head.method, path: context.head.target)
+        }
+        let acceptsResponseHead: (ResponseGate.Context, HTTPHead) -> Bool
+        #if APP_STORE
+        acceptsResponseHead = { context, head in
+            guard head.startLine.hasPrefix("HTTP/1.1 "),
+                  ResponseBodyReplacement.accepts(status: head.status, headers: head.headers),
+                  let representation = ResponseBodyReplacement.representation(headers: head.headers) else { return false }
+            return applicableRules(context).contains { $0.bodyReplacement?.representation == representation }
+        }
+        #else
+        acceptsResponseHead = { _, _ in true }
+        #endif
+        return ResponseGate.Intervention(
+            transform: { context, head, body in
+                let applicable = applicableRules(context)
+                guard !applicable.isEmpty else { return nil }
+                let transformed: Data
+                let applied: [ResponseTransformRule]
+                #if APP_STORE
+                guard let (replacement, rule) = replaceBody(applicable, head: head, body: body) else { return nil }
+                transformed = replacement
+                applied = [rule]
+                #else
+                let request = ResponseTransformRequest(head: context.head, host: flow.host, scheme: flow.scheme, port: flow.port)
+                guard let replacement = ResponseScriptRunner.shared.transform(rules: applicable, request: request,
+                                                                             responseHead: head, responseBody: body) else { return nil }
+                transformed = replacement.body
+                applied = replacement.rules
+                #endif
+                let reference = InspectionPolicyReference.encode(applied.map {
+                    InspectionPolicyReference.Entry(id: $0.id, title: $0.title)
+                }) ?? applied.map(\.title).joined(separator: " · ")
+                return ResponseGate.Replacement(body: transformed, note: reference)
+            },
+            shouldTransform: { !applicableRules($0).isEmpty },
+            acceptsResponseHead: acceptsResponseHead
+        )
+    }
+
+    /// Store tries rules in list order. Attribute only the first compatible replacement, and preserve the upstream
+    /// bytes and attribution if that replacement is identical.
+    static func replaceBody(_ rules: [ResponseTransformRule], head: HTTPHead, body: Data) -> (Data, ResponseTransformRule)? {
+        guard let representation = ResponseBodyReplacement.detect(headers: head.headers, body: body) else { return nil }
+        for rule in rules where rule.script.isEmpty && rule.bodyReplacement?.representation == representation {
+            guard let replacement = rule.bodyReplacement?.bytes else { continue }
+            return replacement == body ? nil : (replacement, rule)
+        }
+        return nil
+    }
+
     static func matching(_ rules: [ResponseTransformRule], host: String) -> [ResponseTransformRule] {
         rules.filter { $0.enabled && GlobMatch.host($0.host, host) }
     }
@@ -169,7 +289,18 @@ struct ResponseTransformDraft: Identifiable, Equatable, Sendable {
             representation = nil
             unavailableReason = L("This response was compressed, so Flowlight cannot safely transform it.")
         } else if let responseBody {
+            #if APP_STORE
+            let fixedLength = ResponseGate.fixedLength(headers: exchange.responseHeaders)
+            if exchange.method != "HEAD", fixedLength == responseBody.count,
+               ResponseGate.hasIdentityEncoding(headers: exchange.responseHeaders),
+               ResponseBodyReplacement.accepts(status: exchange.status, headers: exchange.responseHeaders) {
+                representation = ResponseBodyReplacement.detect(headers: exchange.responseHeaders, body: responseBody)
+            } else {
+                representation = nil
+            }
+            #else
             representation = ResponseRepresentation.detect(headers: exchange.responseHeaders, body: responseBody)
+            #endif
             unavailableReason = representation == nil ? L("This response is not a complete JSON or UTF-8 text response.") : nil
         } else {
             representation = nil

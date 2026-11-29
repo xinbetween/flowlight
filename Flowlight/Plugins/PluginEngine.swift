@@ -37,9 +37,10 @@ enum PluginEngine {
     static func evaluate(
         _ exchange: HTTPExchange,
         manifests: [PluginManifest],
-        providerProfiles: [ProviderRuntimeProfile] = []
+        providerProfiles: [ProviderRuntimeProfile] = [],
+        endpointScopes: [String: Set<ProviderInspectionEndpoint>] = [:]
     ) -> [PluginFindingDraft] {
-        evaluateBuiltIns(exchange, manifests: manifests)
+        evaluateBuiltIns(exchange, manifests: manifests, endpointScopes: endpointScopes)
             + PluginScriptRunner.shared.evaluate(
                 exchange: exchange,
                 manifests: manifests,
@@ -47,13 +48,32 @@ enum PluginEngine {
             )
     }
 
-    static func evaluateBuiltIns(_ exchange: HTTPExchange, manifests: [PluginManifest]) -> [PluginFindingDraft] {
+    static func evaluateBuiltIns(
+        _ exchange: HTTPExchange,
+        manifests: [PluginManifest],
+        endpointScopes: [String: Set<ProviderInspectionEndpoint>] = [:]
+    ) -> [PluginFindingDraft] {
         let enabled = Dictionary(uniqueKeysWithValues: manifests.map { ($0.id, $0.enabled) })
         let context = PluginContext(exchange: exchange)
         return builtInRules.flatMap { rule -> [PluginFindingDraft] in
             guard enabled[rule.manifest.id] == true else { return [] }
+            if let scopes = endpointScopes[rule.manifest.id], !scopes.contains(where: { $0.matches(exchange) }) {
+                return []
+            }
             return rule.evaluate(context)
         }
+    }
+
+    static func endpointScopes(_ profiles: [ProviderRuntimeProfile]) -> [String: Set<ProviderInspectionEndpoint>] {
+        var scopes: [String: Set<ProviderInspectionEndpoint>] = [:]
+        let manifests = builtInManifests
+        for profile in profiles {
+            guard let endpoint = ProviderInspectionEndpoint(profile.endpoint) else { continue }
+            for manifest in manifests where profile.applies(to: manifest) {
+                scopes[manifest.id, default: []].insert(endpoint)
+            }
+        }
+        return scopes
     }
 
     static func mergedManifests(_ stored: [PluginManifest]) -> [PluginManifest] {

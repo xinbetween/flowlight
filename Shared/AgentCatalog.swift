@@ -42,8 +42,11 @@ struct KnownAgent: Sendable, Equatable {
     var vendor: String
     var bundleIDs: Set<String> = []
     var processNames: Set<String> = []
-    /// How to persist proxy routing into this agent's own settings, or nil when Flowlight can only route it by
-    /// relaunching it with an environment (see `ProxyRelaunch`).
+    /// Package coordinates that can identify a CLI when the executable's basename is ambiguous.
+    var packageIDs: [String] = []
+    var identifiers: [String] { packageIDs + bundleIDs.sorted() + processNames.sorted() }
+    var canonicalID: String { identifiers.first ?? name.lowercased() }
+    /// A documented settings-file proxy recipe, when supported.
     var configRecipe: ConfigRecipe? = nil
 }
 
@@ -53,6 +56,11 @@ struct KnownAgent: Sendable, Equatable {
 /// (auto-discovered, e.g. a Python or Node script calling api.openai.com). Browsers are excluded
 /// from auto-discovery: a person chatting on chatgpt.com is not an autonomous agent.
 enum AgentCatalog {
+    static let pi = KnownAgent(name: "Pi Coding Agent", vendor: "Earendil Works",
+                               packageIDs: ["@earendil-works/pi-coding-agent", "@mariozechner/pi-coding-agent"])
+    static let piUserSettings = ".pi/agent/settings.json"
+    static let piUserMCPConfig = ".pi/agent/mcp.json"
+
     static let agents: [KnownAgent] = [
         KnownAgent(name: "Claude", vendor: "Anthropic", bundleIDs: ["com.anthropic.claudefordesktop"]),
         KnownAgent(name: "Claude Code", vendor: "Anthropic", processNames: ["claude", "claude-code"],
@@ -70,6 +78,7 @@ enum AgentCatalog {
         KnownAgent(name: "Aider", vendor: "Aider", processNames: ["aider"]),
         KnownAgent(name: "Goose", vendor: "Block", processNames: ["goose"]),
         KnownAgent(name: "OpenCode", vendor: "SST", processNames: ["opencode"]),
+        pi,
         KnownAgent(name: "Ollama", vendor: "Ollama", bundleIDs: ["com.electron.ollama"], processNames: ["ollama"]),
         KnownAgent(name: "LM Studio", vendor: "Element Labs", bundleIDs: ["ai.elementlabs.lmstudio"]),
         KnownAgent(name: "Perplexity", vendor: "Perplexity", bundleIDs: ["ai.perplexity.mac"]),
@@ -140,7 +149,7 @@ enum AgentCatalog {
 
     private static func comparisonAgent(identity value: String) -> KnownAgent? {
         if let identified = agents.first(where: { agent in
-            agent.bundleIDs.contains(value) || agent.processNames.contains(value)
+            agent.bundleIDs.contains(value) || agent.processNames.contains(value) || agent.packageIDs.contains(value)
         }) {
             return identified
         }
@@ -155,6 +164,7 @@ enum AgentCatalog {
             agent.name.lowercased() == identity
                 || agent.bundleIDs.contains(where: { $0.lowercased() == identity })
                 || agent.processNames.contains(where: { $0.lowercased() == identity })
+                || agent.packageIDs.contains(identity)
         }
     }
 

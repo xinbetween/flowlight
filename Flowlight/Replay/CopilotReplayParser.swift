@@ -27,7 +27,8 @@ enum CopilotReplayParser {
 
     private enum Content {
         case message(String, user: Bool)
-        case invocation(label: String?, arguments: String?, call: CodexNativeID, family: CodexEventMetadata.ToolFamily)
+        case invocation(label: String?, arguments: String?, shellCommand: String?, call: CodexNativeID,
+                        family: CodexEventMetadata.ToolFamily)
         case result(String?, call: CodexNativeID, success: Bool, exitCode: Int32?)
         case turn(CodexEventMetadata.Kind)
 
@@ -62,7 +63,7 @@ enum CopilotReplayParser {
             switch row.content {
             case .message(let text, _):
                 step.metadata.textUTF8Bytes = step.analyzeText(text, field: .messageText)
-            case .invocation(let label, let arguments, let id, let kind):
+            case .invocation(let label, let arguments, _, let id, let kind):
                 call = id
                 family = kind
                 if let label { step.metadata.entities = [.init(kind: .tool, label: label)] }
@@ -82,11 +83,24 @@ enum CopilotReplayParser {
         }
     }
 
+    static func modelReference(_ line: Data, sessionID: UUID, kind: ReplayEventKind) -> ReplayModelReference? {
+        guard case .event(let row) = decode(line, sessionID: sessionID),
+              row.content.kind.rawValue == kind.rawValue else { return nil }
+        switch row.content {
+        case .invocation(_, _, _, let id, _): return .init(role: .call, wire: .chatCompletions, callID: id.rawValue)
+        case .result(_, let id, _, _): return .init(role: .result, wire: .chatCompletions, callID: id.rawValue)
+        default: return nil
+        }
+    }
+
     static func sections(_ line: Data, sessionID: UUID, kind: ReplayEventKind) -> [ReplayExcerptSection] {
         guard case .event(let row) = decode(line, sessionID: sessionID), row.content.kind.rawValue == kind.rawValue else { return [] }
         switch row.content {
         case .message(let text, _): return CodexReplayExcerpt.transcriptText([text], kind: .message)
-        case .invocation(let label, let arguments, _, _):
+        case .invocation(let label, let arguments, let command, _, _):
+            if let command {
+                return CodexReplayExcerpt.shellCommand(command, powerShell: label == "powershell")
+            }
             let invocation = label.map { CodexReplayExcerpt.transcriptText([$0], kind: .invocation) } ?? []
             return invocation + (arguments.map { CodexReplayExcerpt.transcriptText([$0], kind: .arguments) } ?? [])
         case .result(let text, _, _, _): return text.map { CodexReplayExcerpt.transcriptText([$0], kind: .result) } ?? []
@@ -181,7 +195,8 @@ enum CopilotReplayParser {
                 guard let encoded = try? JSONSerialization.data(withJSONObject: raw, options: [.fragmentsAllowed, .sortedKeys]) else { return .malformed }
                 arguments = String(decoding: encoded, as: UTF8.self)
             }
-            content = .invocation(label: label, arguments: arguments, call: call, family: family)
+            let command = family == .shell ? (payload["arguments"] as? Object)?["command"] as? String : nil
+            content = .invocation(label: label, arguments: arguments, shellCommand: command, call: call, family: family)
         case "tool.execution_complete":
             guard let call = opaqueID(payload["toolCallId"]), let success = boolean(payload["success"]) else { return .malformed }
             var text: String?

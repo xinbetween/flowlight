@@ -342,6 +342,11 @@ final class BlockEnforcer: @unchecked Sendable {
                 found = Agent(key: policy.agentID, name: identity.name)
                 break
             }
+            if identity.bundleID == AgentCatalog.pi.canonicalID {
+                // Agent-scoped rules need the proved Pi identity even without an allowlist.
+                found = Agent(key: AgentCatalog.pi.canonicalID, name: AgentCatalog.pi.name)
+                break
+            }
             guard pid > 1, let parent = Self.parent(of: pid), parent > 1, parent != pid,
                   let next = Self.identity(of: parent) else { break }
             pid = parent
@@ -405,9 +410,11 @@ final class BlockEnforcer: @unchecked Sendable {
     /// `ProcessResolver` uses when code signing can't name a process.
     static func identity(of pid: Int32) -> (bundleID: String, name: String)? {
         var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
-        guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { return nil }
-        let path = String(cString: buffer)
+        let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
+        let launch = length > 0 ? nil : ProcessNaming.launchArguments(pid: pid)
+        let path = length > 0 ? String(cString: buffer) : (launch?.path ?? "")
         guard !path.isEmpty else { return nil }
-        return ProcessResolver.bundleInfo(path: path, fallbackIdentifier: nil, pid: pid)
+        return ProcessResolver.bundleInfo(path: path, fallbackIdentifier: nil, pid: pid,
+                                          arguments: { (launch ?? ProcessNaming.launchArguments(pid: pid))?.argv ?? [] })
     }
 }

@@ -39,6 +39,30 @@ final class AgentAdvisoryScannerTests: XCTestCase {
         XCTAssertTrue(result.sources.first?.status == .complete)
     }
 
+    func testPiAdvisoriesReadDocumentedSettingsWithoutReadingSessionFiles() throws {
+        try withFixture { root in
+            try write(#"{"apiKey":"pi-fixture-secret-value"}"#, to: AgentCatalog.piUserSettings, under: root)
+            try write(#"{"apiKey":"session-fixture-secret-value"}"#, to: ".pi/agent/sessions/one.jsonl", under: root)
+            try write(#"{"apiKey":"auth-fixture-secret-value"}"#, to: ".pi/agent/mcp-auth.json", under: root)
+            try write(#"{"apiKey":"unknown-fixture-secret-value"}"#, to: ".pi/agent/unregistered.json", under: root)
+
+            let result = AgentAdvisoryScanner(configuration: .init(roots: [root])).scan()
+
+            XCTAssertEqual(result.inspectedEcosystems, [AgentCatalog.pi.canonicalID])
+            XCTAssertEqual(result.sources.first?.filesRead, 1)
+            XCTAssertTrue(result.findings.contains { $0.agent == AgentCatalog.pi.canonicalID && $0.category == .credentials })
+            XCTAssertTrue(result.findings.allSatisfy { $0.source.hasSuffix("/.pi/agent/settings.json") })
+            XCTAssertFalse(String(describing: result).contains("pi-fixture-secret-value"))
+
+            for selected in [".pi", ".pi/agent"] {
+                let direct = AgentAdvisoryScanner(configuration: .init(roots: [root.appendingPathComponent(selected)])).scan()
+                XCTAssertEqual(direct.inspectedEcosystems, [AgentCatalog.pi.canonicalID])
+                XCTAssertEqual(direct.sources.first?.filesRead, 1)
+                XCTAssertTrue(direct.findings.allSatisfy { $0.source.hasSuffix("/settings.json") })
+            }
+        }
+    }
+
     func testNonliteralCredentialValuesDoNotProduceCriticalEvidence() throws {
         try withFixture { root in
             try write(#"""
@@ -350,7 +374,7 @@ final class AgentAdvisoryScannerTests: XCTestCase {
             let exact = AgentAdvisoryScanner(configuration: .init(roots: [root], maximumDirectoryEntries: 0)).scan()
             XCTAssertEqual(exact.sources.first?.filesRead, paths.count)
             XCTAssertEqual(exact.settingsInspected, paths.count)
-            XCTAssertEqual(exact.settingsChecked, 22)
+            XCTAssertEqual(exact.settingsChecked, 24)
             XCTAssertEqual(exact.settingsPresent, 16)
             XCTAssertEqual(exact.settingsCapped, 4)
             for (path, agent) in paths {
@@ -515,7 +539,7 @@ final class AgentAdvisoryScannerTests: XCTestCase {
             let scan = AgentAdvisoryScanner(configuration: .init(roots: [], unavailableRoots: [stale])).scan()
             XCTAssertEqual(scan.sources.count, 1)
             XCTAssertEqual(scan.sources.first?.status, .permissionDenied)
-            XCTAssertEqual(scan.settingsInaccessible, 22)
+            XCTAssertEqual(scan.settingsInaccessible, 24)
             XCTAssertEqual(scan.settingsChecked, 0)
             XCTAssertTrue(scan.findings.isEmpty)
             XCTAssertTrue(AgentAdvisoryScanner(configuration: .init(roots: [])).scan().sources.isEmpty)
@@ -531,7 +555,7 @@ final class AgentAdvisoryScannerTests: XCTestCase {
             return AgentAdvisoryScanner(configuration: .init(roots: [root])).scan()
         }.value
         XCTAssertEqual(scan.sources.first?.status, .cancelled)
-        XCTAssertEqual(scan.settingsCancelled, 22)
+        XCTAssertEqual(scan.settingsCancelled, 24)
         XCTAssertEqual(scan.settingsChecked, 0)
         XCTAssertEqual(scan.sources.first?.bytesRead, 0)
         XCTAssertTrue(scan.findings.isEmpty)

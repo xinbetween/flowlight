@@ -24,13 +24,13 @@ final class ExtensionRebootTests: XCTestCase {
     /// The exact state from the machine this was found on.
     func testTheReportedStateAsksForARestart() {
         let state = check(installed: ["0.9.5"], awaiting: ["0.9.4", "0.9.3", "0.9.1"], app: "0.9.5")
-        XCTAssertTrue(state.needsRestart)
+        XCTAssertTrue(state.hasHeldCopies)
         XCTAssertFalse(ExtensionVersion.isStale(installed: state.installed, appVersion: state.expectedVersion),
                        "nothing is stale here, which is exactly why the version check never fixed it")
     }
 
     func testAnOrdinaryHealthyInstallAsksForNothing() {
-        XCTAssertFalse(check(installed: ["0.9.5"], awaiting: [], app: "0.9.5").needsRestart)
+        XCTAssertFalse(check(installed: ["0.9.5"], awaiting: [], app: "0.9.5").hasHeldCopies)
     }
 
     func testOnlyTheAuthoritativeRebootStateShowsTheMenuBarNotice() {
@@ -45,7 +45,7 @@ final class ExtensionRebootTests: XCTestCase {
     /// "0.9.x" so the enabled build is recognised as the current one.
     func testTheZeroTenUpgradeAsksForARestart() {
         let state = check(installed: ["0.10.0/22"], awaiting: ["0.9.5/21", "0.9.7/21", "0.9.7/21"], app: "0.10.0")
-        XCTAssertTrue(state.needsRestart)
+        XCTAssertTrue(state.hasHeldCopies)
         XCTAssertFalse(ExtensionVersion.isStale(installed: state.installed, appVersion: state.expectedVersion))
     }
 
@@ -53,7 +53,7 @@ final class ExtensionRebootTests: XCTestCase {
     /// copies through the explicit held-slot state rather than misclassifying the current extension as stale.
     func testAMatchingExtensionNeedsNeitherRepairNorRestart() {
         let state = check(installed: ["0.10.1/22"], awaiting: [], app: "0.10.1")
-        XCTAssertFalse(state.needsRestart)
+        XCTAssertFalse(state.hasHeldCopies)
         XCTAssertFalse(ExtensionVersion.isStale(installed: state.installed, appVersion: state.expectedVersion))
     }
 
@@ -106,7 +106,7 @@ final class ExtensionRebootTests: XCTestCase {
         let scanned = ExtensionManager.pendingRebootVersions(in: SystemExtensionScan.parse(output), expected: "0.10.1")
         let check = ExtensionManager.VersionCheck(installed: ["0.10.1/22"], expectedVersion: "0.10.1/22",
                                                    awaitingReboot: scanned)
-        XCTAssertTrue(check.needsRestart)
+        XCTAssertTrue(check.hasHeldCopies)
     }
 
     /// A single healthy install is not a held slot — nothing is waiting to uninstall, so no tip.
@@ -123,7 +123,7 @@ final class ExtensionRebootTests: XCTestCase {
     /// telling someone to restart instead would be advice that does not work.
     func testAStaleExtensionIsNotARestartProblem() {
         let state = check(installed: ["0.9.4"], awaiting: [], app: "0.9.5")
-        XCTAssertFalse(state.needsRestart)
+        XCTAssertFalse(state.hasHeldCopies)
         XCTAssertTrue(ExtensionVersion.isStale(installed: state.installed, appVersion: state.expectedVersion))
     }
 
@@ -131,23 +131,23 @@ final class ExtensionRebootTests: XCTestCase {
     /// claim, because re-activating may itself resolve the queue; asking for a restart first would be premature.
     func testAStaleExtensionWithLeftoversPrefersTheRepair() {
         let state = check(installed: ["0.9.4"], awaiting: ["0.9.1"], app: "0.9.5")
-        XCTAssertFalse(state.needsRestart)
+        XCTAssertFalse(state.hasHeldCopies)
         XCTAssertTrue(ExtensionVersion.isStale(installed: state.installed, appVersion: state.expectedVersion))
     }
 
     /// Knowing nothing is not knowing something is wrong. With no enabled copy at all there is nothing to say a
     /// restart would start.
     func testNothingInstalledIsNotARestartProblem() {
-        XCTAssertFalse(check(installed: [], awaiting: ["0.9.4"], app: "0.9.5").needsRestart)
+        XCTAssertFalse(check(installed: [], awaiting: ["0.9.4"], app: "0.9.5").hasHeldCopies)
     }
 
     func testNoAppVersionIsNotARestartProblem() {
-        XCTAssertFalse(check(installed: ["0.9.5"], awaiting: ["0.9.4"], app: "").needsRestart)
+        XCTAssertFalse(check(installed: ["0.9.5"], awaiting: ["0.9.4"], app: "").hasHeldCopies)
     }
 
     /// `systemextensionsctl` prints "0.9.5/21"; the properties API gives "0.9.5". Both have to read as the same
     /// version, because the comparison is the whole of the decision.
     func testTheBuildSuffixDoesNotDefeatTheComparison() {
-        XCTAssertTrue(check(installed: ["0.9.5/21"], awaiting: ["0.9.4/21"], app: "0.9.5").needsRestart)
+        XCTAssertTrue(check(installed: ["0.9.5/21"], awaiting: ["0.9.4/21"], app: "0.9.5").hasHeldCopies)
     }
 }

@@ -1,3 +1,4 @@
+import Network
 import Security
 import SwiftUI
 import XCTest
@@ -19,6 +20,158 @@ private final class LockedCounter: @unchecked Sendable {
 
 @MainActor
 final class StoreInspectionTests: XCTestCase {
+    func testApprovedMCPRootsUseBoundedFilesAndCanonicalOwners() throws {
+        let project = try makeMCPProject()
+        defer { try? FileManager.default.removeItem(at: project) }
+        let config = project.appendingPathComponent(".cursor", isDirectory: true)
+        try FileManager.default.createDirectory(at: config, withIntermediateDirectories: false)
+        try Data(#"{"mcpServers":{"editor":{"command":"/opt/bin/local-mcp"}}}"#.utf8)
+            .write(to: config.appendingPathComponent("mcp.json"))
+        try Data(repeating: 0x20, count: ApprovedMCPConfigReader.maxFileBytes + 1)
+            .write(to: config.appendingPathComponent("settings.json"))
+        let outside = project.appendingPathComponent("unsupported.json")
+        try Data(#"{"mcpServers":{"outside":{"command":"another-server"}}}"#.utf8).write(to: outside)
+        try FileManager.default.createSymbolicLink(at: config.appendingPathComponent("mcp_servers.json"),
+                                                   withDestinationURL: outside)
+        let direct = AgentWorkspaceScanner.scanApprovedMCP(roots: [config])
+        XCTAssertEqual(direct.map(\.name), ["editor"])
+        XCTAssertEqual(direct.first?.root, config.path)
+        XCTAssertEqual(direct.first?.agentID, AgentCatalog.knownAgent(identity: "cursor")?.canonicalID)
+
+        let projectServers = AgentWorkspaceScanner.scanApprovedMCP(roots: [project])
+        XCTAssertEqual(Set(projectServers.map(\.name)), ["localDocs", "editor"])
+        let remote = try XCTUnwrap(projectServers.first { $0.name == "localDocs" })
+        XCTAssertEqual(remote.agentID, "claude")
+        XCTAssertEqual(remote.endpoint?.host, "mcp.example.test")
+        XCTAssertEqual(remote.endpoint?.port, 8443)
+        XCTAssertNil(remote.command)
+        XCTAssertTrue(AgentWorkspaceScanner.scanApprovedMCP(roots: [project], cancelled: { true }).isEmpty)
+    }
+
+    func testStoreCaptureMatchesOnlyVerifiedUnambiguousMCPEvidence() throws {
+        let first = try makeMCPProject()
+        let second = try makeMCPProject(name: "conflict")
+        defer { try? FileManager.default.removeItem(at: first); try? FileManager.default.removeItem(at: second) }
+        let attributor = AgentAttributor(processLookup: { _ in nil })
+        var revision = attributor.beginApprovedMCPRefresh(invalidate: true)
+        attributor.publishApprovedMCP(AgentWorkspaceScanner.scanApprovedMCP(roots: [first]), revision: revision)
+        let key = FlowKey(pid: 42, bundleID: "claude", appName: "Claude Code", appPath: "/usr/local/bin/claude",
+                          remoteIP: "192.0.2.12", domain: "MCP.Example.Test.", port: 8443,
+                          transport: .tcp, appProtocol: "https")
+        func label(_ key: FlowKey, verified: Bool = true) -> String? {
+            let batch = TrafficBatch(timestamp: 1, records: [TrafficRecord(key: key, counters: FlowCounters(flows: 1))])
+            return attributor.enrich([batch], verifiedCaptureOwners: verified).first?.records.first?.key.mcpServer
+        }
+        XCTAssertEqual(label(key), "localDocs")
+        XCTAssertNil(label(key, verified: false))
+        var changed = key
+        changed.bundleID = "com.example.other"
+        XCTAssertNil(label(changed), "a matching display name and destination do not identify the connection owner")
+        changed = key
+        changed.port = 443
+        XCTAssertNil(label(changed))
+
+        let config = first.appendingPathComponent(".claude", isDirectory: true)
+        try FileManager.default.createDirectory(at: config, withIntermediateDirectories: false)
+        try Data(#"{"mcpServers":{"localFiles":{"command":"/opt/bin/local-mcp","args":["--secret=ignored"]}}}"#.utf8)
+            .write(to: config.appendingPathComponent("settings.json"))
+        revision = attributor.beginApprovedMCPRefresh(invalidate: true)
+        attributor.publishApprovedMCP(AgentWorkspaceScanner.scanApprovedMCP(roots: [first]), revision: revision)
+        changed = key
+        changed.domain = "files.example.test"
+        changed.bundleID = "local-mcp"
+        changed.appPath = "/opt/bin/local-mcp"
+        XCTAssertNil(label(changed), "a command signature without verified agent lineage is insufficient")
+        changed.parentAgent = "claude-code"
+        XCTAssertEqual(label(changed), "localFiles")
+        changed.appPath = "/other/bin/local-mcp"
+        XCTAssertNil(label(changed), "an absolute configured command must match its verified path")
+        changed.appPath = "/opt/bin/local-mcp-other"
+        XCTAssertNil(label(changed), "prefixes are not executable evidence")
+
+        revision = attributor.beginApprovedMCPRefresh(invalidate: true)
+        attributor.publishApprovedMCP(AgentWorkspaceScanner.scanApprovedMCP(roots: [first, second]), revision: revision)
+        XCTAssertNil(label(key), "disagreeing approved projects must never be selected by scan order")
+    }
+
+    func testApprovedMCPSnapshotRevocationRejectsLateWorkAndExpires() throws {
+        let project = try makeMCPProject()
+        defer { try? FileManager.default.removeItem(at: project) }
+        let servers = AgentWorkspaceScanner.scanApprovedMCP(roots: [project])
+        let attributor = AgentAttributor(processLookup: { _ in nil })
+        let owner = ApprovedMCPOwner(bundleID: "claude", parentAgent: nil, executablePath: "/bin/claude")
+        func label(now: TimeInterval) -> String? {
+            attributor.approvedMCPLabel(owner: owner, host: "mcp.example.test", port: 8443, now: now)
+        }
+        let old = attributor.beginApprovedMCPRefresh(invalidate: true)
+        attributor.publishApprovedMCP(servers, revision: old, now: 1)
+        XCTAssertEqual(label(now: 2), "localDocs")
+        XCTAssertNil(label(now: 31))
+
+        let new = attributor.beginApprovedMCPRefresh(invalidate: true)
+        XCTAssertNil(label(now: 3))
+        attributor.publishApprovedMCP(servers, revision: old, now: 4)
+        XCTAssertNil(label(now: 5))
+        attributor.publishApprovedMCP(servers, revision: new, now: 5)
+        XCTAssertEqual(label(now: 6), "localDocs")
+
+        try FileManager.default.removeItem(at: project)
+        let lostAccess = attributor.beginApprovedMCPRefresh(invalidate: false)
+        attributor.publishApprovedMCP(AgentWorkspaceScanner.scanApprovedMCP(roots: [project]), revision: lostAccess, now: 7)
+        XCTAssertNil(label(now: 8))
+
+        let suite = "mcp-forget-\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = AgentWorkspaceStore(defaults: defaults)
+        store.startApprovedMCPAttribution(using: attributor)
+        let beforeForget = attributor.beginApprovedMCPRefresh(invalidate: true)
+        attributor.publishApprovedMCP(servers, revision: beforeForget, now: 8)
+        XCTAssertEqual(label(now: 9), "localDocs")
+        store.forget()
+        attributor.publishApprovedMCP(servers, revision: beforeForget, now: 10)
+        XCTAssertNil(label(now: 11))
+    }
+
+    func testInspectMCPLabelUsesVerifiedOwnerAndStaysOutOfPolicyOwner() async throws {
+        let project = try makeMCPProject()
+        defer { try? FileManager.default.removeItem(at: project) }
+        let attributor = AgentAttributor(processLookup: { _ in nil })
+        let revision = attributor.beginApprovedMCPRefresh(invalidate: true)
+        attributor.publishApprovedMCP(AgentWorkspaceScanner.scanApprovedMCP(roots: [project]), revision: revision)
+        let recorder = InspectionRecorder(mcpDisplayAttributor: attributor)
+        let identity = ProxyClientIdentity(pid: 42, bundleID: "claude", name: "Claude Code", path: "/opt/bin/claude",
+                                           agentBundleID: "claude", agentName: "Claude Code")
+        let owner = recorder.owner(for: identity)
+        XCTAssertEqual(owner.agent, "claude")
+        XCTAssertNil(owner.mcpServer, "server-scoped policy must still receive only filter-supplied attribution")
+        let request = Data(#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"write"}}"#.utf8)
+        let rules = [Guardrail(agent: "claude", server: "localDocs", tool: "write")]
+        XCTAssertNil(GuardrailEngine.refuse(jsonrpc: request, guardrails: rules, agent: "claude", server: owner.mcpServer))
+        XCTAssertNotNil(GuardrailEngine.refuse(jsonrpc: request, guardrails: rules, agent: "claude", server: "localDocs"))
+        let emitted = expectation(description: "verified MCP exchange recorded")
+        recorder.onExchange = { exchange in
+            XCTAssertEqual(exchange.agent, "claude")
+            XCTAssertEqual(exchange.mcpServer, "localDocs")
+            XCTAssertEqual(exchange.via, "localDocs MCP")
+            emitted.fulfill()
+        }
+        let flow = ProxyFlow(host: "mcp.example.test", port: 8443, clientAddress: "127.0.0.1", clientPort: 51515,
+                             owner: owner, inspected: false, scheme: "https")
+        recorder.flowStarted(flow)
+        recorder.flowEnded(flow, note: "fixture")
+        await fulfillment(of: [emitted], timeout: 2)
+    }
+
+    private func makeMCPProject(name: String = "localDocs") throws -> URL {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("mcp-approved-\(UUID())", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        let json = #"{"mcpServers":{"\#(name)":{"url":"https://user:secret@mcp.example.test:8443/mcp?token=secret"},"ignored":{"enabled":false,"url":"https://mcp.example.test:8443/mcp"}},"projects":{"/outside":{"mcpServers":{"ignored":{"url":"https://mcp.example.test:8443/mcp"}}}}}"#
+        do { try Data(json.utf8).write(to: root.appendingPathComponent(".mcp.json")) }
+        catch { try? FileManager.default.removeItem(at: root); throw error }
+        return root
+    }
+
     func testStoreCapabilityBoundarySupportsInspectionWithoutDeveloperAutomation() {
         let capabilities = ProductCapabilities.current
         XCTAssertTrue(capabilities.proxyInspection)
@@ -29,9 +182,137 @@ final class StoreInspectionTests: XCTestCase {
         XCTAssertTrue(capabilities.requestRewrites)
         XCTAssertFalse(capabilities.automaticSystemProxy)
         XCTAssertFalse(capabilities.automaticExternalAppConfiguration)
-        XCTAssertFalse(capabilities.responseTransforms)
+        XCTAssertTrue(capabilities.responseTransforms)
+        XCTAssertEqual(capabilities.responseTransformMode, .bodyReplacement)
         XCTAssertFalse(capabilities.scriptPlugins)
+        XCTAssertTrue(capabilities.providerProfiles)
         XCTAssertEqual(InspectionController.defaultScope, .agents)
+    }
+
+    func testStorePluginSettingsOfferOnlyBuiltInRules() throws {
+        let builtIns = PluginEngine.builtInManifests
+        var disabled = try XCTUnwrap(builtIns.first)
+        disabled.enabled = false
+        let native = [disabled] + builtIns.dropFirst()
+        let imported = PluginManifest(id: "test.imported", name: "Imported", version: "1.0", kind: .traffic,
+                                      source: .installed, description: "Test package", privacySummary: "Metadata only")
+        var thirdPartyScript = imported
+        thirdPartyScript.id = "test.script"
+        thirdPartyScript.publisher = .thirdParty
+        thirdPartyScript.script = "function evaluate() { return []; }"
+
+        XCTAssertEqual(PluginSettingsView.manageableManifests(native + [imported, thirdPartyScript]), native)
+    }
+
+    func testStoreProviderProfilesScopeLiveAndBackfilledAdvisoryFindings() throws {
+        let suite = "flowlight-store-provider-profiles-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let db = try TrafficDatabase(url: directory.appendingPathComponent("capture.sqlite"))
+        let store = ProviderProfileStore(defaults: defaults)
+        store.installRuntimeSink { profiles in db.async { $0.replaceProviderProfiles(profiles) } }
+        let scopedPlugin = "traffic.risky-method"
+        let defaultPlugin = "traffic.large-upload"
+        let imported = PluginManifest(id: "test.imported", name: "Imported", version: "1", kind: .traffic,
+                                      source: .installed, description: "", privacySummary: "",
+                                      script: "function evaluate() { return [{title: 'Must not run', summary: 'Fixture', severity: 'high'}]; }")
+        try db.sync { try $0.savePluginManifest(imported) }
+
+        func insert(host: String = "api.example.test", path: String = "/v1/items", port: Int = 443,
+                    started: Date = Date()) throws -> Int64 {
+            try db.sync { db in
+                try db.insertExchange(HTTPExchange(
+                    started: started, duration: 0.1, scheme: "https", host: host, port: port, method: "DELETE", path: path,
+                    status: 200, requestHeaders: [], requestBody: Data(), requestSize: 700_000, requestTruncated: false,
+                    responseHeaders: [], responseBody: Data(), responseSize: 0, responseTruncated: false,
+                    contentType: "", pid: 42, bundleID: "com.example.client", appName: "Client", toolCalls: []
+                ))
+            }
+        }
+
+        func findings(_ id: Int64) throws -> Set<String> {
+            try db.sync { Set(try $0.pluginFindings(exchangeIDs: [id], visibleOnly: false)[id, default: []].map(\.pluginID)) }
+        }
+
+        let before = try insert(host: "outside.example.test")
+        let older = try insert(host: "outside.example.test", started: Date().addingTimeInterval(-30 * 86_400))
+        XCTAssertEqual(try findings(before), [scopedPlugin, defaultPlugin])
+        XCTAssertEqual(try findings(older), [scopedPlugin, defaultPlugin])
+        var first = ProviderProfile(name: "Example API", provider: .flowlight,
+                                    endpoint: "https://API.example.test/v1/items", pluginIDs: [scopedPlugin])
+        let second = ProviderProfile(name: "Other allowed origin", provider: .flowlight,
+                                     endpoint: "https://allowed.example.test:8443", pluginIDs: [scopedPlugin])
+        try store.save(first)
+        try store.save(second)
+        XCTAssertEqual(ProviderProfileStore(defaults: defaults).profiles, [first, second])
+
+        let match = try insert(path: "/v1/items?view=summary")
+        let secondMatch = try insert(host: "allowed.example.test", path: "/anything", port: 8443)
+        let wrongHost = try insert(host: "api.example.test.other.test")
+        let wrongPath = try insert(path: "/v1/items-extra")
+        let wrongPort = try insert(port: 8443)
+        for id in [match, secondMatch] { XCTAssertEqual(try findings(id), [scopedPlugin, defaultPlugin]) }
+        for id in [wrongHost, wrongPath, wrongPort] { XCTAssertEqual(try findings(id), [defaultPlugin]) }
+
+        XCTAssertEqual(try findings(before), [scopedPlugin, defaultPlugin])
+        XCTAssertEqual(try db.sync { try $0.backfillPluginFindings() }, 8)
+        XCTAssertEqual(try findings(before), [defaultPlugin])
+        XCTAssertEqual(try findings(older), [scopedPlugin, defaultPlugin])
+        for id in [match, secondMatch] { XCTAssertEqual(try findings(id), [scopedPlugin, defaultPlugin]) }
+        for id in [wrongHost, wrongPath, wrongPort] { XCTAssertEqual(try findings(id), [defaultPlugin]) }
+        XCTAssertEqual(try db.sync { try $0.exchanges(since: .distantPast, limit: 20).count }, 7)
+
+        first.enabled = false
+        try store.save(first)
+        let disabled = try insert()
+        XCTAssertEqual(try findings(disabled), [defaultPlugin])
+        try store.remove(id: second.id)
+        let unscoped = try insert()
+        XCTAssertEqual(try findings(unscoped), [scopedPlugin, defaultPlugin])
+    }
+
+    func testStoreProviderProfileSaveRejectsUnsupportedFields() throws {
+        let suite = "flowlight-store-profile-validation-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ProviderProfileStore(defaults: defaults)
+        var profile = ProviderProfile(name: "Local", provider: .flowlight, endpoint: "http://[::1]:8080",
+                                      pluginIDs: ["traffic.risky-method"])
+        try store.save(profile)
+        let saved = profile
+        for endpoint in [nil, "http://remote.example.test", "https://example.test:0", "https://example.test:65536",
+                         "https://user@example.test", "https://example.test/?search=foo", "https://example.test/#anchor"] {
+            profile.endpoint = endpoint
+            XCTAssertThrowsError(try store.save(profile), "invalid endpoint \(endpoint ?? "nil")")
+        }
+        profile = saved
+        profile.pluginIDs = ["test.imported"]
+        XCTAssertThrowsError(try store.save(profile))
+        profile.pluginIDs = []
+        XCTAssertThrowsError(try store.save(profile))
+        profile = saved
+        profile.provider = .custom
+        XCTAssertThrowsError(try store.save(profile))
+        profile = saved
+        profile.configuration = ["policy": "strict"]
+        XCTAssertThrowsError(try store.save(profile))
+        profile.configuration = [:]
+        profile.credentialReference = "keychain:fixture/account"
+        XCTAssertThrowsError(try store.save(profile))
+        XCTAssertEqual(store.profiles, [saved])
+        XCTAssertEqual(ProviderProfileStore(defaults: defaults).profiles, [saved])
+    }
+
+    func testStoreGuidanceIncludesBothCaptureSourcesAndAppStoreUpdates() throws {
+        let capture = try XCTUnwrap(FeatureGuide.all.first { $0.id == "capture" }).searchText
+        XCTAssertTrue(capture.contains("network extension"))
+        XCTAssertTrue(capture.contains("nettop sampler"))
+        let updates = try XCTUnwrap(FeatureGuide.all.first { $0.id == "updates" }).searchText
+        XCTAssertTrue(updates.contains("app store"))
+        XCTAssertFalse(updates.contains("homebrew"))
     }
 
     func testStoreHostnameGuideUsesTheContentFilterInsteadOfDeveloperPacketSetup() throws {
@@ -39,7 +320,8 @@ final class StoreInspectionTests: XCTestCase {
         let guidance = guide.searchText
 
         XCTAssertTrue(guidance.contains("content filter"), guidance)
-        for developerOnlyTerm in ["sampler", "packet-capture", "helper permission", "read hostnames from the network"] {
+        XCTAssertTrue(guidance.contains("reverse dns"), guidance)
+        for developerOnlyTerm in ["packet-capture", "helper permission", "read hostnames from the network"] {
             XCTAssertFalse(guidance.contains(developerOnlyTerm), guidance)
         }
     }
@@ -179,6 +461,17 @@ final class StoreInspectionTests: XCTestCase {
         XCTAssertEqual(defaults.integer(forKey: InspectionController.Keys.port), 9_999)
     }
 
+    func testAgentRoutingLinkOpensGeneralInspectSetup() {
+        let navigation = AppNavigation()
+        navigation.show(.agents)
+        navigation.showInspectionSetup()
+        XCTAssertEqual(navigation.selection, .inspect)
+        XCTAssertEqual(navigation.inspectRequest?.opensSetup, true)
+        XCTAssertNil(navigation.inspectRequest?.policySection)
+        navigation.goBack()
+        XCTAssertEqual(navigation.selection, .agents)
+    }
+
     func testStoreDetectsInheritedDeveloperProxyWithoutMutatingIt() {
         let inheritedPAC: [String: Any] = [
             "ProxyAutoConfigEnable": 1,
@@ -224,7 +517,7 @@ final class StoreInspectionTests: XCTestCase {
 
         let capabilities = PolicyInventoryCapabilities.current
         XCTAssertTrue(capabilities.inspectionPolicies)
-        XCTAssertFalse(capabilities.responseTransforms)
+        XCTAssertTrue(capabilities.responseTransforms)
         let visible = PolicyInventoryKind.allCases.filter { kind in
             PolicyInventoryItem(
                 kind: kind,
@@ -238,8 +531,138 @@ final class StoreInspectionTests: XCTestCase {
             ).isVisible(in: capabilities)
         }
         XCTAssertEqual(visible, [
-            .networkRule, .agentAllowlist, .managedPack, .guardrail, .mock, .requestRewrite
+            .networkRule, .agentAllowlist, .managedPack, .guardrail, .mock, .requestRewrite, .responseTransform
         ])
+    }
+
+    func testStoreResponseReplacementUsesCompleteEligibleRepliesOnly() throws {
+        let host = "fixture.test"
+        let json = ResponseTransformRule(host: host, path: "/item", method: "GET",
+                                         bodyReplacement: .init(text: #"{"store":true}"#))
+        let text = ResponseTransformRule(host: host, path: "/item", method: "GET",
+                                         bodyReplacement: .init(representation: .text, text: "café"))
+        let flow = ProxyFlow(host: host, port: 443, clientAddress: "127.0.0.1", clientPort: 1,
+                             inspected: true, scheme: "https")
+        let intervention = try XCTUnwrap(ResponseTransformRules.intervention([json, text], flow: flow))
+        func gate(_ target: String = "/item", method: String = "GET") -> ResponseGate {
+            let gate = ResponseGate(transform: intervention.transform, shouldTransform: intervention.shouldTransform,
+                                    acceptsResponseHead: intervention.acceptsResponseHead)
+            gate.clientSent(Data("\(method) \(target) HTTP/1.1\r\nHost: \(host)\r\n\r\n".utf8))
+            return gate
+        }
+
+        let matching = gate()
+        let first = "HTTP/1.1 200 OK\r\nContent-Type: application/problem+json\r\nContent-Length: 2\r\n\r\n{"
+        XCTAssertTrue(matching.serverSent(Data(first.utf8)).isEmpty)
+        let output = try XCTUnwrap(matching.serverSent(Data("}".utf8)).first)
+        XCTAssertEqual(String(decoding: output.0, as: UTF8.self),
+                       "HTTP/1.1 200 OK\r\nContent-Type: application/problem+json\r\nContent-Length: 14\r\n\r\n{\"store\":true}")
+        XCTAssertEqual(output.1.flatMap(InspectionPolicyReference.decode)?.map(\.id), [json.id])
+
+        let utf8 = gate().serverSent(Data("HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Length: 2\r\n\r\nok".utf8))
+        XCTAssertTrue(String(decoding: utf8.flatMap(\.0), as: UTF8.self).hasSuffix("Content-Length: 5\r\n\r\ncafé"))
+        XCTAssertEqual(utf8.first?.1.flatMap(InspectionPolicyReference.decode)?.map(\.id), [text.id])
+
+        let fixed = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}"
+        let cases: [(ResponseGate, String)] = [
+            (gate("/other"), fixed), (gate(method: "POST"), fixed),
+            (gate(), fixed.replacingOccurrences(of: "Content-Length: 2", with: "Content-Length: 2\r\nContent-Encoding: gzip")),
+            (gate(), fixed.replacingOccurrences(of: "Content-Length: 2", with: "Content-Length: \(ResponseGate.holdLimit + 1)")),
+            (gate(), "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\n\r\n"),
+            (gate(), fixed.replacingOccurrences(of: "application/json", with: "application/octet-stream")),
+            (gate(), fixed.replacingOccurrences(of: "application/json", with: "text/event-stream")),
+            (gate(), fixed.replacingOccurrences(of: "application/json", with: "text/plain; charset=iso-8859-1")),
+            (gate(), fixed.replacingOccurrences(of: "{}", with: "no")),
+            (gate(), fixed.replacingOccurrences(of: "200 OK", with: "206 Partial Content")),
+        ]
+        for (gate, wire) in cases {
+            let actions = gate.serverSent(Data(wire.utf8))
+            XCTAssertEqual(String(decoding: actions.flatMap(\.0), as: UTF8.self), wire)
+            XCTAssertTrue(actions.allSatisfy { $0.1 == nil })
+        }
+        let eventStreamHead = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: 100\r\n\r\n"
+        XCTAssertEqual(gate().serverSent(Data(eventStreamHead.utf8)).first?.0, Data(eventStreamHead.utf8))
+        XCTAssertNil(ResponseBodyReplacement(text: "malformed").bytes)
+        XCTAssertNil(ResponseBodyReplacement(representation: .text,
+                                              text: String(repeating: "x", count: ResponseGate.holdLimit + 1)).bytes)
+    }
+
+    func testStoreResponseReplacementProxyReachesOriginAndRecordsPolicy() async throws {
+        let host = "127.0.0.1"
+        let key = InspectionController.Keys.responseTransformRules
+        let defaults = UserDefaults.standard
+        let previousRules = defaults.object(forKey: key)
+        defer {
+            if let previousRules { defaults.set(previousRules, forKey: key) } else { defaults.removeObject(forKey: key) }
+        }
+        XCTAssertNotEqual(key, "inspection.responseTransformRules")
+        let proxy = InspectionProxy()
+        let controller = InspectionController(proxy: proxy)
+        let json = ResponseTransformRule(name: "Fixture JSON replacement", host: host, path: "/item", method: "GET",
+                                         bodyReplacement: .init(text: #"{"replacement":1}"#))
+        let script = ResponseTransformRule(name: "Script fixture", host: host, path: "/item", method: "GET",
+                                           script: "function modifyResponse() { return {script: true}; }")
+        var mixed = script
+        mixed.bodyReplacement = json.bodyReplacement
+        let saved = try JSONEncoder().encode([mixed, script, json])
+        defaults.set(saved, forKey: key)
+        XCTAssertEqual(controller.responseTransformRules, [json])
+        controller.responseTransformRules = [mixed, script, json]
+        let stored = try XCTUnwrap(defaults.data(forKey: key))
+        XCTAssertEqual(try JSONDecoder().decode([ResponseTransformRule].self, from: stored), [json])
+
+        let queue = DispatchQueue(label: "store-response-body-fixture")
+        let params = NWParameters.tcp
+        params.requiredLocalEndpoint = .hostPort(host: .init(host), port: .any)
+        let origin = try NWListener(using: params)
+        let upstreamReady = expectation(description: "loopback origin ready")
+        let requestReachedOrigin = expectation(description: "loopback origin received request")
+        origin.stateUpdateHandler = { if case .ready = $0 { upstreamReady.fulfill() } }
+        origin.newConnectionHandler = { connection in
+            connection.start(queue: queue)
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { request, _, _, _ in
+                XCTAssertTrue(String(decoding: request ?? Data(), as: UTF8.self).hasPrefix("GET /item HTTP/1.1\r\n"))
+                requestReachedOrigin.fulfill()
+                let original = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}"
+                connection.send(content: Data(original.utf8), completion: .contentProcessed { _ in connection.cancel() })
+            }
+        }
+        origin.start(queue: queue)
+        defer { origin.cancel() }
+        await fulfillment(of: [upstreamReady], timeout: 5)
+        let originPort = try XCTUnwrap(origin.port?.rawValue)
+
+        let recorder = InspectionRecorder()
+        let recorded = expectation(description: "Store recorder received transformed response")
+        recorder.onExchange = { exchange in
+            XCTAssertEqual(exchange.responseBody, Data(#"{"replacement":1}"#.utf8))
+            XCTAssertEqual(exchange.responseTransform.flatMap(InspectionPolicyReference.decode),
+                           [InspectionPolicyReference.Entry(id: json.id, title: json.title)])
+            XCTAssertNil(exchange.mockRule)
+            XCTAssertNil(exchange.guardrail)
+            recorded.fulfill()
+        }
+        proxy.observer = recorder
+        let proxyReady = expectation(description: "loopback proxy ready")
+        proxy.onStateChange = { _ in if proxy.port != nil { proxyReady.fulfill() } }
+        proxy.start(port: 0)
+        defer { proxy.stop() }
+        await fulfillment(of: [proxyReady], timeout: 5)
+        let proxyPort = try XCTUnwrap(proxy.port)
+        let client = Process()
+        client.executableURL = URL(fileURLWithPath: "/usr/bin/curl")
+        client.arguments = ["-q", "--silent", "--show-error", "--fail", "--max-time", "5", "--noproxy", "",
+                            "--proxy", "http://\(host):\(proxyPort)", "http://\(host):\(originPort)/item"]
+        client.environment = [:]
+        let output = Pipe()
+        client.standardOutput = output
+        try client.run()
+        let body = output.fileHandleForReading.readDataToEndOfFile()
+        client.waitUntilExit()
+        XCTAssertEqual(client.terminationStatus, 0)
+        XCTAssertEqual(body, Data(#"{"replacement":1}"#.utf8))
+        await fulfillment(of: [requestReachedOrigin, recorded], timeout: 5)
+        withExtendedLifetime(controller) {}
     }
 
     func testCustomEnforcingPolicyAttributesTheNearestAncestor() {
@@ -287,6 +710,16 @@ final class StoreInspectionTests: XCTestCase {
             InspectionAgentContextResolver.resolve(lineage: [known], policies: [advisory]),
             InspectionAgentContext(bundleID: known.bundleID, name: "Claude")
         )
+    }
+
+    func testPiProxyContextUsesCanonicalPackageEvidence() {
+        let pi = AgentCatalog.pi
+        let plain = InspectionAgentLineageIdentity(bundleID: "pi", name: "pi")
+        let helper = InspectionAgentLineageIdentity(bundleID: "curl", name: "curl")
+        let resolved = InspectionAgentLineageIdentity(bundleID: pi.canonicalID, name: pi.name)
+        XCTAssertNil(InspectionAgentContextResolver.resolve(lineage: [helper, plain], policies: []))
+        XCTAssertEqual(InspectionAgentContextResolver.resolve(lineage: [helper, resolved], policies: []),
+                       InspectionAgentContext(bundleID: pi.canonicalID, name: pi.name))
     }
 
     func testProxyIdentityRequiresTheExactLiveLoopbackPortPair() {

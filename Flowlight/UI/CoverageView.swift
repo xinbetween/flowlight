@@ -9,14 +9,22 @@ struct CoverageView: View {
     var embedded = false
     @EnvironmentObject var monitor: TrafficMonitor
 
-    var body: some View { CoverageContent(inspection: monitor.inspection, embedded: embedded) }
+    var body: some View {
+        CoverageContent(inspection: monitor.inspection, liveState: monitor.liveState, embedded: embedded)
+    }
 }
 
 private struct CoverageContent: View {
     @ObservedObject var inspection: InspectionController
+    @ObservedObject var liveState: TrafficLiveState
     var embedded: Bool
     @EnvironmentObject var monitor: TrafficMonitor
-    @EnvironmentObject var nav: AppNavigation
+
+    private var capture: AppCoverage.Capture { monitor.coverageCapture }
+    private var loadKey: LoadKey {
+        LoadKey(window: window, version: monitor.dataVersion, capture: capture,
+                inspecting: inspection.enabled && inspection.running, excluded: inspection.neverInspect)
+    }
     @AppStorage("coverage.window") private var window: AgentWindow = .day
     @State private var rows: [AppCoverage] = []
     @State private var loaded = false
@@ -27,9 +35,7 @@ private struct CoverageContent: View {
                 windowPicker.labelsHidden().frame(maxWidth: 320, alignment: .leading)
                 content
             }
-            .task(id: LoadKey(window: window, version: monitor.dataVersion, inspecting: inspection.enabled)) {
-                await load()
-            }
+            .task(id: loadKey) { await load(loadKey) }
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
@@ -38,9 +44,7 @@ private struct CoverageContent: View {
                 }
                 .padding(Measure.gutter)
             }
-            .task(id: LoadKey(window: window, version: monitor.dataVersion, inspecting: inspection.enabled)) {
-                await load()
-            }
+            .task(id: loadKey) { await load(loadKey) }
         }
     }
 
@@ -66,7 +70,13 @@ private struct CoverageContent: View {
         }
     }
 
-    private struct LoadKey: Equatable { var window: AgentWindow; var version: Int; var inspecting: Bool }
+    private struct LoadKey: Equatable {
+        var window: AgentWindow
+        var version: Int
+        var capture: AppCoverage.Capture
+        var inspecting: Bool
+        var excluded: [String]
+    }
 
     /// The two engine-wide facts first, because they explain most of the rows underneath and are fixed in one
     /// place rather than per app.
@@ -74,9 +84,9 @@ private struct CoverageContent: View {
         VStack(alignment: .leading, spacing: 8) {
             CaptureHeading(L("How much of this Mac is covered"))
             VStack(alignment: .leading, spacing: 10) {
-                CaptureFact(icon: monitor.mode == .networkExtension && !monitor.extensionFellBack
-                                ? "checkmark.seal" : "exclamationmark.triangle",
-                            tint: monitor.mode == .networkExtension && !monitor.extensionFellBack ? FL.good : FL.warning,
+                CaptureFact(icon: capture == .filter ? "checkmark.seal"
+                            : capture == .demo ? "info.circle" : "exclamationmark.triangle",
+                            tint: capture == .filter ? FL.good : capture == .demo ? .secondary : FL.warning,
                             title: captureTitle, detail: captureDetail)
                 CaptureFact(icon: inspection.enabled ? "checkmark.seal" : "info.circle",
                             tint: inspection.enabled ? FL.good : .secondary,
@@ -95,33 +105,28 @@ private struct CoverageContent: View {
     }
 
     private var captureTitle: String {
-        switch monitor.mode {
-        case .networkExtension:
-            if monitor.extensionFellBack {
-                #if APP_STORE
-                return L("The content filter is unavailable")
-                #else
-                return L("Sampling with nettop, not the filter")
-                #endif
-            }
-            return L("The filter sees connections as they open")
-        case .nettop:
-            return L("Sampling with nettop every second")
+        switch capture {
+        case .filter: return L("The filter sees connections as they open")
+        case .sampler: return L("Sampling with nettop every second")
+        case .fellBack: return L("Sampling with nettop because the filter is unavailable")
+        case .unavailable: return L("No connection data is arriving")
+        case .demo: return L("Showing demo traffic")
         }
     }
 
     private var captureDetail: String {
-        switch monitor.mode {
-        case .networkExtension where !monitor.extensionFellBack:
+        switch capture {
+        case .filter:
             return L("Every eligible TCP and UDP flow is attributed as it opens, including connections too short for a sampler to catch.")
-        case .networkExtension:
-            #if APP_STORE
-            return L("The filter isn't answering, so Flowlight is not receiving traffic. Enable it under Content filter, then press Refresh.")
-            #else
-            return L("The filter isn't answering, so these figures come from the sampler: a connection that opens and closes between two readings is missing entirely, and no percentage below can show it.")
-            #endif
-        case .nettop:
-            return L("Byte counts are exact, but a connection that opens and closes between two readings is never recorded — a quick DNS lookup, a fast API call, a script that runs curl and exits. Only the filter sees those.")
+        case .fellBack, .sampler:
+            return L("Samples nettop once per second. Connections that begin and end between samples may not be recorded.")
+        case .unavailable:
+            if monitor.mode == .nettop {
+                return L("Flowlight has no recent nettop sample. The figures below use previously recorded traffic.")
+            }
+            return L("Flowlight isn't receiving traffic from the content filter. The figures below use previously recorded traffic. Check the filter or choose the nettop sampler in Sources › Collector.")
+        case .demo:
+            return L("These figures use sample data.")
         }
     }
 
@@ -139,20 +144,17 @@ private struct CoverageContent: View {
         }
     }
 
-    private func load() async {
-        let from = Date().addingTimeInterval(-window.interval), to = Date()
-        let grain = window.granularity
+    private func load(_ key: LoadKey) async {
+        let from = Date().addingTimeInterval(-key.window.interval), to = Date()
+        let grain = key.window.granularity
         let result = try? await monitor.read { db -> ([BreakdownRow], [HTTPExchange]) in
             (try db.breakdown(grain, from: from, to: to),
              try db.exchanges(since: from, limit: 4000))
         }
-        guard let (breakdown, exchanges) = result else { return }
+        guard !Task.isCancelled, let (breakdown, exchanges) = result else { return }
         rows = CoverageReport.build(rows: breakdown,
                                     inspected: Set(exchanges.map(\.bundleID).filter { !$0.isEmpty }),
-                                    excluded: Set(inspection.neverInspect),
-                                    mode: monitor.mode, fellBack: monitor.extensionFellBack,
-                                    inspectionOn: inspection.enabled && inspection.running,
-                                    isDemo: DemoData.isEnabled)
+                                    excluded: Set(key.excluded), capture: key.capture, inspectionOn: key.inspecting)
         loaded = true
     }
 }
@@ -200,6 +202,7 @@ private struct CoverageRow: View {
         }
         switch coverage.capture {
         case .sampler, .fellBack: parts.append(L("short connections may be missing entirely"))
+        case .unavailable: parts.append(L("no connection data is arriving now"))
         case .filter, .demo: break
         }
         guard !parts.isEmpty else { return L("Seen as it happened, named, and readable.") }

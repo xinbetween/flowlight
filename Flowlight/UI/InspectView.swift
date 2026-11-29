@@ -5,7 +5,7 @@ struct InspectView: View {
     @EnvironmentObject var monitor: TrafficMonitor
 
     var body: some View {
-        InspectContent(inspection: monitor.inspection)
+        InspectContent(inspection: monitor.inspection, plugins: monitor.plugins)
     }
 }
 
@@ -85,10 +85,12 @@ private struct InspectContent: View {
     @EnvironmentObject var focus: FocusStore
     @EnvironmentObject var nav: AppNavigation
     @ObservedObject var inspection: InspectionController
+    @ObservedObject var plugins: PluginStore
     @State private var exchanges: [HTTPExchange] = []
     @State private var links: [Int64: ToolCallLinks.Link] = [:]
     @State private var results: [String: ToolResult] = [:]
     @State private var selection: HTTPExchange.ID?
+    @State private var requestedExchangeID: Int64?
     @State private var search = ""
     /// Scoped to one app or one destination, arrived at from a row elsewhere. Shown as a chip beside the list so
     /// it is as visible and as removable as a search term, which is what the search field was chosen for.
@@ -124,9 +126,9 @@ private struct InspectContent: View {
     @State private var policyMock: MockRule?
     @State private var policyRewrite: RewriteRule?
     @State private var policyResponseTransform: ResponseTransformRule?
-    #if !APP_STORE
     @State private var showPlugins = false
-    #endif
+
+    private var capabilities: ProductCapabilities { .current }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -147,11 +149,13 @@ private struct InspectContent: View {
                         Label(L("Nothing inspected yet"), systemImage: "lock.open.display")
                     } description: {
                         VStack(spacing: 10) {
-                            #if APP_STORE
-                            Text(L("Configure an app to use the HTTP proxy shown in Setup. Only that app's routed requests appear here; Flowlight never changes system proxy settings in the App Store build."))
-                            #else
-                            Text(L("Apps that follow the system proxy — browsers, most Mac apps — appear here on their own. Command-line agents don't: they need the environment from an inspected Terminal."))
-                            #endif
+                            if fixedInterval != nil {
+                                Text(L("No inspected requests match this time range and scope."))
+                            } else if !capabilities.automaticExternalAppConfiguration {
+                                Text(L("Open Setup to route an app or a Terminal session through Flowlight. Only requests routed through the proxy and captured in this scope appear here."))
+                            } else {
+                                Text(L("Apps that follow the system proxy — browsers, most Mac apps — appear here on their own. Command-line agents don't: they need the environment from an inspected Terminal."))
+                            }
                             if let diagnosis = inspection.diagnosis {
                                 Text(diagnosis)
                                     .font(.callout)
@@ -161,9 +165,9 @@ private struct InspectContent: View {
                         }
                         .frame(maxWidth: 460)
                     } actions: {
-                        #if !APP_STORE
-                        Button(L("Open Inspected Terminal")) { inspection.openInspectedTerminal() }
-                        #endif
+                        if capabilities.automaticExternalAppConfiguration {
+                            Button(L("Open Inspected Terminal")) { inspection.openInspectedTerminal() }
+                        }
                         Button(L("Check Setup")) { Task { await inspection.checkSetup() } }
                     }
                     .frame(maxHeight: .infinity)
@@ -181,26 +185,20 @@ private struct InspectContent: View {
         .navigationTitle(L("Inspect"))
         // Inspection is off by default, so an empty list means either "nothing happened" or "nothing is being
         // decrypted". Only one of those is worth acting on.
-        .navigationSubtitle(inspection.enabled ? (inspection.running ? L("Decrypting · %lld shown", exchanges.count)
-                                                                    : L("Starting…"))
-                                               : L("Off"))
+        .navigationSubtitle(navigationStatus)
         .searchable(text: $search, placement: .flowlightToolbar, prompt: Text(L("Host, path, app, tool or anything in a body")))
         .mainPageActions(for: .inspect) {
-            #if !APP_STORE
             Button { showPlugins = true } label: {
-                Label(L("Plugins & Providers"), systemImage: "puzzlepiece.extension")
+                Label(capabilities.providerProfiles ? L("Plugins & Providers") : L("Inspection Plugins"),
+                      systemImage: "puzzlepiece.extension")
             }
-            .help(L("Manage inspection plugins and local provider profiles"))
-            #else
-            EmptyView()
-            #endif
+            .help(capabilities.providerProfiles ? L("Manage inspection plugins and local provider profiles")
+                                            : L("Manage built-in inspection plugins and their findings"))
+            .accessibilityIdentifier("inspect.plugins")
         }
-        #if !APP_STORE
         .sheet(isPresented: $showPlugins) {
-            PluginSettingsView(providerProfiles: monitor.providerProfiles)
-                .environmentObject(monitor)
+            PluginSettingsView(plugins: plugins, providerProfiles: monitor.providerProfiles)
         }
-        #endif
         .onChange(of: nav.inspectRequest, initial: true) {
             guard let request = nav.inspectRequest else { return }
             if fixedInterval != nil || request.interval != nil { clearLoadedExchanges() }
@@ -217,7 +215,14 @@ private struct InspectContent: View {
             window = request.window
             fixedInterval = request.interval
             fixedRequestID = request.interval == nil ? nil : request.id
+            requestedExchangeID = request.exchangeID
             if request.interval != nil { showSetup = false }
+            if request.opensSetup {
+                openMocks = false
+                openRewrites = false
+                openResponseTransforms = false
+                showSetup = true
+            }
             if let section = request.policySection {
                 showSetup = true
                 openMocks = section == .mocks
@@ -285,7 +290,7 @@ private struct InspectContent: View {
 
     private var loadKey: LoadKey {
         LoadKey(version: monitor.inspectionVersion, localRiskVersion: monitor.localRiskVersion,
-                pluginVersion: monitor.plugins.version, search: search, window: window, interval: fixedInterval,
+                pluginVersion: plugins.version, search: search, window: window, interval: fixedInterval,
                 fixedRequestID: fixedRequestID, enabled: inspection.enabled, potentialHarmOnly: potentialHarmOnly,
                 focus: focus.scope, app: scopeApp?.id, apps: scopeAppIDs, host: scopeHost,
                 hostIncludesSubdomains: scopeHostIncludesSubdomains, includeChildren: scopeIncludesChildren,
@@ -359,7 +364,8 @@ private struct InspectContent: View {
             if rule.method.isEmpty { rule.method = exchange.method }
             rewriteDraft = RewriteRuleDraft(exchange: exchange, rule: rule)
         case .responseTransform:
-            guard let suggestion = action.responseTransform else { return }
+            guard ProductCapabilities.current.responseTransformMode == .script,
+                  let suggestion = action.responseTransform else { return }
             Task {
                 let body: Data?
                 if let id = exchange.id {
@@ -397,9 +403,13 @@ private struct InspectContent: View {
         assessments = risk
         pluginFindings = findings
         exchanges = loaded
-        // `-FLInspectSelect paste.example`, so the published screenshot always shows the same request rather
-        // than whichever one a click happened to land on.
-        if selection == nil, let wanted = UserDefaults.standard.string(forKey: "FLInspectSelect"), !wanted.isEmpty {
+        if let requestedExchangeID {
+            self.requestedExchangeID = nil
+            if selection == nil, ids.contains(requestedExchangeID) {
+                selection = requestedExchangeID
+            }
+        } else if selection == nil, let wanted = UserDefaults.standard.string(forKey: "FLInspectSelect"), !wanted.isEmpty {
+            // Keep the published screenshot deterministic when there is no navigation target.
             selection = exchanges.first { $0.host.localizedCaseInsensitiveContains(wanted) }?.id
         }
         links = ToolCallLinks.link(all)
@@ -415,6 +425,7 @@ private struct InspectContent: View {
         assessments = [:]
         pluginFindings = [:]
         selection = nil
+        requestedExchangeID = nil
     }
 
     private func fixedWindow(_ interval: DateInterval) -> some View {
@@ -476,22 +487,32 @@ private struct InspectContent: View {
                 .accessibilityIdentifier("inspect.window")
             }
             if !DemoData.isEnabled {
-                #if !APP_STORE
-                Button(L("Open Inspected Terminal")) { inspection.openInspectedTerminal() }
-                    .help(L("A Terminal window whose agents and tools go through Flowlight"))
-                #endif
+                if capabilities.automaticExternalAppConfiguration {
+                    Button(L("Open Inspected Terminal")) { inspection.openInspectedTerminal() }
+                        .help(L("A Terminal window whose agents and tools go through Flowlight"))
+                }
                 Button(L("Setup…")) { openMocks = false; showSetup = true }
             }
         }
     }
 
+    private var navigationStatus: String {
+        guard inspection.enabled else { return L("Off") }
+        guard inspection.running else { return L("Starting…") }
+        return capabilities.automaticSystemProxy ? L("Decrypting · %lld shown", exchanges.count)
+                                                 : L("Proxy listening · %lld shown", exchanges.count)
+    }
+
     private var statusText: String {
         if DemoData.isEnabled { return L("Demo data: a synthetic Claude Code session, decrypted by the local proxy") }
+        guard inspection.enabled else { return L("HTTPS inspection is off") }
         guard inspection.running, let port = inspection.port else { return L("Starting the proxy…") }
         var parts = [L("Proxy on 127.0.0.1:%lld", Int(port))]
         if !inspection.trusted { parts.append(L("certificate not trusted yet")) }
-        parts.append(inspection.scope == .agents ? L("decrypting AI agents only") : L("decrypting every app"))
-        if inspection.systemProxyOn { parts.append(L("system proxy on")) }
+        if capabilities.automaticSystemProxy {
+            parts.append(inspection.scope == .agents ? L("decrypting AI agents only") : L("decrypting every app"))
+            if inspection.systemProxyOn { parts.append(L("system proxy on")) }
+        }
         return parts.joined(separator: " · ")
     }
 
@@ -659,7 +680,7 @@ private struct InspectionSetup: View {
     @State private var showRewrites = false
     @State private var showResponseTransforms = false
     @State private var confirmTurnOn = false
-    @Environment(\.openURL) private var openURL
+    private var capabilities: ProductCapabilities { .current }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -679,13 +700,10 @@ private struct InspectionSetup: View {
                     })) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(L("Turn on HTTPS inspection")).font(.headline)
-                            #if APP_STORE
-                            Text(L("Creates a local certificate and starts an explicit proxy. You choose which apps use it; Flowlight never changes system proxy settings."))
+                            Text(capabilities.automaticSystemProxy
+                                 ? L("Creates the certificate, asks for your password once to trust it, and sends apps through Flowlight. Turning it off puts everything back.")
+                                 : L("Starts a local proxy. You choose which apps or Terminal sessions use it and manage their settings yourself."))
                                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                            #else
-                            Text(L("Creates the certificate, asks for your password once to trust it, and sends apps through Flowlight. Turning it off puts everything back."))
-                                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                            #endif
                         }
                     }
                     .toggleStyle(.switch)
@@ -697,35 +715,26 @@ private struct InspectionSetup: View {
                             Text(L("Waiting for your password…")).font(.caption).foregroundStyle(.secondary)
                         }
                     } else if inspection.enabled {
+                        #if APP_STORE
+                        manualClientSetup
+                        #else
                         VStack(alignment: .leading, spacing: 4) {
                             ready(L("Certificate trusted on this Mac"), ok: inspection.trusted)
-                            #if APP_STORE
-                            ready(L("Local proxy listening at %@", inspection.proxyURL), ok: inspection.running)
-                            ready(L("Trusted app attribution"), ok: inspection.attributionReady)
-                            Text(L("In the app you want to inspect, set its HTTP and HTTPS proxy to %@. Trust the Flowlight certificate first for HTTPS.", inspection.proxyURL))
-                                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                            if let diagnosis = inspection.diagnosis, !inspection.diagnosisIsGood {
-                                Label(diagnosis, systemImage: "exclamationmark.triangle")
-                                    .foregroundStyle(FL.warning).fixedSize(horizontal: false, vertical: true)
-                            }
-                            #else
                             ready(L("Apps routed through Flowlight"), ok: inspection.systemProxyOn)
                             ready(inspection.scope == .all ? L("Decrypting every app that uses the proxy")
                                                            : L("Decrypting AI agents and their tools"), ok: inspection.running)
-                            #endif
                         }
                         .font(.caption)
+                        #endif
                         HStack {
-                            #if APP_STORE
-                            Button(L("Show Certificate in Finder")) { inspection.revealCertificate() }
-                            Button(L("Copy Proxy Address")) {
-                                NSPasteboard.general.clearContents()
-                                NSPasteboard.general.setString(inspection.proxyURL, forType: .string)
+                            if capabilities.automaticExternalAppConfiguration {
+                                Button(L("Open Inspected Terminal")) { inspection.openInspectedTerminal() }
+                                    .help(L("Command-line agents ignore system proxy settings; start them from this window instead"))
+                            } else {
+                                Button(L("Check Setup")) { Task { await inspection.checkSetup() } }
+                                    .help(L("Checks the local proxy, certificate trust, and app attribution. To verify app routing, send a request from that app."))
+                                    .accessibilityIdentifier("inspect.checkSetup")
                             }
-                            #else
-                            Button(L("Open Inspected Terminal")) { inspection.openInspectedTerminal() }
-                                .help(L("Command-line agents ignore system proxy settings; start them from this window instead"))
-                            #endif
                             Spacer()
                             Button(L("Done")) { done() }.keyboardShortcut(.defaultAction)
                         }
@@ -792,9 +801,14 @@ private struct InspectionSetup: View {
                     }
 
                     HStack {
-                        Button(L("Copy Shell Setup")) { inspection.copyShellSetup() }
-                            .help(L("Environment variables that send one shell's tools through Flowlight"))
-                        Button(L("Show Certificate in Finder")) { inspection.revealCertificate() }.disabled(!inspection.caExists)
+                        if capabilities.automaticExternalAppConfiguration {
+                            Button(L("Copy Shell Setup")) { inspection.copyShellSetup() }
+                                .help(L("Environment variables that send one shell's tools through Flowlight"))
+                        }
+                        if capabilities.automaticSystemProxy || !inspection.enabled {
+                            Button(L("Show Certificate in Finder")) { inspection.revealCertificate() }
+                                .disabled(!inspection.caExists)
+                        }
                         Spacer()
                         Button(L("Remove Certificate & Recorded Data…"), role: .destructive) { confirmRemove = true }
                             .disabled(!inspection.caExists)
@@ -901,6 +915,51 @@ private struct InspectionSetup: View {
         .onChange(of: openRewrites) { _, open in if open { showRewrites = true } }
         .onChange(of: openResponseTransforms) { _, open in if open { showResponseTransforms = true } }
     }
+
+    #if APP_STORE
+    private var manualClientSetup: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                ready(L("Local proxy listening at %@", inspection.proxyURL), ok: inspection.running)
+                ready(L("Certificate trusted on this Mac"), ok: inspection.trusted)
+                ready(L("Trusted app attribution"), ok: inspection.attributionReady)
+            }
+            if let diagnosis = inspection.diagnosis, !inspection.diagnosisIsGood {
+                Label(diagnosis, systemImage: "exclamationmark.triangle").foregroundStyle(FL.warning)
+            }
+
+            Text(L("For apps that use macOS certificate trust, import the public Flowlight certificate into Keychain Access and trust it for SSL."))
+                .foregroundStyle(.secondary)
+            Button(L("Show Certificate in Finder")) { inspection.revealCertificate() }
+                .disabled(!inspection.caExists)
+
+            Text(L("For an app with its own proxy settings, use %@ as its HTTP proxy for both HTTP and HTTPS. If the app asks for a host and port, enter 127.0.0.1 and %lld.",
+                   inspection.proxyURL, Int(inspection.port ?? inspection.configuredPort)))
+                .foregroundStyle(.secondary)
+            Button(L("Copy Proxy Address")) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(inspection.proxyURL, forType: .string)
+            }
+            .disabled(!inspection.running)
+
+            Text(L("For a command-line tool, paste the shell setup into a fresh Terminal window before starting the tool. It applies only to tools that honor those environment variables."))
+                .foregroundStyle(.secondary)
+            Button(L("Copy Shell Setup")) { inspection.copyShellSetup() }
+                .disabled(!inspection.running || !inspection.caExists)
+
+            if inspection.scope == .agents {
+                Text(L("To inspect an ordinary app, change Decrypt under Advanced. AI agents only limits routine inspection to recognized agents and their tools."))
+                    .foregroundStyle(.secondary)
+            }
+            Text(L("To verify routing, send a request from the app or tool and look for it in Inspect."))
+                .foregroundStyle(.secondary)
+            Text(L("When you finish, remove the proxy from the app's settings or close the Terminal session. Flowlight does not change or restore those settings."))
+                .foregroundStyle(.secondary)
+        }
+        .font(.caption)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+    #endif
 
     private func ready(_ text: String, ok: Bool) -> some View {
         Label(text, systemImage: ok ? "checkmark.circle.fill" : "circle.dotted")

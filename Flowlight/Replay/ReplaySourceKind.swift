@@ -12,6 +12,7 @@ enum ReplaySourceKind: String, Codable, CaseIterable, Sendable {
     case openCode
     case geminiCLI
     case goose
+    case pi
 
     var displayName: String {
         switch self {
@@ -24,6 +25,7 @@ enum ReplaySourceKind: String, Codable, CaseIterable, Sendable {
         case .openCode: "OpenCode"
         case .geminiCLI: "Gemini CLI"
         case .goose: "Goose"
+        case .pi: "Pi Coding Agent"
         }
     }
 
@@ -36,6 +38,7 @@ enum ReplaySourceKind: String, Codable, CaseIterable, Sendable {
         case .windsurf: ".windsurf/transcripts"
         case .aider, .openCode, .goose: ""
         case .geminiCLI: GeminiReplayLocation.defaultRootPath
+        case .pi: ".pi/agent/sessions"
         }
     }
 
@@ -51,6 +54,7 @@ enum ReplaySourceKind: String, Codable, CaseIterable, Sendable {
         if self == .geminiCLI {
             return GeminiReplayLocation(components: path) == nil ? nil : path.joined(separator: "/")
         }
+        if self == .pi { return PiReplayParser.locatorIdentity(path) }
         if self == .aider {
             return path == [AiderReplayParser.filename] ? AiderReplayParser.filename : nil
         }
@@ -67,7 +71,7 @@ enum ReplaySourceKind: String, Codable, CaseIterable, Sendable {
 
     func nativeSessionID(in path: [String]) -> UUID? {
         switch self {
-        case .codex, .windsurf, .aider, .openCode, .geminiCLI, .goose: return nil
+        case .codex, .windsurf, .aider, .openCode, .geminiCLI, .goose, .pi: return nil
         case .claudeCode:
             guard path.count == 2, allowsDirectory(Array(path.dropLast())) else { return nil }
             return Self.jsonlUUID(path[1])
@@ -88,6 +92,7 @@ enum ReplaySourceKind: String, Codable, CaseIterable, Sendable {
         case .copilot: return path.count == 1 && Self.strictUUID(path[0]) != nil
         case .windsurf, .aider, .openCode, .goose: return false
         case .geminiCLI: return GeminiReplayLocation.allowsDirectory(path)
+        case .pi: return PiReplayParser.allowsDirectory(path)
         case .cursor:
             switch path.count {
             case 1: return !path[0].hasPrefix(".") // Workspace slugs are opaque directory entries.

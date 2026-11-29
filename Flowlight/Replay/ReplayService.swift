@@ -379,6 +379,55 @@ final class ReplayService: ObservableObject {
         return []
     }
 
+    func eventOffset(for route: ReplaySessionRoute, revision: UUID, eventID: String, expectedWindowStart: Int) async -> Int? {
+        guard let (source, current, session) = context(for: route, revision: revision),
+              session.eventWindowStart == expectedWindowStart else { return nil }
+        let token = TrafficReadCancellation()
+        do {
+            let offset = try await withTaskCancellationHandler {
+                try await current.worker.eventOffset(root: current.root, grant: source.grant, sessionID: route.sessionID,
+                                                     revision: revision, eventID: eventID,
+                                                     expectedWindowStart: expectedWindowStart,
+                                                     grantCancellation: current.cancellation, requestCancellation: token)
+            } onCancel: { token.cancel() }
+            guard active[route.sourceID] === current, !Task.isCancelled,
+                  context(for: route, revision: revision)?.2.eventWindowStart == expectedWindowStart else { return nil }
+            return offset
+        } catch CodexRolloutSource.AccessError.permissionLost {
+            if active[route.sourceID] === current { loseAccess(to: source) }
+        } catch {
+            // A changed recording cannot supply a page anchor for its previous revision.
+        }
+        return nil
+    }
+
+    func callPairs(for route: ReplaySessionRoute, revision: UUID, expectedEventCount: Int,
+                   expectedWindowStart: Int, callIDs: [String]) async -> [String: ReplayIndexedCallPair] {
+        func matches(_ session: ReplaySessionSummary) -> Bool {
+            session.eventCount == expectedEventCount && session.eventWindowStart == expectedWindowStart
+                && expectedWindowStart == 0 && session.canPairCalls && !session.isPendingUpdate
+        }
+        guard !callIDs.isEmpty, let (source, current, session) = context(for: route, revision: revision),
+              matches(session) else { return [:] }
+        let token = TrafficReadCancellation()
+        do {
+            let pairs = try await withTaskCancellationHandler {
+                try await current.worker.callPairs(root: current.root, grant: source.grant, sessionID: route.sessionID,
+                                                   revision: revision, expectedEventCount: expectedEventCount,
+                                                   callIDs: Array(callIDs.prefix(ReplayIndex.maximumCallPairKeys)),
+                                                   grantCancellation: current.cancellation, requestCancellation: token)
+            } onCancel: { token.cancel() }
+            guard active[route.sourceID] === current, !Task.isCancelled,
+                  let latest = context(for: route, revision: revision)?.2, matches(latest) else { return [:] }
+            return pairs
+        } catch CodexRolloutSource.AccessError.permissionLost {
+            if active[route.sourceID] === current { loseAccess(to: source) }
+        } catch {
+            // A changed, incomplete or cancelled source cannot prove an unambiguous pair.
+        }
+        return [:]
+    }
+
     func excerpts(for route: ReplaySessionRoute, revision: UUID, eventIDs: [String]) async -> [String: [ReplayExcerptSection]] {
         guard let (source, current, _) = context(for: route, revision: revision) else { return [:] }
         let readToken = TrafficReadCancellation()
@@ -399,6 +448,33 @@ final class ReplayService: ObservableObject {
             // A changed or unavailable source never supplies an excerpt for an indexed step.
         }
         return [:]
+    }
+
+    func modelExchange(for route: ReplaySessionRoute, revision: UUID, stepID: String, stepTime: Date,
+                       scope: ReplayModelExchangeScope, database: TrafficDatabase) async -> ReplayModelExchangeMatch? {
+        guard let (source, current, _) = context(for: route, revision: revision) else { return nil }
+        let token = TrafficReadCancellation()
+        do {
+            let match = try await withTaskCancellationHandler {
+                guard let reference = try await current.worker.modelReference(
+                    root: current.root, grant: source.grant, sessionID: route.sessionID, revision: revision,
+                    eventID: stepID, grantCancellation: current.cancellation, requestCancellation: token
+                ) else { return nil as ReplayModelExchangeMatch? }
+                return try await database.asyncResult { db in
+                    try db.readSnapshot(cancellation: token) {
+                        try scope.exact(in: db, reference: reference, stepTime: stepTime)
+                    }
+                }
+            } onCancel: { token.cancel() }
+            guard active[route.sourceID] === current, !Task.isCancelled,
+                  context(for: route, revision: revision) != nil else { return nil }
+            return match
+        } catch CodexRolloutSource.AccessError.permissionLost {
+            if active[route.sourceID] === current { loseAccess(to: source) }
+        } catch {
+            // An inaccessible, changed or cancelled source cannot prove a link.
+        }
+        return nil
     }
 
     func matchingReplayHosts(_ candidates: [String], labels: Set<String>, sessionID: ReplaySessionRoute,
@@ -562,6 +638,10 @@ final class ReplayService: ObservableObject {
                 var session = session
                 session.sourceID = source.id
                 session.sourceName = name
+                if let project = session.project {
+                    session.project = .init(route: .init(sourceID: source.id, folderID: project.route.folderID),
+                                            folderName: project.folderName)
+                }
                 return session
             } ?? []
         }
@@ -688,6 +768,48 @@ final class ReplayWorker: @unchecked Sendable {
                 try ingestor.excerpts(root: root, grant: grant, sessionID: sessionID, revision: revision,
                                       eventIDs: eventIDs, cancellation: grantCancellation,
                                       requestCancellation: requestCancellation)
+            }
+        }
+    }
+
+    func eventOffset(root: URL, grant: CodexReplayIngestor.Grant, sessionID: UUID, revision: UUID,
+                     eventID: String, expectedWindowStart: Int, grantCancellation: TrafficReadCancellation,
+                     requestCancellation: TrafficReadCancellation) async throws -> Int? {
+        try await run { [self] in
+            try requestCancellation.check()
+            try grantCancellation.check()
+            return try Self.withAccess(root) {
+                try ingestor.eventOffset(root: root, grant: grant, sessionID: sessionID, revision: revision,
+                                         eventID: eventID, expectedWindowStart: expectedWindowStart,
+                                         cancellation: requestCancellation)
+            }
+        }
+    }
+
+    func callPairs(root: URL, grant: CodexReplayIngestor.Grant, sessionID: UUID, revision: UUID,
+                   expectedEventCount: Int, callIDs: [String], grantCancellation: TrafficReadCancellation,
+                   requestCancellation: TrafficReadCancellation) async throws -> [String: ReplayIndexedCallPair] {
+        try await run { [self] in
+            try requestCancellation.check()
+            try grantCancellation.check()
+            return try Self.withAccess(root) {
+                try ingestor.callPairs(root: root, grant: grant, sessionID: sessionID, revision: revision,
+                                       expectedEventCount: expectedEventCount, callIDs: callIDs,
+                                       grantCancellation: grantCancellation, requestCancellation: requestCancellation)
+            }
+        }
+    }
+
+    func modelReference(root: URL, grant: CodexReplayIngestor.Grant, sessionID: UUID, revision: UUID,
+                        eventID: String, grantCancellation: TrafficReadCancellation,
+                        requestCancellation: TrafficReadCancellation) async throws -> ReplayModelReference? {
+        try await run { [self] in
+            try requestCancellation.check()
+            try grantCancellation.check()
+            return try Self.withAccess(root) {
+                try ingestor.modelReference(root: root, grant: grant, sessionID: sessionID, revision: revision,
+                                            eventID: eventID, grantCancellation: grantCancellation,
+                                            requestCancellation: requestCancellation)
             }
         }
     }

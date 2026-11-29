@@ -8,6 +8,10 @@ struct ProcessInfoRecord: Sendable {
     var name: String
     var path: String
     var teamID: String?
+    #if APP_STORE
+    /// The Store host cannot read another process's arguments, so retain Pi lineage at capture time.
+    var hasPiParent = false
+    #endif
 }
 
 /// Maps a flow's audit token to pid, bundle id, path and signing identity.
@@ -64,12 +68,34 @@ final class ProcessResolver: @unchecked Sendable {
             var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
             if proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 { path = String(cString: buffer) }
         }
-        let (bundleID, name) = bundleInfo(path: path, fallbackIdentifier: identifier, pid: pid)
-        return ProcessInfoRecord(pid: pid, bundleID: bundleID, name: name, path: path, teamID: teamID)
+        let launch = path.isEmpty ? ProcessNaming.launchArguments(pid: pid) : nil
+        if path.isEmpty { path = launch?.path ?? "" }
+        let (bundleID, name) = bundleInfo(path: path, fallbackIdentifier: identifier, pid: pid,
+                                         arguments: { (launch ?? ProcessNaming.launchArguments(pid: pid))?.argv ?? [] })
+        var record = ProcessInfoRecord(pid: pid, bundleID: bundleID, name: name, path: path, teamID: teamID)
+        #if APP_STORE
+        if AgentCatalog.knownAgent(bundleID: bundleID, appName: name) == nil {
+            var current = pid
+            for _ in 0..<16 {
+                guard current > 1, let parent = BlockEnforcer.parent(of: current), parent > 1, parent != current,
+                      let identity = BlockEnforcer.identity(of: parent) else { break }
+                if let agent = AgentCatalog.knownAgent(bundleID: identity.bundleID, appName: identity.name) {
+                    record.hasPiParent = agent == AgentCatalog.pi
+                    break
+                }
+                current = parent
+            }
+        }
+        #endif
+        return record
     }
 
-    /// Prefer the enclosing .app bundle so helpers roll up under their app.
-    static func bundleInfo(path: String, fallbackIdentifier: String?, pid: Int32) -> (String, String) {
+    /// Prefer the enclosing .app bundle so helpers roll up under their app. A proved Pi script is its own CLI.
+    static func bundleInfo(path: String, fallbackIdentifier: String?, pid: Int32,
+                           arguments: () -> [String] = { [] }) -> (String, String) {
+        if ProcessNaming.identifiesPi(path: path, arguments: arguments) {
+            return (AgentCatalog.pi.canonicalID, AgentCatalog.pi.name)
+        }
         let components = path.split(separator: "/")
         if let appIndex = components.firstIndex(where: { $0.hasSuffix(".app") }) {
             let appPath = "/" + components[...appIndex].joined(separator: "/")

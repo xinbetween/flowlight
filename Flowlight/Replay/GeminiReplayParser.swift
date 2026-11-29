@@ -271,11 +271,49 @@ enum GeminiReplayParser {
         try decode(line, range: range, alias: alias, visit: nil)
     }
 
+    /// Use the same authenticated field selector as excerpts. Gemini tool ids can be
+    /// synthesized by the client, so the caller still requires a matching wire id.
+    static func modelReference(from authenticatedLine: Data, source: TextSource) -> ReplayModelReference? {
+        guard let root = (try? JSONSerialization.jsonObject(with: authenticatedLine)) as? Object else { return nil }
+        func tool(in message: Object?, index: Int) -> Object? {
+            guard let tools = message?["toolCalls"] as? [Object], tools.indices.contains(index) else { return nil }
+            return tools[index]
+        }
+        func message(at index: Int?) -> Object? {
+            guard let index else { return root }
+            let container = root["$set"] as? Object ?? root
+            guard let messages = container["messages"] as? [Object], messages.indices.contains(index) else { return nil }
+            return messages[index]
+        }
+        let item: Object?
+        let role: ReplayModelReference.Role
+        switch source.selector {
+        case .arguments(let index, let toolIndex):
+            item = tool(in: message(at: index), index: toolIndex)
+            role = .call
+        case .result(let index, let toolIndex):
+            item = tool(in: message(at: index), index: toolIndex)
+            role = .result
+        case .patchedResult(let update, let toolIndex):
+            guard let patch = root["$patch"] as? Object else { return nil }
+            if let update {
+                guard let updates = patch["updates"] as? [Object], updates.indices.contains(update) else { return nil }
+                item = tool(in: updates[update], index: toolIndex)
+            } else {
+                item = tool(in: patch, index: toolIndex)
+            }
+            role = .result
+        default: return nil
+        }
+        guard let id = item?["id"] as? String else { return nil }
+        return .init(role: role, wire: .gemini, callID: id)
+    }
+
     private static func sections(from authenticatedLine: Data, source: TextSource, alias: Alias) -> [ReplayExcerptSection] {
         var sections: [ReplayExcerptSection] = []
         do {
-            _ = try decode(authenticatedLine, range: source.range, alias: alias) { candidate, text, kind in
-                if candidate == source { sections = CodexReplayExcerpt.transcriptText(text, kind: kind) }
+            _ = try decode(authenticatedLine, range: source.range, alias: alias) { candidate, render in
+                if candidate == source { sections = render() }
             }
         } catch { return [] }
         return sections
@@ -304,7 +342,7 @@ enum GeminiReplayParser {
     }
 
     private struct Decoder {
-        typealias Visit = (TextSource, [String], ReplayExcerptSection.Kind) -> Void
+        typealias Visit = (TextSource, () -> [ReplayExcerptSection]) -> Void
         let range: Range<UInt64>
         let alias: Alias
         let visit: Visit?
@@ -369,13 +407,17 @@ enum GeminiReplayParser {
 
         private func tool(_ object: Object, message: Int?, index: Int) throws -> Tool {
             let identifier = try id(object["id"], .tool)
-            _ = try Self.identifier(object["name"])
+            let name = try Self.identifier(object["name"])
             let time = try timestamp(object["timestamp"])
             guard let rawStatus = object["status"] as? String else { throw Failure.malformed }
             guard let status = ToolStatus(rawValue: rawStatus) else { throw Failure.unsupported }
             let args = try dictionary(object["args"])
             let encoded = try JSONSerialization.data(withJSONObject: args, options: [.sortedKeys])
-            let arguments = source([String(decoding: encoded, as: UTF8.self)], .arguments(message: message, tool: index), kind: .arguments)
+            let arguments = source([String(decoding: encoded, as: UTF8.self)], .arguments(message: message, tool: index),
+                                   kind: .arguments) {
+                guard name == "run_shell_command", let command = args["command"] as? String else { return nil }
+                return CodexReplayExcerpt.shellCommand(command, workingDirectory: args["dir_path"] as? String)
+            }
             let result = try object["result"].flatMap {
                 try text($0, .result(message: message, tool: index), kind: .result, responseID: identifier)
             }
@@ -438,10 +480,11 @@ enum GeminiReplayParser {
             return source(text, selector, kind: kind)
         }
 
-        private func source(_ text: [String], _ selector: Selector, kind: ReplayExcerptSection.Kind) -> TextSource? {
+        private func source(_ text: [String], _ selector: Selector, kind: ReplayExcerptSection.Kind,
+                            render: (() -> [ReplayExcerptSection]?)? = nil) -> TextSource? {
             guard text.contains(where: { $0.contains(where: { !$0.isWhitespace }) }) else { return nil }
             let source = TextSource(range: range, utf8Bytes: text.reduce(0) { $0 + $1.utf8.count }, selector: selector)
-            visit?(source, text, kind)
+            visit?(source) { render?() ?? CodexReplayExcerpt.transcriptText(text, kind: kind) }
             return source
         }
 

@@ -3,8 +3,8 @@ import Foundation
 /// Historical Gemini projection. Row sequence is conversation order, independent of where each
 /// field was written. A writer commits `Commit.checkpoint` and its optional replacement together.
 enum GeminiReplayProjection {
-    static let maximumEvents = 2_000
-    static let maximumEntries = 4_096 // Messages and tools, including those outside the event window.
+    // Bound mutation state independently of UI pagination. Each entry can project more than one event.
+    static let maximumEntries = 4_096
     private static let proofBytes = 32
 
     typealias LineProof = (Data) -> Data
@@ -205,10 +205,7 @@ enum GeminiReplayProjection {
         }
 
         private static func extends(_ old: Window, to new: Window) -> Bool {
-            guard let oldTail = old.rows.last?.event.sequence, let newTail = new.rows.last?.event.sequence,
-                  newTail > oldTail, new.start >= old.start, Int64(new.start) <= oldTail else { return false }
-            let overlap = Int(oldTail) - new.start + 1
-            return old.rows.suffix(overlap).elementsEqual(new.rows.prefix(overlap))
+            !old.rows.isEmpty && new.rows.count > old.rows.count && old.rows.elementsEqual(new.rows.prefix(old.rows.count))
         }
 
         private func alias(_ domain: GeminiReplayParser.IdentityDomain, _ wire: String,
@@ -240,6 +237,16 @@ enum GeminiReplayProjection {
                       proofAt: LocatedLineProof) -> [ReplayExcerptSection] {
             guard let start = excerpt(for: eventID)?.range.lowerBound else { return [] }
             return sections(for: eventID, exactLine: exactLine, alias: alias) { proofAt(start, $0) }
+        }
+
+        func modelReference(for eventID: String, exactLine: Data, proofAt: LocatedLineProof) -> ReplayModelReference? {
+            guard let excerpt = excerpt(for: eventID),
+                  UInt64(exactLine.count) == excerpt.range.upperBound - excerpt.range.lowerBound,
+                  exactLine.last == 0x0A else { return nil }
+            let actual = proofAt(excerpt.range.lowerBound, exactLine)
+            guard actual.count == proofBytes,
+                  zip(actual, excerpt.proof).reduce(UInt8(0), { $0 | ($1.0 ^ $1.1) }) == 0 else { return nil }
+            return GeminiReplayParser.modelReference(from: exactLine, source: excerpt.field)
         }
 
         private func currentRow(for eventID: String) -> Row? {
@@ -310,7 +317,7 @@ enum GeminiReplayProjection {
                     }
                 }
             }
-            return .init(start: max(0, rows.count - maximumEvents), rows: Array(rows.suffix(maximumEvents)))
+            return .init(start: 0, rows: rows)
         }
     }
 }

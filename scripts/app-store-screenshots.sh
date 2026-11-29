@@ -6,15 +6,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 : "${FL_APP:?Set FL_APP to the exact Flowlight App Store build.}"
-STORE_EXTENSION="$FL_APP/Contents/PlugIns/com.flowlight.app.filter.appex"
-[ -d "$STORE_EXTENSION" ] || {
-  echo "$FL_APP is not the App Store product: embedded Store extension is missing."
-  exit 1
-}
-[ ! -e "$FL_APP/Contents/Library/SystemExtensions/com.flowlight.app.filter.systemextension" ] || {
-  echo "$FL_APP is the Developer ID product, not the App Store product."
-  exit 1
-}
+# Both channels embed system extensions; validate the Store signature and product graph explicitly.
+scripts/check_app_store_product.sh "$FL_APP"
 
 OUT="packaging/app-store/screenshots/macos"
 TEMP=$(mktemp -d /private/tmp/flowlight-app-store-screenshots.XXXXXX)
