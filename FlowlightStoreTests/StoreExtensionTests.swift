@@ -1,4 +1,5 @@
 import Combine
+import SystemExtensions
 import XCTest
 @testable import Flowlight
 
@@ -12,6 +13,8 @@ final class StoreExtensionTests: XCTestCase {
         let filter = try XCTUnwrap(Bundle(url: filterURL))
         XCTAssertEqual(filter.infoDictionary?["CFBundlePackageType"] as? String, "SYSX")
         XCTAssertNil(filter.infoDictionary?["NSExtension"])
+        let usage = try XCTUnwrap(filter.infoDictionary?["NSSystemExtensionUsageDescription"] as? String)
+        XCTAssertFalse(usage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         let network = try XCTUnwrap(filter.infoDictionary?["NetworkExtension"] as? [String: Any])
         let providers = try XCTUnwrap(network["NEProviderClasses"] as? [String: String])
         XCTAssertTrue(providers["com.apple.networkextension.filter-data"]?.hasSuffix(".FilterDataProvider") == true)
@@ -241,6 +244,117 @@ final class StoreExtensionTests: XCTestCase {
                                                      awaitingReboot: ["0.19.1/99"]).recoveryIncident?.kind, .heldCopies)
         let mismatch = ExtensionManager.VersionCheck(installed: ["0.19.2/99"], expectedVersion: expected)
         XCTAssertEqual(mismatch.recoveryIncident, .init(kind: .identityMismatch, actual: "0.19.2/99", expected: expected))
+    }
+
+    func testDirectReplacementRequiresOneStrictlyOlderNumericIdentityForThisEmbeddedBuild() {
+        let expected = "0.19.3/102"
+        func eligible(_ actual: String?, expectedByIncident: String = "0.19.3/102",
+                      kind: ExtensionUpdateIncident.Kind = .identityMismatch) -> Bool {
+            ExtensionManager.canReplaceOlderStoreFilter(
+                .init(kind: kind, actual: actual, expected: expectedByIncident), embeddedIdentity: expected
+            )
+        }
+        XCTAssertTrue(eligible("0.19.3/101"))
+        XCTAssertTrue(eligible("0.19.2/99"))
+        for actual in [nil, "", "0.19.3/102", "0.19.3/103", "0.19.2/102", "0.19.2/103", "0.20.0/100",
+                       "0.19.2", "0.19.2/", "0.19.3/101beta", "0.19rc.2/99", "0.19..2/99", "0.19.2/99, 0.19.3/101"] {
+            XCTAssertFalse(eligible(actual), "unexpected replacement eligibility for \(actual ?? "nil")")
+        }
+        XCTAssertFalse(eligible("0.19.3/101", expectedByIncident: "0.19.3/103"))
+        XCTAssertFalse(eligible("0.19.3/101", kind: .heldCopies))
+        XCTAssertFalse(ExtensionManager.canReplaceOlderStoreFilter(nil, embeddedIdentity: expected))
+        XCTAssertFalse(ExtensionManager.canReplaceOlderStoreFilter(
+            .init(kind: .identityMismatch, actual: "0.19.3/101", expected: "0.19.3/102beta"),
+            embeddedIdentity: "0.19.3/102beta"
+        ))
+    }
+
+    func testReinstallReplacesOlderFilterWithoutDisablingAndPreservesApprovalAndCompletion() throws {
+        let system = StubFilterSystem()
+        let manager = system.makeManager()
+        var approvals = 0
+        var results: [ExtensionManager.ReinstallResult] = []
+        manager.reinstall(using: try olderFilterIncident(), approvalRequired: { approvals += 1 }) { results.append($0) }
+
+        XCTAssertEqual(manager.state, .installing)
+        XCTAssertEqual(system.requests.count, 1)
+        XCTAssertEqual(system.preferenceChanges, [], "replacement must not disable the current filter")
+        let activation = try XCTUnwrap(system.requests.first)
+        manager.requestNeedsUserApproval(activation)
+        XCTAssertEqual(approvals, 1)
+        XCTAssertEqual(manager.state, .awaitingApproval)
+        XCTAssertTrue(results.isEmpty)
+
+        manager.request(activation, didFinishWithResult: .completed)
+        XCTAssertEqual(system.requests.count, 1, "completion must not submit another activation")
+        XCTAssertEqual(system.preferenceChanges, [true])
+        XCTAssertEqual(manager.state, .enabled)
+        XCTAssertEqual(results, [.started])
+    }
+
+    func testRebootDeferredDuringReplacementDoesNotWritePreferencesOrSubmitAnotherRequest() throws {
+        let system = StubFilterSystem()
+        let manager = system.makeManager()
+        let incident = try olderFilterIncident()
+        var deferrals = 0
+        manager.onRebootDeferred = { deferrals += 1 }
+        var results: [ExtensionManager.ReinstallResult] = []
+        manager.reinstall(using: incident, completion: { results.append($0) })
+        manager.request(try XCTUnwrap(system.requests.first), didFinishWithResult: .willCompleteAfterReboot)
+
+        XCTAssertEqual(manager.state, .needsReboot)
+        XCTAssertEqual(deferrals, 1)
+        XCTAssertEqual(results, [.rebootRequired])
+        manager.reinstall(using: incident, completion: { results.append($0) })
+        XCTAssertEqual(results, [.rebootRequired, .rebootRequired])
+        XCTAssertEqual(system.requests.count, 1)
+        XCTAssertTrue(system.preferenceChanges.isEmpty)
+    }
+
+    func testSameBuildReinstallAndUninstallStillDeactivateFirst() throws {
+        let sameBuild = ExtensionManager.expectedExtensionVersion
+        let system = StubFilterSystem()
+        let manager = system.makeManager()
+        var results: [ExtensionManager.ReinstallResult] = []
+        manager.reinstall(using: .init(kind: .identityMismatch, actual: sameBuild, expected: sameBuild),
+                          completion: { results.append($0) })
+        XCTAssertEqual(system.preferenceChanges, [false])
+        XCTAssertEqual(system.requests.count, 1)
+        manager.request(try XCTUnwrap(system.requests.first), didFinishWithResult: .completed)
+        XCTAssertEqual(system.requests.count, 2)
+        XCTAssertTrue(results.isEmpty)
+        manager.request(try XCTUnwrap(system.requests.last), didFinishWithResult: .completed)
+        XCTAssertEqual(system.preferenceChanges, [false, true])
+        XCTAssertEqual(results, [.started])
+
+        manager.deactivate()
+        XCTAssertEqual(system.preferenceChanges, [false, true, false])
+        XCTAssertEqual(system.requests.count, 3)
+        XCTAssertEqual(results, [.started])
+    }
+
+    private func olderFilterIncident() throws -> ExtensionUpdateIncident {
+        let embedded = ExtensionManager.expectedExtensionVersion
+        let parts = embedded.split(separator: "/")
+        let version = try XCTUnwrap(parts.first)
+        let build = try XCTUnwrap(parts.last.flatMap { Int($0) })
+        let check = ExtensionManager.VersionCheck(installed: ["\(version)/\(build - 1)"], expectedVersion: embedded)
+        return try XCTUnwrap(check.recoveryIncident)
+    }
+
+    private final class StubFilterSystem {
+        var requests: [OSSystemExtensionRequest] = []
+        var preferenceChanges: [Bool] = []
+
+        @MainActor func makeManager() -> ExtensionManager {
+            ExtensionManager(storeSystemOperations: .init(
+                submit: { self.requests.append($0) },
+                savePreference: { enabled, complete in
+                    self.preferenceChanges.append(enabled)
+                    complete(.succeeded)
+                }
+            ))
+        }
     }
 
     func testStoreOuterRetriesBackOffAndRespectFilterLifecycle() {

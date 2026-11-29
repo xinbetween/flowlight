@@ -1,5 +1,144 @@
 import SwiftUI
 
+#if APP_STORE
+/// Resolves only explicitly selected bookmarks. Knowing the account home path is not itself permission.
+struct StoreAdvisoryRootAccess {
+    static let homeBookmarkKey = "agentAdvisoryScan.homeBookmark"
+
+    struct Bookmarks {
+        var resolve: (Data) -> (url: URL, stale: Bool)?
+        var start: (URL) -> Bool
+        var stop: @Sendable (URL) -> Void
+        var makeReadOnly: (URL) -> Data?
+
+        static var securityScoped: Self {
+            Self(resolve: { data in
+                var stale = false
+                guard let url = try? URL(resolvingBookmarkData: data,
+                                         options: [.withSecurityScope, .withoutUI, .withoutMounting],
+                                         relativeTo: nil, bookmarkDataIsStale: &stale) else { return nil }
+                return (url, stale)
+            }, start: { $0.startAccessingSecurityScopedResource() },
+               stop: { $0.stopAccessingSecurityScopedResource() },
+               makeReadOnly: { AdvisoryProjectFolderPicker.readOnlyBookmark(for: $0) })
+        }
+    }
+
+    struct ScanAccess {
+        var configuration: AgentAdvisoryScanConfiguration
+        var additionalRoots: [AdvisoryInventoryRoot]
+        var rejectedSelection: Bool
+        var release: @Sendable () -> Void
+    }
+
+    let accountHome: URL?
+    let defaults: UserDefaults
+    let bookmarks: Bookmarks
+
+    init(accountHome: URL? = StoreAccountHome.url, defaults: UserDefaults = .standard,
+         bookmarks: Bookmarks = .securityScoped) {
+        self.accountHome = accountHome.map(\.standardizedFileURL).flatMap { $0.isFileURL && $0.path != "/" ? $0 : nil }
+        self.defaults = defaults
+        self.bookmarks = bookmarks
+    }
+
+    func isHome(_ url: URL) -> Bool {
+        guard let accountHome, url.isFileURL else { return false }
+        let path = url.standardizedFileURL.path
+        return path == accountHome.path || path == accountHome.resolvingSymlinksInPath().standardizedFileURL.path
+    }
+
+    func isHome(_ root: AdvisoryInventoryRoot) -> Bool {
+        isHome(URL(fileURLWithPath: root.path))
+    }
+
+    func hasSavedHomeGrant(in roots: [AdvisoryInventoryRoot]) -> Bool {
+        defaults.data(forKey: Self.homeBookmarkKey) != nil || roots.contains { isHome($0) && $0.bookmarkData != nil }
+    }
+
+    func removeHomeGrant(from roots: [AdvisoryInventoryRoot]) -> [AdvisoryInventoryRoot] {
+        defaults.removeObject(forKey: Self.homeBookmarkKey)
+        let retained = roots.filter { !isHome($0) }
+        AgentAdvisoryRootPreferences.save(retained, defaults: defaults)
+        return retained
+    }
+
+    func beginScan(additionalRoots: [AdvisoryInventoryRoot],
+                   requestHomeIfNeeded: ((URL) -> AdvisoryInventoryRoot?)? = nil) -> ScanAccess {
+        var home: URL?
+        if accountHome != nil, let data = defaults.data(forKey: Self.homeBookmarkKey),
+           let grant = begin(data, accepting: { isHome($0) }) {
+            home = grant.url
+            if grant.stale, let refreshed = bookmarks.makeReadOnly(grant.url) {
+                defaults.set(refreshed, forKey: Self.homeBookmarkKey)
+            }
+        }
+        // Older builds could save a manually selected home among additional roots. Upgrade the
+        // grant to read-only, close the old scope, and validate the new grant before adopting it.
+        if home == nil {
+            for root in additionalRoots where isHome(root) {
+                guard let data = root.bookmarkData, let legacy = begin(data, accepting: { isHome($0) }) else { continue }
+                let readOnly = bookmarks.makeReadOnly(legacy.url)
+                bookmarks.stop(legacy.url)
+                guard let readOnly, let migrated = begin(readOnly, accepting: { isHome($0) }) else { continue }
+                defaults.set(readOnly, forKey: Self.homeBookmarkKey)
+                home = migrated.url
+                break
+            }
+        }
+        var rejectedSelection = false
+        if home == nil, let accountHome, let selection = requestHomeIfNeeded?(accountHome) {
+            if isHome(selection), let data = selection.bookmarkData, let grant = begin(data, accepting: { isHome($0) }) {
+                defaults.set(data, forKey: Self.homeBookmarkKey)
+                home = grant.url
+            } else {
+                rejectedSelection = true
+            }
+        }
+
+        var scoped = home.map { [$0] } ?? []
+        var readable: [URL] = []
+        var unavailable: [URL] = []
+        var retained: [AdvisoryInventoryRoot] = []
+        for root in additionalRoots {
+            if isHome(root) {
+                // Retain an invalid legacy grant for retry or removal, but never scan it as a second root.
+                if home == nil { retained.append(root) }
+                continue
+            }
+            guard let data = root.bookmarkData, let grant = begin(data, accepting: { !isHome($0) }) else {
+                unavailable.append(URL(fileURLWithPath: root.path))
+                retained.append(root)
+                continue
+            }
+            readable.append(grant.url)
+            scoped.append(grant.url)
+            if grant.stale, let refreshed = bookmarks.makeReadOnly(grant.url) {
+                retained.append(.init(path: grant.url.standardizedFileURL.path, userSelected: true, bookmarkData: refreshed))
+            } else {
+                retained.append(root)
+            }
+        }
+        if retained != additionalRoots { AgentAdvisoryRootPreferences.save(retained, defaults: defaults) }
+        let configuration = AgentAdvisoryScanConfiguration(roots: readable, unavailableRoots: unavailable,
+                                                           homeAccess: home.map { .approved($0) } ?? .unavailable)
+        let stop = bookmarks.stop
+        return ScanAccess(configuration: configuration, additionalRoots: retained, rejectedSelection: rejectedSelection,
+                          release: { [scoped] in scoped.forEach(stop) })
+    }
+
+    private func begin(_ data: Data, accepting: (URL) -> Bool) -> (url: URL, stale: Bool)? {
+        guard let grant = bookmarks.resolve(data), grant.url.isFileURL, grant.url.standardizedFileURL.path != "/",
+              bookmarks.start(grant.url) else { return nil }
+        guard accepting(grant.url), AgentAdvisoryScanner.canOpenStoreRoot(grant.url.standardizedFileURL) else {
+            bookmarks.stop(grant.url)
+            return nil
+        }
+        return grant
+    }
+}
+#endif
+
 @MainActor
 final class AgentAdvisoryModel: ObservableObject {
     enum Phase: Equatable {
@@ -20,11 +159,25 @@ final class AgentAdvisoryModel: ObservableObject {
     private var worker: Task<AgentAdvisoryScanResult, Never>?
     private var runID = UUID()
 
+    #if APP_STORE
+    @Published private(set) var homeAccessGranted = false
+    @Published private(set) var homeSelectionRejected = false
+    private let storeRoots: StoreAdvisoryRootAccess
+
+    init(analyzer: any AgentAdvisoryAnalyzing = AppleAgentAdvisoryAnalyzer(),
+         additionalRoots: [AdvisoryInventoryRoot]? = nil,
+         storeRoots: StoreAdvisoryRootAccess = .init()) {
+        self.analyzer = analyzer
+        self.storeRoots = storeRoots
+        self.additionalRoots = additionalRoots ?? AgentAdvisoryRootPreferences.selectedRoots(defaults: storeRoots.defaults)
+    }
+    #else
     init(analyzer: any AgentAdvisoryAnalyzing = AppleAgentAdvisoryAnalyzer(),
          additionalRoots: [AdvisoryInventoryRoot] = AgentAdvisoryRootPreferences.selectedRoots) {
         self.analyzer = analyzer
         self.additionalRoots = additionalRoots
     }
+    #endif
 
     func selectAnalysisMode(_ mode: AgentAdvisoryAnalysisMode) {
         guard mode != analysisMode else { return }
@@ -62,14 +215,35 @@ final class AgentAdvisoryModel: ObservableObject {
 
     var isScanning: Bool { if case .scanning = phase { return true }; return false }
 
+    #if APP_STORE
+    var homeRoot: URL? { storeRoots.accountHome }
+    var visibleAdditionalRoots: [AdvisoryInventoryRoot] { additionalRoots.filter { !storeRoots.isHome($0) } }
+    var hasSavedHomeGrant: Bool { storeRoots.hasSavedHomeGrant(in: additionalRoots) }
+
+    func removeHomeGrant() {
+        guard !isScanning else { return }
+        additionalRoots = storeRoots.removeHomeGrant(from: additionalRoots)
+        homeAccessGranted = false
+        homeSelectionRejected = false
+        clear()
+    }
+    #else
     var homeRoot: URL { FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL }
+    var visibleAdditionalRoots: [AdvisoryInventoryRoot] { additionalRoots }
+    #endif
 
     func displayPath(_ path: String) -> String {
         let canonical = URL(fileURLWithPath: path).standardizedFileURL.path
-        let home = homeRoot.path
-        if canonical == home { return "~" }
-        if canonical.hasPrefix(home + "/") {
-            return "~/" + canonical.dropFirst(home.count + 1)
+        #if APP_STORE
+        let home = homeRoot?.path
+        #else
+        let home: String? = homeRoot.path
+        #endif
+        if let home {
+            if canonical == home { return "~" }
+            if canonical.hasPrefix(home + "/") {
+                return "~/" + canonical.dropFirst(home.count + 1)
+            }
         }
         let components = canonical.split(separator: "/", omittingEmptySubsequences: true)
         if let index = components.firstIndex(of: "Users"), components.count > index + 1 {
@@ -83,41 +257,71 @@ final class AgentAdvisoryModel: ObservableObject {
     func addRoot(_ root: AdvisoryInventoryRoot) {
         guard !isScanning else { return }
         let canonical = URL(fileURLWithPath: root.path).resolvingSymlinksInPath().standardizedFileURL
+        #if APP_STORE
+        guard canonical.path != "/", !storeRoots.isHome(canonical) else { return }
+        #else
         guard canonical.path != "/", canonical.path != homeRoot.path else { return }
+        #endif
         guard !additionalRoots.contains(where: {
             URL(fileURLWithPath: $0.path).resolvingSymlinksInPath().standardizedFileURL.path == canonical.path
         }) else { return }
         additionalRoots.append(AdvisoryInventoryRoot(path: canonical.path, userSelected: true,
                                                        bookmarkData: root.bookmarkData))
         additionalRoots.sort { $0.path.localizedCaseInsensitiveCompare($1.path) == .orderedAscending }
-        AgentAdvisoryRootPreferences.save(additionalRoots)
+        saveAdditionalRoots()
         clear()
     }
 
     func removeRoot(_ root: AdvisoryInventoryRoot) {
         guard !isScanning else { return }
         additionalRoots.removeAll { $0.id == root.id }
-        AgentAdvisoryRootPreferences.save(additionalRoots)
+        saveAdditionalRoots()
         clear()
     }
 
+    private func saveAdditionalRoots() {
+        #if APP_STORE
+        AgentAdvisoryRootPreferences.save(additionalRoots, defaults: storeRoots.defaults)
+        #else
+        AgentAdvisoryRootPreferences.save(additionalRoots)
+        #endif
+    }
+
+    #if APP_STORE
+    func startConfiguredScan(requestHomeIfNeeded: ((URL) -> AdvisoryInventoryRoot?)? = nil) {
+        cancel()
+        let access = storeRoots.beginScan(additionalRoots: additionalRoots, requestHomeIfNeeded: requestHomeIfNeeded)
+        additionalRoots = access.additionalRoots
+        homeAccessGranted = access.configuration.homeAccess != .unavailable
+        homeSelectionRejected = access.rejectedSelection
+        startWorker(configuration: access.configuration, release: access.release)
+    }
+    #else
     func startConfiguredScan() {
         cancel()
+        let access = beginSecurityScopedAccess()
+        let configuration = AgentAdvisoryScanConfiguration(roots: [homeRoot] + access.readable,
+                                                            unavailableRoots: access.unavailable)
+        startWorker(configuration: configuration) { access.scoped.forEach { $0.stopAccessingSecurityScopedResource() } }
+    }
+    #endif
+
+    private func startWorker(configuration: AgentAdvisoryScanConfiguration, release: @escaping @Sendable () -> Void) {
         let token = UUID()
         runID = token
         phase = .scanning
         result = nil
-        let access = beginSecurityScopedAccess()
-        let configuration = AgentAdvisoryScanConfiguration(roots: [homeRoot] + access.readable,
-                                                            unavailableRoots: access.unavailable)
         let worker = Task.detached(priority: .utility) {
-            defer { access.scoped.forEach { $0.stopAccessingSecurityScopedResource() } }
+            defer { release() }
             return AgentAdvisoryScanner(configuration: configuration).scan()
         }
         self.worker = worker
         Task { @MainActor [weak self] in
             let value = await worker.value
             guard let self, self.runID == token, !Task.isCancelled else { return }
+            #if APP_STORE
+            if value.homeUnavailable { self.homeAccessGranted = false }
+            #endif
             self.result = value
             self.phase = .complete(value)
             self.worker = nil
@@ -139,6 +343,7 @@ final class AgentAdvisoryModel: ObservableObject {
         phase = .idle
     }
 
+    #if !APP_STORE
     private func beginSecurityScopedAccess() -> (readable: [URL], scoped: [URL], unavailable: [URL]) {
         var readable: [URL] = []
         var scoped: [URL] = []
@@ -172,6 +377,7 @@ final class AgentAdvisoryModel: ObservableObject {
         }
         return (readable, scoped, unavailable)
     }
+    #endif
 }
 
 struct AgentAdvisoriesView: View {
@@ -274,11 +480,19 @@ struct AgentAdvisoriesView: View {
         .alert(L("Allow home folder scans?"), isPresented: $requestHomeConsent) {
             Button(L("Allow scans")) {
                 homeScanConsent = true
+                #if APP_STORE
+                scanRequestingHomeAccess()
+                #else
                 model.startConfiguredScan()
+                #endif
             }
             Button(L("Not now"), role: .cancel) {}
         } message: {
+            #if APP_STORE
+            Text(L("Flowlight scans bounded Agent metadata locally. To include your home folder, choose it when macOS asks for read-only access. You can still scan additional approved folders without granting home access."))
+            #else
             Text(L("Flowlight will inspect bounded Agent metadata under ~ locally. It will not execute files, upload findings, or enter protected media folders. macOS privacy controls may still make coverage incomplete."))
+            #endif
         }
         .onChange(of: model.phase) { _, phase in
             if case .complete = phase { return }
@@ -319,10 +533,17 @@ struct AgentAdvisoriesView: View {
 
     private var scanScope: some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
+            #if APP_STORE
+            Text(L("Flowlight scans only folders you've approved. Home access is optional."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            #else
             Text(L("With your consent, Flowlight scans your home folder and any folders you add."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            #endif
             HStack(spacing: Spacing.s) {
                 Image(systemName: "house")
                     .foregroundStyle(FL.accent)
@@ -331,8 +552,25 @@ struct AgentAdvisoriesView: View {
                     .font(.caption.monospaced())
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 0)
+                #if APP_STORE
+                Text(model.homeAccessGranted ? L("Access granted") : L("Not available to scan"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                #endif
             }
-            ForEach(model.additionalRoots) { root in
+            #if APP_STORE
+            HStack(spacing: Spacing.s) {
+                if !model.homeAccessGranted { grantHomeButton }
+                if model.hasSavedHomeGrant {
+                    Button(L("Remove home access"), role: .destructive) { model.removeHomeGrant() }
+                        .buttonStyle(.bordered)
+                        .disabled(model.isScanning)
+                        .accessibilityIdentifier("advisories.agent.remove-home")
+                }
+            }
+            homeSelectionNotice
+            #endif
+            ForEach(model.visibleAdditionalRoots) { root in
                 HStack(spacing: Spacing.s) {
                     Image(systemName: "folder")
                         .foregroundStyle(FL.accent)
@@ -372,10 +610,17 @@ struct AgentAdvisoriesView: View {
         VStack(alignment: .leading, spacing: Spacing.s) {
             Label(L("Scan agent files"), systemImage: "folder.badge.gearshape")
                 .font(.callout.weight(.medium))
+            #if APP_STORE
+            Text(L("Scan bounded agent metadata in approved folders. Hidden agent folders such as .claude and .codex are included where accessible; symlinks, generated folders, and unreadable locations are skipped and reported."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            #else
             Text(L("Start an explicit bounded scan of your home folder and any additional folders you selected. Hidden agent folders such as .claude and .codex are included; symlinks, generated folders, and unreadable locations are skipped and reported."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            #endif
             Button(L("Scan configured folders")) { requestConfiguredScan() }
                 .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier("advisories.agent.scan")
@@ -544,6 +789,16 @@ struct AgentAdvisoriesView: View {
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            #if APP_STORE
+            if result.homeUnavailable {
+                Text(L("Your home folder wasn't scanned. Other approved folders can still be scanned."))
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("advisories.agent.home-unavailable")
+                grantHomeButton
+                homeSelectionNotice
+            }
+            #endif
         }
         .accessibilityIdentifier("advisories.agent.status")
     }
@@ -681,6 +936,35 @@ struct AgentAdvisoriesView: View {
         }
     }
 
+    #if APP_STORE
+    private var grantHomeButton: some View {
+        Button(L("Grant home access…"), action: scanRequestingHomeAccess)
+            .buttonStyle(.bordered)
+            .disabled(model.isScanning || model.homeRoot == nil)
+            .accessibilityIdentifier("advisories.agent.grant-home")
+    }
+
+    @ViewBuilder
+    private var homeSelectionNotice: some View {
+        if model.homeRoot == nil {
+            Text(L("The account home folder couldn't be determined."))
+                .font(.caption).foregroundStyle(.secondary)
+        } else if model.homeSelectionRejected {
+            Text(L("The selected folder couldn't be approved. Choose your account's home folder to grant access."))
+                .font(.caption).foregroundStyle(FL.warning)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("advisories.agent.home-selection-rejected")
+        }
+    }
+
+    private func scanRequestingHomeAccess() {
+        guard homeScanConsent else {
+            requestHomeConsent = true
+            return
+        }
+        model.startConfiguredScan { AdvisoryProjectFolderPicker.chooseAgentHome($0) }
+    }
+    #endif
 }
 
 private struct AgentAdvisorySeverityBadge: View {

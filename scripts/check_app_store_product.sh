@@ -127,6 +127,31 @@ check_store_entitlements() {
   require_absent "$extension_entitlements" com.apple.security.files.bookmarks.app-scope "signed Store extension"
 }
 
+check_distribution_entitlements() {
+  local app_entitlements=$1 extension_entitlements=$2 app_info=$3 extension_info=$4
+  local team extension_team app_group bundle_info entitlements
+  team=$(plist_value "$app_entitlements" com.apple.developer.team-identifier) ||
+    fail "signed Store app has no team identifier entitlement"
+  extension_team=$(plist_value "$extension_entitlements" com.apple.developer.team-identifier) ||
+    fail "signed Store extension has no team identifier entitlement"
+  [[ "$team" =~ ^[A-Z0-9]{10}$ && "$extension_team" = "$team" ]] ||
+    fail "signed Store app and extension do not declare the same valid team identifier"
+  [ "$(plist_value "$app_entitlements" com.apple.application-identifier)" = "$team.com.flowlight.app" ] &&
+    [ "$(plist_value "$extension_entitlements" com.apple.application-identifier)" = "$team.com.flowlight.app.filter" ] ||
+    fail "signed Store application identifiers do not match the signed team identifier"
+
+  app_group=$(single_array_value "$app_entitlements" com.apple.security.application-groups "signed Store app")
+  for bundle_info in "$app_info" "$extension_info"; do
+    [ "$(plist_value "$bundle_info" FLAppGroupIdentifier)" = "$app_group" ] ||
+      fail "Store app and extension Info.plist App Groups must match the signed App Group"
+  done
+  for entitlements in "$app_entitlements" "$extension_entitlements"; do
+    if plist_true "$entitlements" com.apple.security.get-task-allow || plist_true "$entitlements" get-task-allow; then
+      fail "signed Store distribution product permits debugger attachment"
+    fi
+  done
+}
+
 project_value() {
   local key=$1
   sed -n "s/^[[:space:]]*$key:[[:space:]]*\"\\([^\"]*\\)\".*/\\1/p" "$repo/project.yml"
@@ -136,9 +161,9 @@ check_product_identity() {
   local app_info=$1 extension_info=$2
   local expected_version expected_build app_version extension_version app_build extension_build app_id extension_id
   expected_version=$(project_value MARKETING_VERSION)
-  expected_build=$(project_value CURRENT_PROJECT_VERSION)
-  [ -n "$expected_version" ] && [ -n "$expected_build" ] ||
-    fail "cannot read expected Store version and build from project.yml"
+  expected_build=${EXPECTED_STORE_BUILD-$(project_value CURRENT_PROJECT_VERSION)}
+  [ -n "$expected_version" ] || fail "cannot read expected Store version from project.yml"
+  [[ "$expected_build" =~ ^[0-9]+$ ]] || fail "expected Store build must be a numeric build number"
 
   app_id=$(plist_value "$app_info" CFBundleIdentifier) || fail "Store app has no bundle identifier"
   extension_id=$(plist_value "$extension_info" CFBundleIdentifier) || fail "Store extension has no bundle identifier"
@@ -162,6 +187,23 @@ is_ad_hoc_signature() {
   local executable=$1 details
   details=$(codesign -d --verbose=4 "$executable" 2>&1) || fail "cannot inspect Store code signature"
   [[ "$details" == *"Signature=adhoc"* ]]
+}
+
+require_distribution_signature() {
+  local bundle=$1 identifier=$2 label=$3 details line
+  details=$(codesign -d --verbose=4 "$bundle" 2>&1) ||
+    fail "cannot inspect Store $label distribution signature"
+  while IFS= read -r line; do
+    case "$line" in
+      Authority=*) break ;;
+    esac
+  done <<< "$details"
+  case "$line" in
+    'Authority=Apple Distribution: '*|'Authority=3rd Party Mac Developer Application: '*|'Authority=Apple Mac OS Application Signing') ;;
+    *) fail "Store $label must carry a Mac App Store distribution signature" ;;
+  esac
+  codesign --verify --strict --all-architectures -R="identifier \"$identifier\" and anchor apple generic" "$bundle" ||
+    fail "Store $label distribution signature does not verify for $identifier"
 }
 
 make_entitlement_fixture() {
@@ -224,6 +266,13 @@ check_response_body_packaging() {
     fail "contains the Developer-only response-script helper; Store response rules replace literal bodies"
 }
 
+check_system_extension_usage() {
+  local info=$1 label=$2 usage
+  usage=$(plutil -extract NSSystemExtensionUsageDescription raw -expect string "$info" 2>/dev/null) ||
+    fail "Store $label has no string system-extension usage description"
+  [[ "$usage" =~ [^[:space:]] ]] || fail "Store $label has an empty system-extension usage description"
+}
+
 check_filter_packaging() {
   local contents=$1 extension_info=$2 provider service group
   [ -d "$contents/Library/SystemExtensions/com.flowlight.app.filter.systemextension" ] ||
@@ -232,6 +281,7 @@ check_filter_packaging() {
     fail "macOS content filters cannot be packaged as app extensions"
   [ "$(plist_value "$extension_info" CFBundlePackageType)" = SYSX ] || fail "filter is not a system extension"
   require_absent "$extension_info" NSExtension "Store system extension"
+  check_system_extension_usage "$extension_info" extension
   provider=$(plist_value "$extension_info" NetworkExtension:NEProviderClasses:com.apple.networkextension.filter-data) ||
     fail "missing filter data provider class"
   [[ "$provider" == *.FilterDataProvider ]] || fail "wrong filter data provider class"
@@ -330,6 +380,52 @@ case "${1:-}" in
     make_info_fixture "$extension_info" com.flowlight.app.filter
     check_product_identity "$app_info" "$extension_info"
     exit 0
+    ;;
+  --self-test-valid-build-override)
+    app_info="$temporary/app-info.plist"
+    extension_info="$temporary/extension-info.plist"
+    make_info_fixture "$app_info" com.flowlight.app "$(project_value MARKETING_VERSION)" 104
+    make_info_fixture "$extension_info" com.flowlight.app.filter "$(project_value MARKETING_VERSION)" 104
+    EXPECTED_STORE_BUILD=104 check_product_identity "$app_info" "$extension_info"
+    exit 0
+    ;;
+  --self-test-mismatched-build-override)
+    app_info="$temporary/app-info.plist"
+    extension_info="$temporary/extension-info.plist"
+    make_info_fixture "$app_info" com.flowlight.app "$(project_value MARKETING_VERSION)" 103
+    make_info_fixture "$extension_info" com.flowlight.app.filter "$(project_value MARKETING_VERSION)" 103
+    EXPECTED_STORE_BUILD=104 check_product_identity "$app_info" "$extension_info"
+    fail "mismatched expected build override self-test was not rejected"
+    ;;
+  --self-test-valid-distribution-entitlements|--self-test-missing-team-entitlement|--self-test-mismatched-team-entitlement|--self-test-mismatched-signed-app-group)
+    app_entitlements="$temporary/app-entitlements.plist"
+    extension_entitlements="$temporary/extension-entitlements.plist"
+    app_info="$temporary/app-info.plist"
+    extension_info="$temporary/extension-info.plist"
+    make_entitlement_fixture "$app_entitlements" "$extension_entitlements" TESTTEAM01.
+    /usr/libexec/PlistBuddy -c 'Add :com.apple.developer.team-identifier string TESTTEAM01' "$app_entitlements"
+    /usr/libexec/PlistBuddy -c 'Add :com.apple.developer.team-identifier string TESTTEAM01' "$extension_entitlements"
+    make_info_fixture "$app_info" com.flowlight.app
+    make_info_fixture "$extension_info" com.flowlight.app.filter
+    for info in "$app_info" "$extension_info"; do
+      /usr/libexec/PlistBuddy -c 'Add :FLAppGroupIdentifier string TESTTEAM01.com.flowlight.shared' "$info"
+    done
+    case "$1" in
+      --self-test-missing-team-entitlement)
+        /usr/libexec/PlistBuddy -c 'Delete :com.apple.developer.team-identifier' "$app_entitlements" ;;
+      --self-test-mismatched-team-entitlement)
+        /usr/libexec/PlistBuddy -c 'Set :com.apple.developer.team-identifier TESTTEAM02' "$extension_entitlements" ;;
+      --self-test-mismatched-signed-app-group)
+        /usr/libexec/PlistBuddy -c 'Set :FLAppGroupIdentifier TESTTEAM02.com.flowlight.shared' "$extension_info" ;;
+    esac
+    check_store_entitlements "$app_entitlements" "$extension_entitlements"
+    check_distribution_entitlements "$app_entitlements" "$extension_entitlements" "$app_info" "$extension_info"
+    [ "$1" = --self-test-valid-distribution-entitlements ] || fail "invalid distribution entitlements self-test was not rejected"
+    exit 0
+    ;;
+  --self-test-non-distribution-signature)
+    require_distribution_signature /usr/bin/true com.apple.true fixture
+    fail "non-distribution signature self-test was not rejected"
     ;;
   --self-test-stale-version)
     app_info="$temporary/app-info.plist"
@@ -430,14 +526,23 @@ if [ "${1:-}" = --self-test-missing-system-extension-install ]; then
   fail "missing system-extension install self-test was not rejected"
 fi
 
-if [ "${1:-}" = --self-test-valid-filter-packaging ]; then
-  extension="$temporary/Contents/Library/SystemExtensions/com.flowlight.app.filter.systemextension"
-  mkdir -p "$extension/Contents"
-  cp "$repo/FlowlightExtension/Info-AppStore.plist" "$extension/Contents/Info.plist"
-  /usr/libexec/PlistBuddy -c 'Set :CFBundlePackageType SYSX' "$extension/Contents/Info.plist"
-  check_filter_packaging "$temporary/Contents" "$extension/Contents/Info.plist"
-  exit 0
-fi
+case "${1:-}" in
+  --self-test-valid-filter-packaging|--self-test-missing-extension-usage|--self-test-empty-extension-usage)
+    extension="$temporary/Contents/Library/SystemExtensions/com.flowlight.app.filter.systemextension"
+    mkdir -p "$extension/Contents"
+    cp "$repo/FlowlightExtension/Info-AppStore.plist" "$extension/Contents/Info.plist"
+    /usr/libexec/PlistBuddy -c 'Set :CFBundlePackageType SYSX' "$extension/Contents/Info.plist"
+    case "$1" in
+      --self-test-missing-extension-usage)
+        plutil -remove NSSystemExtensionUsageDescription "$extension/Contents/Info.plist" ;;
+      --self-test-empty-extension-usage)
+        plutil -replace NSSystemExtensionUsageDescription -string ' ' "$extension/Contents/Info.plist" ;;
+    esac
+    check_filter_packaging "$temporary/Contents" "$extension/Contents/Info.plist"
+    [ "$1" = --self-test-valid-filter-packaging ] || fail "invalid system-extension usage self-test was not rejected"
+    exit 0
+    ;;
+esac
 
 if [ "${1:-}" = --self-test-app-extension-packaging ]; then
   mkdir -p "$temporary/Contents/PlugIns/com.flowlight.app.filter.appex"
@@ -458,19 +563,31 @@ extension_info="$extension/Contents/Info.plist"
 extract_entitlements "$app_binary" "$temporary/app-entitlements.plist" app
 extract_entitlements "$extension_binary" "$temporary/extension-entitlements.plist" extension
 allow_unexpanded_group=false
-if is_ad_hoc_signature "$app_binary" && is_ad_hoc_signature "$extension_binary"; then
-  # The unsigned CI product is re-signed ad hoc from the source entitlement plists, so Xcode has not expanded
-  # TeamIdentifierPrefix or added application identifiers. Distribution signatures must carry both identifiers.
-  allow_unexpanded_group=true
-fi
+case "${REQUIRE_STORE_DISTRIBUTION_SIGNATURE:-0}" in
+  1)
+    require_distribution_signature "$app" com.flowlight.app app
+    require_distribution_signature "$extension" com.flowlight.app.filter extension
+    ;;
+  0)
+    if is_ad_hoc_signature "$app_binary" && is_ad_hoc_signature "$extension_binary"; then
+      # The unsigned CI product is re-signed ad hoc from the source entitlement plists, so Xcode has not
+      # expanded TeamIdentifierPrefix or added application identifiers.
+      allow_unexpanded_group=true
+    fi
+    ;;
+  *) fail "REQUIRE_STORE_DISTRIBUTION_SIGNATURE must be 0 or 1" ;;
+esac
 check_store_entitlements "$temporary/app-entitlements.plist" "$temporary/extension-entitlements.plist" \
   "$allow_unexpanded_group"
+if [ "${REQUIRE_STORE_DISTRIBUTION_SIGNATURE:-0}" = 1 ]; then
+  check_distribution_entitlements "$temporary/app-entitlements.plist" "$temporary/extension-entitlements.plist" \
+    "$app_info" "$extension_info"
+fi
 
 camera_description=$(/usr/libexec/PlistBuddy -c 'Print :NSCameraUsageDescription' "$app_info" 2>/dev/null) ||
   fail "Store app has no camera activity usage description"
 [ -n "$camera_description" ] || fail "Store app has an empty camera activity usage description"
-usage=$(plist_value "$app_info" NSSystemExtensionUsageDescription) || fail "Store app has no system-extension usage description"
-[ -n "$usage" ] || fail "Store app has an empty system-extension usage description"
+check_system_extension_usage "$app_info" app
 
 # Flowlight uses Apple's TLS APIs and does not ship custom cryptography. Declaring that in the built product keeps
 # export-compliance handling deterministic instead of leaving each upload to an avoidable App Store Connect prompt.

@@ -28,10 +28,19 @@ final class ExtensionManager: NSObject, ObservableObject {
         case failed(String)
     }
 
-    private enum FilterChangeResult {
+    enum FilterChangeResult {
         case succeeded
         case failed(String)
     }
+
+    #if APP_STORE
+    /// Lets Store tests drive the real request callbacks without changing the Mac's installed filter or preferences.
+    struct StoreSystemOperations {
+        let submit: (OSSystemExtensionRequest) -> Void
+        let savePreference: (Bool, @escaping (FilterChangeResult) -> Void) -> Void
+    }
+    private let storeSystemOperations: StoreSystemOperations?
+    #endif
 
     enum State: Equatable {
         case unknown, notInstalled, awaitingApproval, installing, enabled, disabled, failed(String)
@@ -146,9 +155,19 @@ final class ExtensionManager: NSObject, ObservableObject {
     private(set) static weak var current: ExtensionManager?
 
     override init() {
+        #if APP_STORE
+        storeSystemOperations = nil
+        #endif
         super.init()
         Self.current = self
     }
+
+    #if APP_STORE
+    init(storeSystemOperations: StoreSystemOperations) {
+        self.storeSystemOperations = storeSystemOperations
+        super.init()
+    }
+    #endif
 
     /// The properties request in flight, if any. The delegate callbacks are shared with installation requests
     /// and a version check is otherwise indistinguishable from one.
@@ -208,6 +227,9 @@ final class ExtensionManager: NSObject, ObservableObject {
 
     /// Why activation cannot work right now, if anything.
     var blocker: String? {
+        #if APP_STORE
+        if storeSystemOperations != nil { return nil }
+        #endif
         if !hasEntitlement {
             #if APP_STORE
             return L("This build isn't signed with the Network Extension entitlement.")
@@ -232,7 +254,7 @@ final class ExtensionManager: NSObject, ObservableObject {
                                                                  queue: .main)
         request.delegate = self
         versionCheck = request
-        OSSystemExtensionManager.shared.submitRequest(request)
+        submitSystemRequest(request)
     }
 
     private func finishVersionCheck(_ result: VersionCheck) {
@@ -336,6 +358,16 @@ final class ExtensionManager: NSObject, ObservableObject {
         )
         request.delegate = self
         activation = request
+        submitSystemRequest(request)
+    }
+
+    private func submitSystemRequest(_ request: OSSystemExtensionRequest) {
+        #if APP_STORE
+        if let operations = storeSystemOperations {
+            operations.submit(request)
+            return
+        }
+        #endif
         OSSystemExtensionManager.shared.submitRequest(request)
     }
 
@@ -345,8 +377,32 @@ final class ExtensionManager: NSObject, ObservableObject {
         disableAndSubmitDeactivation()
     }
 
-    /// Try to clear an earlier copy by deactivating and activating. macOS may defer either operation until reboot.
+    #if APP_STORE
+    /// The diagnostic comparator tolerates missing builds and numeric prefixes. Replacing without removal is
+    /// reserved for an unambiguous, complete identity for one older active copy.
+    static func canReplaceOlderStoreFilter(_ incident: ExtensionUpdateIncident?, embeddedIdentity: String) -> Bool {
+        guard let incident, incident.kind == .identityMismatch, incident.expected == embeddedIdentity,
+              let actual = incident.actual, let actualBuild = completeNumericBuild(actual),
+              let embeddedBuild = completeNumericBuild(embeddedIdentity), actualBuild < embeddedBuild else { return false }
+        return ExtensionVersion.compare(actual, embeddedIdentity) == .orderedAscending
+    }
+
+    private static func completeNumericBuild(_ identity: String) -> Int? {
+        let parts = identity.split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.count == 2, !parts[0].isEmpty else { return nil }
+        let version = parts[0].split(separator: ".", omittingEmptySubsequences: false)
+        func parse(_ part: Substring) -> Int? {
+            guard !part.isEmpty, part.utf8.allSatisfy({ (48...57).contains($0) }) else { return nil }
+            return Int(part)
+        }
+        guard version.allSatisfy({ parse($0) != nil }) else { return nil }
+        return parse(parts[1])
+    }
+    #endif
+
+    /// Reinstall only on explicit request. macOS may defer activation or deactivation until reboot.
     func reinstall(
+        using incident: ExtensionUpdateIncident? = nil,
         approvalRequired: @escaping () -> Void = {},
         completion: @escaping (ReinstallResult) -> Void = { _ in }
     ) {
@@ -360,6 +416,14 @@ final class ExtensionManager: NSObject, ObservableObject {
         reinstalling = true
         reinstallApprovalRequired = approvalRequired
         reinstallCompletion = completion
+        #if APP_STORE
+        if Self.canReplaceOlderStoreFilter(incident, embeddedIdentity: Self.expectedExtensionVersion) {
+            // A deactivation from this bundle can target its own build, not the older registered copy. Submit
+            // activation instead so macOS sees both copies and calls the replacement delegate.
+            submitActivation()
+            return
+        }
+        #endif
         disableAndSubmitDeactivation()
     }
 
@@ -373,7 +437,7 @@ final class ExtensionManager: NSObject, ObservableObject {
                 )
                 request.delegate = self
                 self.deactivation = request
-                OSSystemExtensionManager.shared.submitRequest(request)
+                submitSystemRequest(request)
             case .failed(let message):
                 self.lifecycle.finish(.failed(message))
                 self.finishReinstall(.failed(message))
@@ -407,6 +471,12 @@ final class ExtensionManager: NSObject, ObservableObject {
     }
 
     private func saveFilterPreference(enabled: Bool, completion: @escaping (FilterChangeResult) -> Void) {
+        #if APP_STORE
+        if let operations = storeSystemOperations {
+            operations.savePreference(enabled, completion)
+            return
+        }
+        #endif
         let manager = NEFilterManager.shared()
         manager.loadFromPreferences { loadError in
             Task { @MainActor in

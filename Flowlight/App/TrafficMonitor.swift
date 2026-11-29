@@ -1225,7 +1225,7 @@ final class TrafficMonitor: ObservableObject {
         guard canReinstallExtension(using: manager) else { return }
         extensionReinstallState = .reinstalling
         status = L("Reinstalling the filter, then reconnecting…")
-        manager.reinstall(approvalRequired: { [weak self] in
+        manager.reinstall(using: extensionUpdateIncident, approvalRequired: { [weak self] in
             guard let self, self.mode == .networkExtension else { return }
             self.extensionReinstallState = .awaitingApproval
             self.status = L("Approve the filter update in System Settings, then return to Flowlight.")

@@ -109,6 +109,9 @@ struct AgentAdvisoryScanResult: Equatable, Sendable {
     var inspectedEcosystems: [String] = []
 
     var complete: Bool { sources.allSatisfy { $0.status == .complete } }
+    #if APP_STORE
+    var homeUnavailable: Bool { sources.contains { $0.root == "~" && $0.status == .permissionDenied } }
+    #endif
     var incompleteSourceCount: Int { sources.filter { $0.status != .complete }.count }
     var highestSeverity: AgentAdvisoryFinding.Severity? {
         observedEvidence.map(\.severity).max() ?? findings.map(\.severity).max()
@@ -140,8 +143,22 @@ struct AgentAdvisoryScanConfiguration: Equatable, Sendable {
     var maximumDirectoryEntries: Int = 250_000
     var unavailableRoots: [URL] = []
 
+    #if APP_STORE
+    enum HomeAccess: Equatable, Sendable {
+        case unavailable
+        /// The caller holds the security scope for the entire scan.
+        case approved(URL)
+    }
+
+    var homeAccess: HomeAccess?
+    #endif
+
     static var homeRoot: AgentAdvisoryScanConfiguration {
+        #if APP_STORE
+        AgentAdvisoryScanConfiguration(roots: [], homeAccess: .unavailable)
+        #else
         AgentAdvisoryScanConfiguration(roots: [FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL])
+        #endif
     }
 
     /// Compatibility name for older callers. The default is the user's home folder.
@@ -210,6 +227,16 @@ struct AgentAdvisoryScanner {
     ]
     private static let prunedExtensions: Set<String> = ["jsonl", "ndjson", "log", "app", "bundle", "framework", "photoslibrary"]
     private static let directoryFlags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+
+    #if APP_STORE
+    /// Probe the authorized root without listing it or following a final symlink.
+    static func canOpenStoreRoot(_ url: URL) -> Bool {
+        let descriptor = open(url.path, directoryFlags)
+        guard descriptor >= 0 else { return false }
+        close(descriptor)
+        return true
+    }
+    #endif
 
     private struct SettingsFile {
         var components: [String]
@@ -389,12 +416,21 @@ struct AgentAdvisoryScanner {
         var state = ScanState()
         var seen = Set<String>()
         var sources: [ScanSource] = []
-        let homePath = fileManager.homeDirectoryForCurrentUser.standardizedFileURL.path
-        for (roots, unavailable) in [(configuration.roots, false), (configuration.unavailableRoots, true)] {
+        #if APP_STORE
+        let approvedHome: URL?
+        if case .approved(let url) = configuration.homeAccess { approvedHome = url } else { approvedHome = nil }
+        let homePath = approvedHome?.standardizedFileURL.path
+        let readableRoots = (approvedHome.map { [$0] } ?? []) + configuration.roots
+        #else
+        let homePath: String? = fileManager.homeDirectoryForCurrentUser.standardizedFileURL.path
+        let readableRoots = configuration.roots
+        #endif
+        for (roots, unavailable) in [(readableRoots, false), (configuration.unavailableRoots, true)] {
             for requested in roots {
                 let root = requested.standardizedFileURL
                 guard seen.insert(root.path).inserted else { continue }
-                let source = ScanSource(root: root, sourceID: "root-\(sources.count + 1)", displayRoot: displayRoot(root))
+                let source = ScanSource(root: root, sourceID: "root-\(sources.count + 1)",
+                                        displayRoot: displayRoot(root, homePath: homePath))
                 sources.append(source)
                 if unavailable || !root.isFileURL || root.path == "/" {
                     source.report.status = .permissionDenied
@@ -428,8 +464,17 @@ struct AgentAdvisoryScanner {
         let evidence = state.observedEvidence
         let findings = state.findings
         let retainedBySource = findings.reduce(into: [String: Int]()) { $0[$1.sourceID, default: 0] += 1 }
+        var reports = sources.map { $0.result(retainedFindings: retainedBySource[$0.report.sourceID, default: 0]) }
+        #if APP_STORE
+        if configuration.homeAccess == .unavailable {
+            reports.insert(AgentAdvisorySourceResult(sourceID: "home", root: "~", status: .permissionDenied,
+                                                     directoriesVisited: 0, candidateFiles: 0, filesRead: 0,
+                                                     bytesRead: 0, findings: 0,
+                                                     reasons: [L("Home folder access is unavailable.")]), at: 0)
+        }
+        #endif
         return AgentAdvisoryScanResult(findings: findings,
-                                       sources: sources.map { $0.result(retainedFindings: retainedBySource[$0.report.sourceID, default: 0]) },
+                                       sources: reports,
                                        privateDataAccess: evidence.contains(where: \.hasPrivateDataAccess),
                                        untrustedContent: evidence.contains(where: \.hasUntrustedContent),
                                        externalEgress: evidence.contains(where: \.hasExternalEgress),
@@ -1061,11 +1106,12 @@ struct AgentAdvisoryScanner {
         }
     }
 
-    private func displayRoot(_ url: URL) -> String {
-        let home = fileManager.homeDirectoryForCurrentUser.standardizedFileURL.path
+    private func displayRoot(_ url: URL, homePath: String?) -> String {
         let path = url.path
-        if path == home { return "~" }
-        if path.hasPrefix(home + "/") { return "~/" + path.dropFirst(home.count + 1) }
+        if let homePath {
+            if path == homePath { return "~" }
+            if path.hasPrefix(homePath + "/") { return "~/" + path.dropFirst(homePath.count + 1) }
+        }
         var components = path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
         if let users = components.firstIndex(of: "Users"), components.count > users + 1 {
             components[users + 1] = "<user>"

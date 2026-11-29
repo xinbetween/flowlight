@@ -10,7 +10,10 @@ SCRIPT = Path(__file__).with_name("check_app_store_product.sh")
 
 class StoreProductGateTests(unittest.TestCase):
     def test_accepts_valid_entitlements_and_identity(self):
-        for fixture in ("valid-store-entitlements", "valid-ad-hoc-entitlements", "valid-product-identity", "valid-filter-packaging"):
+        for fixture in (
+            "valid-store-entitlements", "valid-ad-hoc-entitlements", "valid-distribution-entitlements",
+            "valid-product-identity", "valid-build-override", "valid-filter-packaging",
+        ):
             with self.subTest(fixture=fixture):
                 result = subprocess.run([str(SCRIPT), "--self-test-" + fixture], capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

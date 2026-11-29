@@ -70,7 +70,22 @@ final class ReplayService: ObservableObject {
     }
 
     let layout: ReplaySourceKind
+    #if APP_STORE
+    let defaultFolder: URL?
+    nonisolated static var defaultHome: URL? { StoreAccountHome.url }
+    #else
     let defaultFolder: URL
+    nonisolated static var defaultHome: URL? {
+        FileManager.default.homeDirectory(forUser: NSUserName()) ?? FileManager.default.homeDirectoryForCurrentUser
+    }
+    #endif
+    var canOfferDefaultFolder: Bool {
+        #if APP_STORE
+        layout.hasDefaultFolder && defaultFolder != nil
+        #else
+        layout.hasDefaultFolder
+        #endif
+    }
     var defaultFolderDisplayPath: String { "~/\(layout.defaultPath)" }
     private let storageURL: URL
     private let defaults: UserDefaults?
@@ -94,13 +109,17 @@ final class ReplayService: ObservableObject {
         self.init(storageURL: url, persistGrant: persistGrant, layout: layout)
     }
 
-    init(storageURL: URL, persistGrant: Bool = false,
-         home: URL = FileManager.default.homeDirectory(forUser: NSUserName()) ?? FileManager.default.homeDirectoryForCurrentUser,
+    init(storageURL: URL, persistGrant: Bool = false, home: URL? = ReplayService.defaultHome,
          defaults: UserDefaults = .standard, layout: ReplaySourceKind = .codex) {
         self.storageURL = storageURL
         self.defaults = persistGrant ? defaults : nil
         self.layout = layout
-        defaultFolder = home.appendingPathComponent(layout.defaultPath, isDirectory: true).standardizedFileURL
+        #if APP_STORE
+        defaultFolder = home?.appendingPathComponent(layout.defaultPath, isDirectory: true).standardizedFileURL
+        #else
+        defaultFolder = (home ?? FileManager.default.homeDirectoryForCurrentUser)
+            .appendingPathComponent(layout.defaultPath, isDirectory: true).standardizedFileURL
+        #endif
         loadSettings()
     }
 
@@ -135,8 +154,7 @@ final class ReplayService: ObservableObject {
                     guard service.pendingApproval === token else { return }
                     var updated = source
                     updated.path = root.path
-                    if service.layout.hasDefaultFolder, !updated.isDefault, service.samePath(root, service.defaultFolder),
-                       service.defaultAccess == .unapproved {
+                    if !updated.isDefault, service.isDefaultFolder(root), service.canPromoteDefaultFolder {
                         updated.isDefault = true
                         service.settings.defaultAccess = .approved
                     }
@@ -154,24 +172,21 @@ final class ReplayService: ObservableObject {
     }
 
     func approveDefaultFolder(_ pickerURL: URL? = nil) {
-        guard layout.hasDefaultFolder, pendingApproval == nil,
+        guard canOfferDefaultFolder, pendingApproval == nil,
               !settings.sources.contains(where: { $0.isDefault }) else { return }
-        if let pickerURL, !samePath(pickerURL, defaultFolder) {
+        if let pickerURL, !isDefaultFolder(pickerURL) {
             folderError = layout == .codex ? L("Select the default Codex folder at ~/.codex.")
                 : L("Select the default session folder at %@.", defaultFolderDisplayPath)
             return
         }
         #if APP_STORE
-        guard pickerURL != nil else {
-            settings.defaultAccess = .needsFolder
-            saveSettings()
-            publish()
-            return
-        }
-        #endif
+        guard let pickerURL else { return }
+        approve(pickerURL, isDefault: true, picked: true)
+        #else
         settings.defaultAccess = .approved
         saveSettings()
         approve(pickerURL ?? defaultFolder, isDefault: true, picked: pickerURL != nil)
+        #endif
     }
 
     func addExport(_ url: URL) {
@@ -189,7 +204,7 @@ final class ReplayService: ObservableObject {
         }
         // Selecting the official directory in the additional-folder picker is an explicit
         // approval of the official source, so it cannot be registered twice.
-        if layout.hasDefaultFolder && samePath(url, defaultFolder) { approveDefaultFolder(url) }
+        if isDefaultFolder(url) { approveDefaultFolder(url) }
         else { approve(url, isDefault: false, picked: true) }
     }
 
@@ -217,6 +232,7 @@ final class ReplayService: ObservableObject {
                         var official = existing
                         official.isDefault = true
                         service.replace(official)
+                        service.settings.defaultAccess = .approved
                         service.saveSettings()
                     } else {
                         service.folderError = service.layout.usesExportFile ? L("This session export is already connected.")
@@ -233,6 +249,7 @@ final class ReplayService: ObservableObject {
                     return
                 }
                 service.settings.sources.append(.init(storage: storage, path: root.path, isDefault: isDefault, grant: grant))
+                if isDefault { service.settings.defaultAccess = .approved }
                 service.active[storage.id] = ActiveSource(root: root, worker: worker, paused: false)
                 service.saveSettings()
             } catch {
@@ -663,8 +680,26 @@ final class ReplayService: ObservableObject {
         if state != updatedState { state = updatedState }
     }
 
+    private var canPromoteDefaultFolder: Bool {
+        #if APP_STORE
+        settings.defaultAccess != .revoked && !settings.sources.contains(where: { $0.isDefault })
+        #else
+        defaultAccess == .unapproved
+        #endif
+    }
+
     private func canonicalPath(_ url: URL) -> String { url.resolvingSymlinksInPath().standardizedFileURL.path }
-    private func samePath(_ lhs: URL, _ rhs: URL) -> Bool { canonicalPath(lhs) == canonicalPath(rhs) }
+
+    private func isDefaultFolder(_ url: URL) -> Bool {
+        guard layout.hasDefaultFolder, url.isFileURL else { return false }
+        #if APP_STORE
+        guard let defaultFolder else { return false }
+        // The picker grants access to its original URL. Compare paths without probing the expected directory.
+        return url.standardizedFileURL.path == defaultFolder.path
+        #else
+        return canonicalPath(url) == canonicalPath(defaultFolder)
+        #endif
+    }
     private func pathsOverlap(_ lhs: URL, _ rhs: URL) -> Bool {
         let a = canonicalPath(lhs), b = canonicalPath(rhs)
         return a == b || a.hasPrefix(b + "/") || b.hasPrefix(a + "/")

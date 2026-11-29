@@ -10,24 +10,42 @@ enum AdvisoryProjectFolderPicker {
 
     @MainActor
     static func chooseAgentRoot() -> AdvisoryInventoryRoot? {
+        #if APP_STORE
+        choose(message: L("Choose an additional folder for local agent settings scans."), readOnly: true)
+        #else
         choose(message: L("Choose an additional folder for local agent settings scans."))
+        #endif
+    }
+
+    #if APP_STORE
+    @MainActor
+    static func chooseAgentHome(_ home: URL) -> AdvisoryInventoryRoot? {
+        choose(message: L("Choose your home folder to allow read-only Agent Advisories scans."),
+               directory: home, readOnly: true)
+    }
+    #endif
+
+    static func readOnlyBookmark(for url: URL) -> Data? {
+        try? url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess],
+                              includingResourceValuesForKeys: nil, relativeTo: nil)
     }
 
     @MainActor
-    private static func choose(message: String) -> AdvisoryInventoryRoot? {
+    private static func choose(message: String, directory: URL? = nil, readOnly: Bool = false) -> AdvisoryInventoryRoot? {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
         panel.prompt = L("Choose")
         panel.message = message
+        if let directory { panel.directoryURL = directory }
+        if readOnly { panel.canCreateDirectories = false }
         guard panel.runModal() == .OK, let url = panel.url else { return nil }
 
         let standardizedURL = url.standardizedFileURL
-        let bookmark = try? standardizedURL.bookmarkData(
-            options: [.withSecurityScope],
-            includingResourceValuesForKeys: nil,
-            relativeTo: nil
+        // Create the bookmark from the panel URL, which carries the user's selection authorization.
+        let bookmark = readOnly ? readOnlyBookmark(for: url) : try? standardizedURL.bookmarkData(
+            options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil
         )
         return AdvisoryInventoryRoot(
             path: standardizedURL.path,

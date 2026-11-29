@@ -23,7 +23,7 @@ struct AgentSessionsPage: View {
 
     var body: some View {
         ScrollView {
-            AgentSessionsSection(onRequestAccess: replay.layout.hasDefaultFolder ? requestDefaultAccess : nil,
+            AgentSessionsSection(onRequestAccess: replay.canOfferDefaultFolder ? requestDefaultAccess : nil,
                                  onShowSettings: { showsSettings = true }, select: select)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(Spacing.l)
@@ -46,7 +46,7 @@ struct AgentSessionsPage: View {
     }
 
     private func offerDefaultAccess() {
-        guard replay.layout.hasDefaultFolder, !defaultAccessOffered,
+        guard replay.canOfferDefaultFolder, !defaultAccessOffered,
               !replay.isAddingFolder, replay.defaultAccess == .unapproved else { return }
         requestDefaultAccess()
     }
@@ -91,7 +91,14 @@ private enum ReplayFolderPicker {
     }
 
     @MainActor static func chooseDefault(using replay: ReplayService) {
-        choose(for: replay.layout, startingAt: replay.defaultFolder, message: defaultAccessMessage(using: replay)) {
+        #if APP_STORE
+        guard let folder = replay.defaultFolder else { return }
+        // Show the official folder as a selectable row, including hidden agent folders.
+        let startingFolder = folder.deletingLastPathComponent()
+        #else
+        let startingFolder = replay.defaultFolder
+        #endif
+        choose(for: replay.layout, startingAt: startingFolder, message: defaultAccessMessage(using: replay)) {
             replay.approveDefaultFolder($0)
         }
     }
@@ -147,7 +154,17 @@ struct ReplaySettingsSheet: View {
         PageSettingsSheet(title: L("Session settings"), identifier: "replay.settings") {
             Form {
                 Section {
-                    if replay.layout.hasDefaultFolder, !replay.sources.contains(where: \.isDefault) {
+                    if replay.canOfferDefaultFolder, !replay.sources.contains(where: \.isDefault) {
+                        #if APP_STORE
+                        LabeledContent(L("Default %@ folder", replay.layout.displayName), value: replay.defaultFolderDisplayPath)
+                        Text(ReplayFolderPicker.defaultAccessMessage(using: replay))
+                            .font(.caption).foregroundStyle(.secondary)
+                        Button(L("Choose %@ Folder…", replay.layout.displayName)) {
+                            ReplayFolderPicker.approveDefault(using: replay)
+                        }
+                        .disabled(replay.isAddingFolder)
+                        .accessibilityIdentifier("replay.use-default-root")
+                        #else
                         if replay.defaultAccess == .approved {
                             LabeledContent(L("Default %@ folder", replay.layout.displayName), value: replay.defaultFolderDisplayPath)
                             Button(L("Retry default %@ folder", replay.layout.displayName)) { replay.retryDefaultFolder() }
@@ -162,6 +179,7 @@ struct ReplaySettingsSheet: View {
                             .disabled(replay.isAddingFolder)
                             .accessibilityIdentifier("replay.use-default-root")
                         }
+                        #endif
                     }
                     Button(ReplayFolderPicker.addSourceTitle(using: replay)) { ReplayFolderPicker.chooseCustom(using: replay) }
                         .disabled(!replay.canAddFolder || replay.isAddingFolder)
