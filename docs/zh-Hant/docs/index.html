@@ -194,6 +194,9 @@ open build/Build/Products/Release/Flowlight.app</pre>
       </table>
       <p>代理有 1 小時的學習期，之後才開始發出新目標警示。這些都可以在<strong>警示 › 偵測設定</strong>中調整。</p>
 
+      <h2 id="session-replay">Codex 工作階段重播</h2>
+      <p>開啟 AI 代理程式 → Codex → 工作階段，並授予 Codex 資料夾存取權。選擇是否納入較早的工作階段，再開啟一個工作階段。你可以切換執行流程與關聯檢視、搜尋步驟或跟隨進行中的工作階段。Flowlight 在你的 Mac 上讀取記錄。檢查或歷史記錄中的相關流量僅供調查參考，無法證實通訊來自哪個步驟。</p>
+
       <h2 id="tools">工具與 MCP 伺服器</h2>
       <p>代理有很多工作是透過其他程序完成的：shell 工具會跑 <code>curl</code>、<code>git</code> 或 <code>npm</code>，而 MCP
         伺服器也是獨立的程序在跑。Flowlight 會沿著每個程序的上層一路追回啟動它的代理，所以那些流量會

@@ -246,6 +246,14 @@ open build/Build/Products/Release/Flowlight.app
 
  Agents get a 1-hour learning period before new-destination alerts start. Change any of this in Alerts › Detection Settings.
 
+ Codex Session Replay
+
+ Open AI Agents → Codex → Sessions and grant access to your Codex folder. Choose whether to include older sessions, then open a session to browse its dated timeline. Use Execution flow to follow recorded steps, Relationships to see recorded tools and destinations, or Search steps to find an event. For a session with new activity, Follow live tracks incoming events.
+
+ Select a step to see its available recorded content and potential findings. Nearby links open retained Inspect or History records with matching time, agent and destination. Use those records as leads. They do not establish which step generated the traffic.
+
+ Replay reads supported records on this Mac and indexes a limited set of metadata locally. Recorded excerpts are read on demand from the authorized source. Playback never resumes the agent, executes recorded commands, or repeats network requests. You can revoke access from the Sessions view.
+
  Tools & MCP servers
 
  Agents do much of their work through other processes: a shell tool runs curl, git or npm, and MCP
@@ -979,6 +987,16 @@ Open-source network intelligence · macOS 15+ · GPL-3.0 · No usage telemetry
  Enforce OptionalEnable the Network Extension to refuse connections that match your policies, including traffic outside an agent’s allowlist.
 
  Inspect OptionalRoute selected apps through a local HTTPS proxy. Review supported requests and linked tool calls, and apply tool guardrails to compatible providers.
+
+ New in 0.19.0 · Session Replay
+
+ See what happened in a Codex session
+
+ Follow the execution flow, search for a step, and review recorded messages, tool calls, and results. When Flowlight finds nearby traffic records, open them in Inspect or History to investigate further.
+
+ A synthetic Codex session. Replay is read-only and runs locally after you grant access to your Codex folder. Nearby traffic links don’t verify which step generated the traffic.
+
+ How to replay a Codex session
 
  Always monitor an agent: Flowlight writes the proxy into the agent's own settings so it routes through on every launch, and says what it's keeping — stop any of it in a click. Shown with demo data.
 

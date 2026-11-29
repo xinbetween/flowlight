@@ -195,6 +195,9 @@ open build/Build/Products/Release/Flowlight.app</pre>
       </table>
       <p>Les agents bénéficient d’une période d’apprentissage d’1 heure avant les premières alertes de nouvelle destination. Modifiez tout cela dans <strong>Alertes › Réglages de détection</strong>.</p>
 
+      <h2 id="session-replay">Relecture des sessions Codex</h2>
+      <p>Ouvrez Agents IA → Codex → Sessions et autorisez l’accès au dossier Codex. Choisissez si vous souhaitez inclure les anciennes sessions, puis ouvrez-en une. Alternez entre le déroulement et les relations, recherchez une étape ou suivez une session active. Flowlight lit les données sur votre Mac. Le trafic associé dans Inspection ou Historique sert de piste sans établir quelle étape l’a généré.</p>
+
       <h2 id="tools">Outils &amp; serveurs MCP</h2>
       <p>Les agents font une grande part de leur travail via d’autres processus&nbsp;: un outil shell lance <code>curl</code>, <code>git</code> ou <code>npm</code>, et les serveurs
         MCP tournent comme des processus à part. Flowlight remonte les parents de chaque processus jusqu’à l’agent qui l’a lancé, pour que ce trafic soit

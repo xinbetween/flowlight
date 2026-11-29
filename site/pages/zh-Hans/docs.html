@@ -123,6 +123,9 @@ open build/Build/Products/Release/Flowlight.app</pre>
       </table>
       <p>代理有 1 小时学习期，之后才开始发新目标警报。这些都可以在<strong>警报 › 检测设置</strong>里更改。</p>
 
+      <h2 id="session-replay">Codex 会话回放</h2>
+      <p>打开 AI 代理 → Codex → 会话，并授予 Codex 文件夹访问权限。选择是否纳入较早的会话，然后打开一个会话。你可以切换执行流程和关系视图、搜索步骤或跟随正在运行的会话。Flowlight 在你的 Mac 上读取记录。检查或历史记录中的相关流量仅供调查参考，无法证实通信来自哪个步骤。</p>
+
       <h2 id="tools">工具与 MCP 服务器</h2>
       <p>代理的许多工作是通过其他进程完成的：shell 工具会运行 <code>curl</code>、<code>git</code> 或 <code>npm</code>，MCP
         服务器则作为独立进程运行。Flowlight 会沿着每个进程的父进程追回启动它的代理，于是那些流量都算作该代理的。在<strong>AI 代理</strong>里，
