@@ -248,11 +248,11 @@ open build/Build/Products/Release/Flowlight.app
 
  Codex Session Replay
 
- Open AI Agents → Codex → Sessions and grant access to your Codex folder. Choose whether to include older sessions, then open a session to browse its dated timeline. Use Execution flow to follow recorded steps, Relationships to see recorded tools and destinations, or Search steps to find an event. For a session with new activity, Follow live tracks incoming events.
+ In Settings → Data & Privacy → Session Replay, choose whether to include existing sessions, then select your Codex folder. Open AI Agents → Codex → Sessions and choose a session. Use Execution flow to follow recorded steps, Relationships to see recorded tools and destinations, or Search steps to find an event. For a session with new activity, Follow live tracks incoming events.
 
- Select a step to see its available recorded content and potential findings. Nearby links open retained Inspect or History records with matching time, agent and destination. Use those records as leads. They do not establish which step generated the traffic.
+ Select a step to see its available recorded content and potential findings. Nearby links open retained Inspect or History records with matching time, agent and destination. Attribution to an individual step is unverified.
 
- Replay reads supported records on this Mac and indexes a limited set of metadata locally. Recorded excerpts are read on demand from the authorized source. Playback never resumes the agent, executes recorded commands, or repeats network requests. You can revoke access from the Sessions view.
+ Replay reads supported records on this Mac and indexes a limited set of metadata locally. Recorded excerpts are read on demand from the authorized source. Playback is read-only. Use Remove Codex access in Settings to revoke the permission and clear the local index.
 
  Tools & MCP servers
 
