@@ -251,12 +251,14 @@ struct CaptureView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L("The update installed, but macOS is still running the previous filter — it keeps the earlier copies until they're cleared, and one of them holds the slot the new filter needs."))
                 .fixedSize(horizontal: false, vertical: true)
-            #if APP_STORE
-            Text(L("Reinstall the filter to finish the update without restarting. If macOS still holds the old copy, restart your Mac."))
-            #else
-            Text(L("Reinstall the filter to clear them now without restarting, or restart your Mac (Apple menu › Restart) to finish the update. Until then, Flowlight keeps capturing with the sampler."))
-            #endif
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Group {
+                #if APP_STORE
+                Text(L("Reinstall the filter to finish the update without restarting. If macOS still holds the old copy, restart your Mac."))
+                #else
+                Text(L("Reinstall the filter to clear them now without restarting, or restart your Mac (Apple menu › Restart) to finish the update. Until then, Flowlight keeps capturing with the sampler."))
+                #endif
+            }
+            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Button(L("Reinstall Filter")) { extensionManager.reinstall() }
                 .buttonStyle(.borderedProminent).controlSize(.small)
                 .disabled(!extensionManager.hasEntitlement)
