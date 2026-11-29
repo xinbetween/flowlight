@@ -184,7 +184,7 @@ final class CodexReplayIngestor {
                                    eventCount: best.checkpoint.eventCount,
                                    coverage: .init(issues: sessionIssues),
                                    metadata: best.checkpoint.sessionMetadata?.ifPresent,
-                                   isLive: nextLastAppend[revision] != nil))
+                                   isLive: nextLastAppend[revision] != nil, sourceID: grant.id))
         }
         let unambiguousIDs = Set(summaries.filter { candidates[$0.id]?.count == 1 }.map(\.id))
         let titles = try Self.titles(in: source, for: unambiguousIDs, grant: grant, cancellation: cancellation)

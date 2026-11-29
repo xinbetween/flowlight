@@ -50,35 +50,6 @@ private extension ContinuousClock.Instant {
     }
 }
 
-/// The approved archive is a separate source from traffic and local workspace discovery.
-struct AgentSessionsShortcut: View {
-    static let codexID = "codex"
-
-    @EnvironmentObject private var replay: ReplayService
-    @EnvironmentObject private var nav: AppNavigation
-    let inventory: [AgentInventoryItem]
-
-    static func supportsReplay(for identities: [String]) -> Bool {
-        identities.contains { AgentCatalog.sameAgentIdentity($0, codexID) }
-    }
-
-    static func openAction(hasFolderAccess: Bool, inventory: [AgentInventoryItem],
-                           navigation: AppNavigation) -> (@MainActor () -> Void)? {
-        guard hasFolderAccess, !inventory.contains(where: { supportsReplay(for: $0.identities) }) else { return nil }
-        return { navigation.openAgentDetail(codexID, tab: .sessions) }
-    }
-
-    var body: some View {
-        if let open = Self.openAction(hasFolderAccess: replay.grantedRoot != nil, inventory: inventory,
-                                      navigation: nav) {
-            Button(action: open) {
-                Label(L("Session Replay"), systemImage: "play.rectangle")
-            }
-            .accessibilityIdentifier("agents.open-session-replay")
-        }
-    }
-}
-
 /// Every AI agent Flowlight can account for on this Mac, whether installed, configured, or observed.
 struct AgentsView: View {
     @EnvironmentObject var monitor: TrafficMonitor
@@ -112,11 +83,11 @@ struct AgentsView: View {
 
     var body: some View {
         Group {
-            if let sessionID = nav.replaySessionID {
+            if let route = nav.replaySessionRoute {
                 let identities = snapshot.inventory.first { $0.id == nav.agentDetailPath.last }?.trafficIdentities ?? []
-                SessionReplayView(sessionID: sessionID,
-                                  trafficIdentities: identities.isEmpty ? [AgentSessionsShortcut.codexID] : identities)
-                    .id(sessionID)
+                SessionReplayView(route: route,
+                                  trafficIdentities: identities.isEmpty ? ["codex"] : identities)
+                    .id(route)
                     .navigationTitle(L("Session Replay"))
                     .mainPageActions(for: .agents)
             } else if let id = nav.agentDetailPath.last {
@@ -161,7 +132,6 @@ struct AgentsView: View {
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
-            AgentSessionsShortcut(inventory: inventory)
             if loadStatus != .ready {
                 Text(loadStatus == .failed ? L("Could not load agent activity.")
                      : L("Loading agent activity…"))
@@ -203,7 +173,9 @@ struct AgentsView: View {
         // Identity is safe to reuse during traffic reloads, but summaries and policy evidence are scope-specific.
         let routeItem = snapshot.inventory.first { $0.id == id }
         let item = loaded ? routeItem : nil
-        let supportsReplay = AgentSessionsShortcut.supportsReplay(for: routeItem?.identities ?? [id])
+        let supportsReplay = (routeItem?.identities ?? [id]).contains {
+            AgentCatalog.sameAgentIdentity($0, "codex")
+        }
         let showingSessions = supportsReplay && nav.agentDetailTab == .sessions
         let showPinnedDetail = pinnedDetail && !showingSessions
         return Group {
@@ -216,13 +188,8 @@ struct AgentsView: View {
                         Divider()
                     }
                     if showingSessions {
-                        ScrollView {
-                            AgentSessionsSection(supportsLocalReplay: true, select: { nav.openAgentSession($0) })
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(Spacing.l)
-                        }
-                        .id(id)
-                        .accessibilityIdentifier("agents.sessions-page")
+                        AgentSessionsPage(select: { nav.openAgentSession($0) })
+                            .id(id)
                     } else {
                         trafficDetail(item, tab: nav.agentDetailTab, supportsReplay: supportsReplay)
                     }

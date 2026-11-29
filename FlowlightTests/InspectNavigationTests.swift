@@ -39,11 +39,18 @@ final class InspectNavigationTests: XCTestCase {
     func testReplayInspectCarriesFixedBoundsAndReturnsToTheSelectedStepAndSessions() throws {
         let nav = AppNavigation()
         let sessionID = UUID()
+        let session = ReplaySessionRoute(sourceID: UUID(), sessionID: sessionID)
+        let otherCopy = ReplaySessionRoute(sourceID: UUID(), sessionID: sessionID)
         let interval = DateInterval(start: Date(timeIntervalSince1970: 100), duration: 120)
         nav.show(.agents)
         nav.openAgentDetail("codex")
         nav.agentDetailTab = .sessions
-        nav.openAgentSession(sessionID)
+        nav.openAgentSession(otherCopy)
+        nav.replayReturnStepID = "step-in-other-copy"
+        nav.openAgentSession(session)
+        XCTAssertEqual(nav.replaySessionRoute, session)
+        XCTAssertNotEqual(nav.replaySessionRoute, otherCopy)
+        XCTAssertNil(nav.replayReturnStepID)
         nav.replayReturnStepID = "step-42"
 
         nav.showInspect(appIDs: ["agent", "agent-alias"], appName: "Agent", host: "api.example.com",
@@ -66,11 +73,11 @@ final class InspectNavigationTests: XCTestCase {
         XCTAssertEqual(nav.selection, .agents)
         XCTAssertEqual(nav.agentDetailPath, ["codex"])
         XCTAssertEqual(nav.agentDetailTab, .sessions)
-        XCTAssertEqual(nav.replaySessionID, sessionID)
+        XCTAssertEqual(nav.replaySessionRoute, session)
         XCTAssertEqual(nav.replayReturnStepID, "step-42")
 
         nav.goBackInAgents()
-        XCTAssertNil(nav.replaySessionID)
+        XCTAssertNil(nav.replaySessionRoute)
         XCTAssertNil(nav.replayReturnStepID)
         XCTAssertEqual(nav.agentDetailTab, .sessions)
         nav.goBackInAgents()
@@ -108,7 +115,7 @@ final class InspectNavigationTests: XCTestCase {
         XCTAssertFalse(nav.fullyAppliesFocus(scope))
 
         nav.agentDetailTab = .overview
-        nav.openAgentSession(UUID())
+        nav.openAgentSession(ReplaySessionRoute(sourceID: UUID(), sessionID: UUID()))
         XCTAssertFalse(nav.fullyAppliesFocus(scope))
         nav.goBackInAgents()
         XCTAssertTrue(nav.fullyAppliesFocus(scope))

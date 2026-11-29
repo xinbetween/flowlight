@@ -57,6 +57,20 @@ struct CodexRolloutSource: Sendable {
         close(fd)
     }
 
+    /// Verify that the default location is a usable store before saving its approval.
+    func validateSessionDirectory(checkCancellation: () throws -> Void) throws {
+        let rootFD = try openValidatedRoot(checkCancellation: checkCancellation)
+        defer { close(rootFD) }
+        for tree in ["sessions", "archived_sessions"] {
+            try checkCancellation()
+            let fd = openat(rootFD, tree, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+            guard fd >= 0 else { continue }
+            defer { close(fd) }
+            if try Self.info(fd).st_dev == identity.device { return }
+        }
+        throw AccessError.unavailable
+    }
+
     func discover(maximumEntries: Int, maximumFiles: Int, cancellation: TrafficReadCancellation) throws -> Inventory {
         let rootFD = try openValidatedRoot(checkCancellation: cancellation.check)
         defer { close(rootFD) }

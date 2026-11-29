@@ -1,50 +1,89 @@
 import AppKit
 import SwiftUI
 
-struct ReplaySettingsSection: View {
+struct AgentSessionsPage: View {
     @EnvironmentObject private var replay: ReplayService
-    @State private var includeHistory = false
-    @State private var confirmClear = false
-    @State private var confirmRevoke = false
+    @AppStorage("FLReplayDefaultAccessOffered") private var defaultAccessOffered = false
+    #if !APP_STORE
+    @State private var requestsDefaultAccess = false
+    #endif
+    @State private var showsSettings = false
+    let select: (ReplaySessionRoute) -> Void
 
     var body: some View {
-        Section {
-            Toggle(L("Include existing sessions"), isOn: $includeHistory)
-                .disabled(replay.grantedRoot != nil)
-            if let root = replay.grantedRoot {
-                LabeledContent(L("Codex folder"), value: root.path)
-                    .lineLimit(2)
-                LabeledContent(L("Source status"), value: replay.state.displayTitle)
-                if !replay.coverage.issues.isEmpty {
-                    Text(replay.coverage.displaySummary).font(.caption).foregroundStyle(.secondary)
-                }
-                Button(L("Refresh replay index")) { replay.refresh() }
-                Button(L("Clear Replay Data…"), role: .destructive) { confirmClear = true }
-                    .confirmationDialog(L("Clear the local replay index?"), isPresented: $confirmClear) {
-                        Button(L("Clear Replay Data"), role: .destructive) { replay.clearReplayData() }
-                    } message: {
-                        Text(L("The original Codex files will stay on disk. Refresh resumes indexing from the latest records."))
-                    }
-                Button(L("Remove Codex access…"), role: .destructive) { confirmRevoke = true }
-                    .confirmationDialog(L("Remove access and delete indexed Codex sessions?"), isPresented: $confirmRevoke) {
-                        Button(L("Remove Codex access"), role: .destructive) { replay.revokeCodexAccess() }
-                    }
-            } else {
-                Button(L("Choose Codex Folder…"), action: chooseFolder)
-                    .accessibilityIdentifier("replay.choose-root")
-                if replay.state != .disabled {
-                    Text(replay.state.displayTitle).font(.caption).foregroundStyle(.secondary)
-                }
-            }
-        } header: {
-            Text(L("Session Replay"))
-        } footer: {
-            Text(L("Choose the local Codex folder that contains sessions or archived_sessions. Flowlight stores event metadata on this Mac. Prompt text, commands, and tool output are excluded."))
-                .font(.caption).foregroundStyle(.secondary)
+        ScrollView {
+            AgentSessionsSection(supportsLocalReplay: true, onRequestAccess: requestDefaultAccess,
+                                 onShowSettings: { showsSettings = true }, select: select)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(Spacing.l)
+        }
+        .accessibilityIdentifier("agents.sessions-page")
+        .sheet(isPresented: $showsSettings) { ReplaySettingsSheet() }
+        .task {
+            replay.openSessions()
+            offerDefaultAccess()
+        }
+        .onChange(of: replay.isAddingFolder) { _, _ in offerDefaultAccess() }
+        #if !APP_STORE
+        .alert(L("Allow access to Codex sessions?"), isPresented: $requestsDefaultAccess) {
+            Button(L("Allow Read Access")) { replay.approveDefaultFolder() }
+            Button(L("Not now"), role: .cancel) {}
+        } message: {
+            Text(ReplayFolderPicker.defaultAccessMessage(replay.defaultFolder))
+        }
+        #endif
+    }
+
+    private func offerDefaultAccess() {
+        guard !defaultAccessOffered, !replay.isAddingFolder, replay.defaultAccess == .unapproved else { return }
+        requestDefaultAccess()
+    }
+
+    private func requestDefaultAccess() {
+        guard !replay.isAddingFolder else { return }
+        defaultAccessOffered = true
+        #if APP_STORE
+        ReplayFolderPicker.chooseDefault(using: replay)
+        #else
+        if replay.defaultAccess == .needsFolder {
+            ReplayFolderPicker.chooseDefault(using: replay)
+        } else {
+            requestsDefaultAccess = true
+        }
+        #endif
+    }
+}
+
+private enum ReplayFolderPicker {
+    static func defaultAccessMessage(_ folder: URL) -> String {
+        L("Allow Flowlight to read saved and new sessions in %@ and index event metadata on this Mac. Recorded content is read from Codex files when opened and is never uploaded.", folder.path)
+    }
+
+    @MainActor static func approveDefault(using replay: ReplayService) {
+        #if APP_STORE
+        chooseDefault(using: replay)
+        #else
+        if replay.defaultAccess == .needsFolder {
+            chooseDefault(using: replay)
+        } else {
+            replay.approveDefaultFolder()
+        }
+        #endif
+    }
+
+    @MainActor static func chooseDefault(using replay: ReplayService) {
+        choose(startingAt: replay.defaultFolder, message: defaultAccessMessage(replay.defaultFolder)) {
+            replay.approveDefaultFolder($0)
         }
     }
 
-    private func chooseFolder() {
+    @MainActor static func chooseCustom(using replay: ReplayService) {
+        choose(startingAt: nil,
+               message: L("Choose a Codex folder to index saved and new sessions on this Mac.")) { replay.addFolder($0) }
+    }
+
+    @MainActor private static func choose(startingAt folder: URL?, message: String,
+                                          select: @escaping @MainActor (URL) -> Void) {
         let panel = NSOpenPanel()
         panel.title = L("Choose Codex Folder")
         panel.prompt = L("Allow Read Access")
@@ -53,12 +92,112 @@ struct ReplaySettingsSection: View {
         panel.canCreateDirectories = false
         panel.allowsMultipleSelection = false
         panel.showsHiddenFiles = true
-        panel.message = L("Select the Codex folder containing sessions or archived_sessions.")
-        let backfill = includeHistory
+        panel.directoryURL = folder
+        panel.message = message
         panel.begin { response in
-            guard response == .OK, let root = panel.url else { return }
-            replay.grantCodexAccess(to: root, backfill: backfill)
+            guard response == .OK, let url = panel.url else { return }
+            select(url)
         }
+    }
+}
+
+struct ReplaySettingsSheet: View {
+    @EnvironmentObject private var replay: ReplayService
+
+    var body: some View {
+        PageSettingsSheet(title: L("Session settings"), identifier: "replay.settings") {
+            Form {
+                Section {
+                    if !replay.sources.contains(where: \.isDefault) {
+                        if replay.defaultAccess == .approved {
+                            LabeledContent(L("Default Codex folder"), value: replay.defaultFolder.path)
+                            Button(L("Retry default Codex folder")) { replay.retryDefaultFolder() }
+                                .disabled(replay.isAddingFolder)
+                                .accessibilityIdentifier("replay.retry-default-root")
+                        } else {
+                            Text(ReplayFolderPicker.defaultAccessMessage(replay.defaultFolder))
+                                .font(.caption).foregroundStyle(.secondary)
+                            Button(replay.defaultAccess == .needsFolder ? L("Choose Codex Folder…") : L("Allow session access")) {
+                                ReplayFolderPicker.approveDefault(using: replay)
+                            }
+                            .disabled(replay.isAddingFolder)
+                            .accessibilityIdentifier("replay.use-default-root")
+                        }
+                    }
+                    Button(L("Add Codex Folder…")) { ReplayFolderPicker.chooseCustom(using: replay) }
+                        .disabled(!replay.canAddFolder || replay.isAddingFolder)
+                        .accessibilityIdentifier("replay.add-folder")
+                    if replay.isAddingFolder { ProgressView().controlSize(.small) }
+                    if let error = replay.folderError {
+                        Text(error).font(.caption).foregroundStyle(FL.critical)
+                    }
+                } header: {
+                    Text(L("Session folders"))
+                } footer: {
+                    if replay.sources.contains(where: { !$0.includesHistory }) {
+                        Text(L("Use Include saved sessions to index older records from a source that is set to new activity only."))
+                    }
+                }
+                ForEach(replay.sources) { source in
+                    ReplayFolderSection(source: source)
+                }
+            }
+            .formStyle(.grouped)
+        }
+    }
+}
+
+private struct ReplayFolderSection: View {
+    @EnvironmentObject private var replay: ReplayService
+    let source: ReplayFolderStatus
+    @State private var confirmsClear = false
+    @State private var confirmsHistory = false
+    @State private var confirmsRemoval = false
+
+    var body: some View {
+        Section {
+            LabeledContent(L("Codex folder")) {
+                Text(verbatim: source.path).textSelection(.enabled)
+            }
+            LabeledContent(L("Source status"), value: source.state.displayTitle)
+            if source.paused {
+                Text(L("Paused after clearing replay data")).font(.caption).foregroundStyle(.secondary)
+            } else if !source.includesHistory {
+                Text(L("New activity only")).font(.caption).foregroundStyle(.secondary)
+            }
+            Button(L("Refresh replay index")) { replay.refresh(source.id) }
+            if !source.includesHistory || source.paused {
+                Button(L("Include saved sessions…")) { confirmsHistory = true }
+                    .confirmationDialog(L("Index saved sessions from this folder?"), isPresented: $confirmsHistory) {
+                        Button(L("Include saved sessions")) { replay.includeHistory(for: source.id) }
+                    } message: {
+                        Text(L("Flowlight will index existing session metadata from %@ on this Mac.", source.path))
+                    }
+            }
+            Button(L("Clear Replay Data…"), role: .destructive) { confirmsClear = true }
+                .confirmationDialog(L("Clear the local replay index for this folder?"), isPresented: $confirmsClear) {
+                    Button(L("Clear Replay Data"), role: .destructive) { replay.clearReplayData(for: source.id) }
+                } message: {
+                    Text(L("The original Codex files will stay on disk. Refresh resumes indexing from the latest records."))
+                }
+            if confirmsRemoval {
+                VStack(alignment: .leading, spacing: Spacing.s) {
+                    Text(L("Remove access and delete indexed sessions for this folder?"))
+                        .font(.callout)
+                    HStack {
+                        Button(L("Cancel")) { confirmsRemoval = false }
+                        Button(L("Remove Folder"), role: .destructive) { replay.removeFolder(source.id) }
+                            .accessibilityIdentifier("replay.confirm-remove-folder")
+                    }
+                }
+            } else {
+                Button(L("Remove Folder…"), role: .destructive) { confirmsRemoval = true }
+                    .accessibilityIdentifier("replay.remove-folder.\(source.id.uuidString)")
+            }
+        } header: {
+            Text(source.isDefault ? L("Default Codex folder") : L("Additional Codex folder"))
+        }
+        .disabled(replay.isAddingFolder)
     }
 }
 
@@ -66,7 +205,9 @@ struct AgentSessionsSection: View {
     @EnvironmentObject private var replay: ReplayService
     var supportsLocalReplay: Bool
     var onShowAll: (() -> Void)? = nil
-    var select: (UUID) -> Void
+    var onRequestAccess: (() -> Void)? = nil
+    var onShowSettings: (() -> Void)? = nil
+    var select: (ReplaySessionRoute) -> Void
     @State private var visibleCount = 8
 
     private var isPreview: Bool { onShowAll != nil }
@@ -83,37 +224,53 @@ struct AgentSessionsSection: View {
                 if let onShowAll {
                     Button(L("All sessions"), action: onShowAll).buttonStyle(.link)
                         .accessibilityIdentifier("agents.all-sessions")
-                } else if supportsLocalReplay, replay.grantedRoot != nil {
-                    Text(replay.state.displayTitle).font(.caption).foregroundStyle(.secondary)
+                } else {
+                    if supportsLocalReplay, replay.state != .disabled {
+                        Text(replay.state.displayTitle).font(.caption).foregroundStyle(.secondary)
+                    }
+                    if let onShowSettings {
+                        PageSettingsButton(title: L("Session settings"), identifier: "replay.open-settings", action: onShowSettings)
+                            .buttonStyle(.borderless)
+                    }
                 }
             }
             if !supportsLocalReplay {
                 Text(L("Local session replay is available for Codex."))
                     .font(.callout).foregroundStyle(.secondary)
-            } else if replay.grantedRoot == nil {
-                Text(L("Grant Flowlight access to a Codex folder in Data & Privacy to see its recorded sessions."))
-                    .font(.callout).foregroundStyle(.secondary)
-                SettingsLink { Text(L("Open Settings")) }.buttonStyle(.link)
             } else {
                 if !isPreview {
-                    Text(L("Sessions come from the approved Codex folder and are independent of traffic filters."))
+                    Text(L("Sessions come from approved Codex folders and are independent of traffic filters."))
                         .font(.caption).foregroundStyle(.secondary)
                     if !replay.coverage.issues.isEmpty {
                         Text(replay.coverage.displaySummary).font(.caption).foregroundStyle(.secondary)
                     }
+                    if let error = replay.folderError {
+                        Text(error).font(.caption).foregroundStyle(FL.critical)
+                    }
+                    if let onRequestAccess, replay.defaultAccess != .approved, !replay.isAddingFolder {
+                        let needsFolder = replay.defaultAccess == .needsFolder
+                        Button(needsFolder ? L("Choose Codex Folder…") : L("Allow session access"), action: onRequestAccess)
+                            .accessibilityIdentifier(needsFolder ? "replay.choose-root" : "replay.allow-access")
+                    }
                 }
                 if sessions.isEmpty {
-                    if replay.state == .indexing {
+                    if replay.state == .indexing || !isPreview && replay.isAddingFolder {
                         ProgressView(L("Indexing sessions…")).controlSize(.small)
+                    } else if isPreview {
+                        Text(L("Open Sessions to see recorded Codex sessions."))
+                            .font(.callout).foregroundStyle(.secondary)
+                    } else if replay.sources.isEmpty && replay.defaultAccess != .approved {
+                        Text(L("No Codex folders are connected. Manage folder access in Session settings."))
+                            .font(.callout).foregroundStyle(.secondary)
                     } else {
                         Text(L("No replayable events in the index."))
                             .font(.callout).foregroundStyle(.secondary)
                     }
                 } else {
                     LazyVStack(spacing: 0) {
-                        ForEach(sessions) { session in
+                        ForEach(sessions, id: \.route) { session in
                             sessionRow(session)
-                            if session.id != sessions.last?.id { Divider().padding(.leading, 34) }
+                            if session.route != sessions.last?.route { Divider().padding(.leading, 34) }
                         }
                     }
                     if !isPreview && visibleCount < ordered.count {
@@ -125,7 +282,7 @@ struct AgentSessionsSection: View {
     }
 
     private func sessionRow(_ session: ReplaySessionSummary) -> some View {
-        Button { select(session.id) } label: {
+        Button { select(session.route) } label: {
             HStack(spacing: Spacing.m) {
                 Image(systemName: "play.rectangle").foregroundStyle(FL.accent)
                 VStack(alignment: .leading, spacing: 3) {
@@ -136,6 +293,8 @@ struct AgentSessionsSection: View {
                     if session.metadata?.title != nil {
                         Text(session.replayDateTitle).font(.caption).foregroundStyle(.secondary)
                     }
+                    Label(session.sourceName, systemImage: "folder")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                     if !isPreview && !session.coverage.issues.isEmpty {
                         Text(session.coverage.displaySummary)
                             .font(.caption).foregroundStyle(.secondary).lineLimit(2)
@@ -150,14 +309,14 @@ struct AgentSessionsSection: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("replay.open.\(session.id.uuidString)")
+        .accessibilityIdentifier("replay.open.\(session.route.sourceID.uuidString).\(session.id.uuidString)")
     }
 }
 
 struct SessionReplayView: View {
     @EnvironmentObject private var replay: ReplayService
     @EnvironmentObject private var nav: AppNavigation
-    let sessionID: UUID
+    let route: ReplaySessionRoute
     let trafficIdentities: [String]
 
     @State private var events: [ReplayEvent] = []
@@ -190,7 +349,7 @@ struct SessionReplayView: View {
     }
 
     private var session: ReplaySessionSummary? {
-        replay.sessions.first { $0.id == sessionID }
+        replay.sessions.first { $0.route == route }
     }
 
     var body: some View {
@@ -446,6 +605,7 @@ struct SessionReplayView: View {
 
     @ViewBuilder private func sessionFacts(_ session: ReplaySessionSummary) -> some View {
         Label(L("%lld events", session.eventCount), systemImage: "list.bullet")
+        Label(session.sourceName, systemImage: "folder").lineLimit(1).truncationMode(.middle)
         if let origin = session.metadata?.origin { Label(sessionOrigin(origin), systemImage: "macwindow") }
         if let version = session.metadata?.clientVersion {
             Label(L("Client %@", version), systemImage: "number")
@@ -628,7 +788,7 @@ struct SessionReplayView: View {
             }
             if let session, event.kind == .userMessage || event.kind == .assistantMessage
                 || event.kind == .toolCall || event.kind == .toolResult {
-                ReplayRecordedContent(sessionID: sessionID, revision: session.sourceRevision, stepID: event.id,
+                ReplayRecordedContent(route: route, revision: session.sourceRevision, stepID: event.id,
                                       pairedStepID: counterpart.map { events[$0].id }, pairedPosition: counterpart,
                                       isMessage: event.kind == .userMessage || event.kind == .assistantMessage)
             }
@@ -638,7 +798,7 @@ struct SessionReplayView: View {
                 let directLabels = Set(own.filter { $0.kind == .domain }.map(\.label))
                 let labels = directLabels.isEmpty ? Set(paired.filter { $0.kind == .domain }.map(\.label)) : directLabels
                 if !labels.isEmpty {
-                    ReplayNearbyEvidence(sessionID: sessionID, revision: session.sourceRevision, stepID: event.id,
+                    ReplayNearbyEvidence(route: route, revision: session.sourceRevision, stepID: event.id,
                                          time: timestamp, labels: labels, identities: trafficIdentities)
                 }
             }
@@ -772,7 +932,7 @@ struct SessionReplayView: View {
         let request = UUID()
         loadID = request
         isLoading = true
-        let page = await replay.events(for: sessionID, offset: offset, limit: limit,
+        let page = await replay.events(for: route, offset: offset, limit: limit,
                                        expectedSourceRevision: snapshot.sourceRevision)
         guard !Task.isCancelled, loadID == request, session?.sourceRevision == snapshot.sourceRevision else { return }
         isLoading = false
@@ -800,7 +960,7 @@ struct SessionReplayView: View {
 
 private struct ReplayRecordedContent: View {
     @EnvironmentObject private var replay: ReplayService
-    let sessionID: UUID
+    let route: ReplaySessionRoute
     let revision: UUID
     let stepID: String
     let pairedStepID: String?
@@ -839,7 +999,7 @@ private struct ReplayRecordedContent: View {
                 .padding(.top, Spacing.s)
                 .task(id: eventIDs) {
                     content = nil
-                    let result = await replay.excerpts(for: sessionID, revision: revision, eventIDs: eventIDs)
+                    let result = await replay.excerpts(for: route, revision: revision, eventIDs: eventIDs)
                     guard !Task.isCancelled else { return }
                     content = result
                 }
@@ -1074,7 +1234,7 @@ private struct ReplayNearbyEvidence: View {
     @EnvironmentObject private var monitor: TrafficMonitor
     @EnvironmentObject private var nav: AppNavigation
     @EnvironmentObject private var focus: FocusStore
-    let sessionID: UUID
+    let route: ReplaySessionRoute
     let revision: UUID
     let stepID: String
     let time: Date
@@ -1166,7 +1326,7 @@ private struct ReplayNearbyEvidence: View {
             cancellation.cancel()
         }
         guard let (history, inspect) = retained, !Task.isCancelled else { return }
-        let matches = replay.matchingReplayHosts(history + inspect, labels: labels, sessionID: sessionID, revision: revision)
+        let matches = replay.matchingReplayHosts(history + inspect, labels: labels, sessionID: route, revision: revision)
         let historyHosts = Set(history)
         let inspectHosts = Set(inspect)
         links = matches.sorted { $0.key < $1.key }.map { label, host in

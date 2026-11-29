@@ -107,7 +107,7 @@ Documentation
 
  Using Flowlight
 
- Everything from the first launch to tuning the agent rules. Flowlight 0.19.0, macOS 15 or later.
+ Everything from the first launch to tuning the agent rules. Flowlight 0.19.1, macOS 15 or later.
 
  On this page
 
@@ -248,11 +248,11 @@ open build/Build/Products/Release/Flowlight.app
 
  Codex Session Replay
 
- In Settings → Data & Privacy → Session Replay, choose whether to include existing sessions, then select your Codex folder. Open AI Agents → Codex → Sessions and choose a session. Use Execution flow to follow recorded steps, Relationships to see recorded tools and destinations, or Search steps to find an event. For a session with new activity, Follow live tracks incoming events.
+ Open AI Agents → Codex → Sessions and approve access to ~/.codex once. Flowlight finds existing sessions and tracks new ones. Use the gear in the Sessions header to manage additional Codex folders. Open a session and use Execution flow to follow recorded steps, Relationships to see recorded tools and destinations, or Search steps to find an event. For a session with new activity, Follow live tracks incoming events.
 
  Select a step to see its available recorded content and potential findings. Nearby links open retained Inspect or History records with matching time, agent and destination. Attribution to an individual step is unverified.
 
- Replay reads supported records on this Mac and indexes a limited set of metadata locally. Recorded excerpts are read on demand from the authorized source. Playback is read-only. Use Remove Codex access in Settings to revoke the permission and clear the local index.
+ Replay reads supported records on this Mac and indexes a limited set of metadata locally. Recorded excerpts are read on demand from the authorized source. Playback is read-only. Use the Sessions gear to remove a folder and clear its local index.
 
  Tools & MCP servers
 
@@ -953,7 +953,7 @@ Open-source network intelligence · macOS 15+ · GPL-3.0 · No usage telemetry
 
  brew install --cask xinbetween/tap/flowlightCopy
 
- Apple notarizedLocal SQLiteUniversalv0.19.0
+ Apple notarizedLocal SQLiteUniversalv0.19.1
 
  connectionslive
 
@@ -1739,8 +1739,13 @@ Releases
 
  Downloads, checksums and full notes for each version are on GitHub Releases.
 
- 0.19.0
+ 0.19.1
 November 28, 2026Latest
+
+ Find saved Codex sessions from AI Agents. Open Codex → Sessions and approve access once. Flowlight finds existing sessions in ~/.codex and follows new activity. Use the gear in the Sessions header to manage additional session folders.
+
+ 0.19.0
+November 28, 2026
 
  Find recent sessions in AI Agents. The compact inventory keeps health and traffic in view. Agent Overview puts recent sessions above Activity flow, and Codex has a dedicated Sessions view.
 
