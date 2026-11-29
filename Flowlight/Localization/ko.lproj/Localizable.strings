@@ -2170,3 +2170,29 @@
 "Scan coverage and analysis" = "스캔 범위 및 분석";
 "Category" = "범주";
 "Paused" = "일시 중지됨";
+
+/* Session Replay */
+"%lld matches" = "일치 항목 %lld개";
+"1 match" = "일치 항목 1개";
+"Agent page" = "에이전트 페이지";
+"All sessions" = "모든 세션";
+"Clear step search" = "단계 검색 지우기";
+"Details" = "세부 정보";
+"End: %@" = "종료: %@";
+"Event" = "이벤트";
+"Execution flow" = "실행 흐름";
+"Graph view" = "그래프 보기";
+"Hide graph" = "그래프 숨기기";
+"Latest recorded: %@" = "최근 기록: %@";
+"No matching steps" = "일치하는 단계 없음";
+"Overview" = "개요";
+"Recent sessions" = "최근 세션";
+"Recorded at" = "기록 시간";
+"Relationships" = "관계";
+"Search steps" = "단계 검색";
+"Session Replay" = "세션 리플레이";
+"Sessions" = "세션";
+"Sessions come from the approved Codex folder and are independent of traffic filters." = "세션은 허용된 Codex 폴더에서 읽으며 트래픽 필터의 영향을 받지 않습니다.";
+"Show graph" = "그래프 표시";
+"Start: %@" = "시작: %@";
+"Step %lld · %@" = "%lld단계 · %@";

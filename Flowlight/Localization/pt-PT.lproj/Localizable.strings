@@ -2170,3 +2170,29 @@
 "Scan coverage and analysis" = "Cobertura e análise";
 "Category" = "Categoria";
 "Paused" = "Em pausa";
+
+/* Session Replay */
+"%lld matches" = "%lld correspondências";
+"1 match" = "1 correspondência";
+"Agent page" = "Página do agente";
+"All sessions" = "Todas as sessões";
+"Clear step search" = "Limpar pesquisa de passos";
+"Details" = "Detalhes";
+"End: %@" = "Fim: %@";
+"Event" = "Evento";
+"Execution flow" = "Fluxo de execução";
+"Graph view" = "Vista de gráfico";
+"Hide graph" = "Ocultar gráfico";
+"Latest recorded: %@" = "Último registo: %@";
+"No matching steps" = "Nenhum passo correspondente";
+"Overview" = "Visão geral";
+"Recent sessions" = "Sessões recentes";
+"Recorded at" = "Data do registo";
+"Relationships" = "Relações";
+"Search steps" = "Pesquisar passos";
+"Session Replay" = "Reprodução de sessões";
+"Sessions" = "Sessões";
+"Sessions come from the approved Codex folder and are independent of traffic filters." = "As sessões vêm da pasta do Codex autorizada e são independentes dos filtros de tráfego.";
+"Show graph" = "Mostrar gráfico";
+"Start: %@" = "Início: %@";
+"Step %lld · %@" = "Passo %lld · %@";

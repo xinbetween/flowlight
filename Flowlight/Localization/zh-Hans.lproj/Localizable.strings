@@ -2170,3 +2170,29 @@
 "Scan coverage and analysis" = "扫描覆盖范围和分析";
 "Category" = "类别";
 "Paused" = "已暂停";
+
+/* Session Replay */
+"%lld matches" = "%lld 个匹配项";
+"1 match" = "1 个匹配项";
+"Agent page" = "代理页面";
+"All sessions" = "所有会话";
+"Clear step search" = "清除步骤搜索";
+"Details" = "详情";
+"End: %@" = "结束：%@";
+"Event" = "事件";
+"Execution flow" = "执行流程";
+"Graph view" = "图表视图";
+"Hide graph" = "隐藏图表";
+"Latest recorded: %@" = "最近记录：%@";
+"No matching steps" = "没有匹配的步骤";
+"Overview" = "概览";
+"Recent sessions" = "最近的会话";
+"Recorded at" = "记录时间";
+"Relationships" = "关系";
+"Search steps" = "搜索步骤";
+"Session Replay" = "会话回放";
+"Sessions" = "会话";
+"Sessions come from the approved Codex folder and are independent of traffic filters." = "会话来自已授权的 Codex 文件夹，不受流量筛选条件影响。";
+"Show graph" = "显示图表";
+"Start: %@" = "开始：%@";
+"Step %lld · %@" = "步骤 %lld · %@";

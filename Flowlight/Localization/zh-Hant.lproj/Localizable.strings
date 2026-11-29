@@ -2170,3 +2170,29 @@
 "Scan coverage and analysis" = "掃描涵蓋範圍與分析";
 "Category" = "類別";
 "Paused" = "已暫停";
+
+/* Session Replay */
+"%lld matches" = "%lld 個符合項目";
+"1 match" = "1 個符合項目";
+"Agent page" = "代理程式頁面";
+"All sessions" = "所有工作階段";
+"Clear step search" = "清除步驟搜尋";
+"Details" = "詳細資訊";
+"End: %@" = "結束：%@";
+"Event" = "事件";
+"Execution flow" = "執行流程";
+"Graph view" = "圖表檢視";
+"Hide graph" = "隱藏圖表";
+"Latest recorded: %@" = "最新記錄：%@";
+"No matching steps" = "沒有符合的步驟";
+"Overview" = "概覽";
+"Recent sessions" = "最近的工作階段";
+"Recorded at" = "記錄時間";
+"Relationships" = "關聯";
+"Search steps" = "搜尋步驟";
+"Session Replay" = "工作階段重播";
+"Sessions" = "工作階段";
+"Sessions come from the approved Codex folder and are independent of traffic filters." = "工作階段來自已授權的 Codex 資料夾，不受流量篩選條件影響。";
+"Show graph" = "顯示圖表";
+"Start: %@" = "開始：%@";
+"Step %lld · %@" = "步驟 %lld · %@";
