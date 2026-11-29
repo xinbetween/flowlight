@@ -296,7 +296,7 @@ struct ReportsView: View {
         // detail viewport so the table takes the remaining height instead of pushing the report header under the bar.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .navigationTitle(L("History"))
-        .searchable(text: $query, placement: .toolbarPrincipal, prompt: L("Filter table rows: app, domain, IP, port"))
+        .searchable(text: $query, placement: .flowlightToolbar, prompt: L("Filter table rows: app, domain, IP, port"))
         .mainPageActions(for: .reports) {
             Menu {
                 Picker(L("Way out"), selection: $filter.channel) {

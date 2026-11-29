@@ -1,6 +1,16 @@
 import AppKit
 import SwiftUI
 
+extension SearchFieldPlacement {
+    /// Keep search separate from page actions when the SDK supports the principal toolbar placement.
+    static var flowlightToolbar: Self {
+        #if compiler(>=6.2)
+        if #available(macOS 26, *) { return .toolbarPrincipal }
+        #endif
+        return .toolbar
+    }
+}
+
 extension View {
     /// Keep native segments sized to their localized labels instead of filling the available row.
     func compactSegmentedPicker() -> some View {

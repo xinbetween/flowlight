@@ -376,7 +376,7 @@ struct VisualizeView: View {
         }
         .background(FL.ground)
         .navigationTitle(L("Connections"))
-        .searchable(text: $query, placement: .toolbarPrincipal, prompt: L("App, domain, or IP"))
+        .searchable(text: $query, placement: .flowlightToolbar, prompt: L("App, domain, or IP"))
         .mainPageActions(for: .visualize)
         .task { workspaceStore.refresh(gatewaysOnly: true) }
         .task(id: LoadKey(mode: mode, granularity: granularity, focus: focus.scope,

@@ -184,7 +184,7 @@ private struct InspectContent: View {
         .navigationSubtitle(inspection.enabled ? (inspection.running ? L("Decrypting · %lld shown", exchanges.count)
                                                                     : L("Starting…"))
                                                : L("Off"))
-        .searchable(text: $search, placement: .toolbarPrincipal, prompt: Text(L("Host, path, app, tool or anything in a body")))
+        .searchable(text: $search, placement: .flowlightToolbar, prompt: Text(L("Host, path, app, tool or anything in a body")))
         .mainPageActions(for: .inspect) {
             #if !APP_STORE
             Button { showPlugins = true } label: {
