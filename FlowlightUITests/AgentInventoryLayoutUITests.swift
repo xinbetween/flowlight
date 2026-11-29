@@ -23,6 +23,8 @@ final class AgentInventoryLayoutUITests: XCTestCase {
             XCTAssertTrue(inventory.buttons["agents.open.net.example.layout-client-0"].waitForExistence(timeout: 15))
             XCTAssertTrue(sidebarLive.exists)
             XCTAssertGreaterThan(sidebarLive.frame.minY, window.frame.minY + 30)
+            XCTAssertLessThan(sidebarLive.frame.maxX, inventory.frame.minX)
+            XCTAssertGreaterThanOrEqual(inventory.frame.minY, window.frame.minY + 30)
             XCTAssertLessThanOrEqual(inventory.frame.maxY, window.frame.maxY + 2)
             if visit < 2 {
                 app.typeKey("3", modifierFlags: .command)
