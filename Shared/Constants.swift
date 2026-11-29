@@ -25,4 +25,18 @@ enum FlowlightConstants {
 
     static let hostBundleIdentifier = "com.flowlight.app"
     static let extensionBundleIdentifier = "com.flowlight.app.filter"
+
+    #if APP_STORE
+    static func storeHostSigningRequirement(teamIdentifier: String?) -> String? {
+        guard let team = teamIdentifier,
+              team.utf8.count == 10,
+              team.utf8.allSatisfy({ (65...90).contains($0) || (48...57).contains($0) }) else { return nil }
+
+        return """
+        identifier "\(hostBundleIdentifier)" and anchor apple generic and \
+        entitlement["com.apple.application-identifier"] = "\(team).\(hostBundleIdentifier)" and \
+        entitlement["com.apple.developer.team-identifier"] = "\(team)"
+        """
+    }
+    #endif
 }

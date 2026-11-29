@@ -108,10 +108,21 @@ final class IPCServer: NSObject, NSXPCListenerDelegate, FlowlightProviderXPC, @u
 
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         // Only our own host app, signed by our team, may connect.
+        #if APP_STORE
+        // Apple re-signs Store and TestFlight builds. The signed application and team
+        // entitlements retain the developer identity across those signing paths.
+        guard let requirement = FlowlightConstants.storeHostSigningRequirement(
+            teamIdentifier: FlowlightConstants.teamIdentifier
+        ) else {
+            extensionLog.error("Cannot authenticate the Store host without a valid signing team")
+            return false
+        }
+        #else
         var requirement = "identifier \"\(FlowlightConstants.hostBundleIdentifier)\" and anchor apple generic"
         if let team = FlowlightConstants.teamIdentifier {
             requirement += " and certificate leaf[subject.OU] = \"\(team)\""
         }
+        #endif
         connection.setCodeSigningRequirement(requirement)
         connection.exportedInterface = NSXPCInterface(with: FlowlightProviderXPC.self)
         connection.exportedObject = self
