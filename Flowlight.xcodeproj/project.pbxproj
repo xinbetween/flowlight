@@ -134,6 +134,7 @@
 		3E591F9FC749BBE46FE5C100 /* RemoteAsk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91657F4898EFEBCB551ADD4E /* RemoteAsk.swift */; };
 		3EB92870A15033FFE64CA6A4 /* FocusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50FB4666B2D07DDE032C87EC /* FocusTests.swift */; };
 		3F09CA57A97AA100EAA0FC26 /* AppRestart.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DA4611687EF2F8AADA58A49 /* AppRestart.swift */; };
+		3F858F2F64B65412E85CD82C /* StoreFilterMain.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED023CE1D810756BF3B8FE5B /* StoreFilterMain.swift */; };
 		3FBACA5ECB1C08ED614FDDE7 /* LocalRiskViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 461E9D1F76A4F9505335AB87 /* LocalRiskViews.swift */; };
 		3FE68A4EC4BEA3A2B81D069E /* LiveView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4408358C5CC9516B4C1ABCB /* LiveView.swift */; };
 		41033D5CF2A9446276DADB97 /* AlertsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB04B24A750D5362449F8197 /* AlertsView.swift */; };
@@ -147,7 +148,6 @@
 		439EC38B0B2E45EF0C8F626E /* ProviderProfileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81B846AC635F86CD636B6935 /* ProviderProfileStore.swift */; };
 		4453A6861DA4D5A8AE3CC793 /* AskChart.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14C234AF77E7451A1505DDF9 /* AskChart.swift */; };
 		451AB2522DC0E73CF1301EE1 /* FlowlightApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3244269609CC161996866B5 /* FlowlightApp.swift */; };
-		45C6C2569D63744568474B91 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = F186517132592B36ED2B9F80 /* main.swift */; };
 		46A21D07D20963DBAC9169F6 /* index.html in Resources */ = {isa = PBXBuildFile; fileRef = 9EF395A2F3D6C97FF9EC53E4 /* index.html */; };
 		46E686B76B70B444AA375FBC /* RewriteRule.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFA3B4EB0E0D40E39CE24E1B /* RewriteRule.swift */; };
 		4767B9EBDCBFD6B3483079B2 /* NetworkScope.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F383DF6343F2DB3052413C9 /* NetworkScope.swift */; };
@@ -205,7 +205,6 @@
 		5E22345FC07C19F4A32C5002 /* RuleEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08643257F8D11784563BD6CC /* RuleEditor.swift */; };
 		5E55F0436569049084950BD6 /* advisories.json in Resources */ = {isa = PBXBuildFile; fileRef = 868D4BFA88BBEBF10E04EEA9 /* advisories.json */; };
 		5EC8847DF0E49875B602B9AA /* ExtensionRecoveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2747CAE7AD41663488F0E2B9 /* ExtensionRecoveryTests.swift */; };
-		6034C069D97EE923799AC9B2 /* FlowlightStoreExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 9341EDA5AB3454E82FECD53A /* FlowlightStoreExtension.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		603AE25B0614892F454FE15B /* RulePackCatalogState.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC4ADEE1B3578FBC6DFD9B74 /* RulePackCatalogState.swift */; };
 		607A677F2CEE245D16249316 /* NetworkExtension.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8ACA1ABA6B37B6457004C94A /* NetworkExtension.framework */; };
 		61648ED4A0DBCEC775673448 /* ProtocolCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76792B4893790E9ACD4BFA8B /* ProtocolCatalog.swift */; };
@@ -230,6 +229,7 @@
 		6794B84FCA2A7991AD670BDA /* OnDeviceRiskProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74F1DEAAAAAA607CEA5EC303 /* OnDeviceRiskProvider.swift */; };
 		679B74263454FB76473F1006 /* CaptureWarning.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61823557D86136986EEE4A18 /* CaptureWarning.swift */; };
 		67F5BAFB0D59F3692C418D0C /* RuleStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97943E847A22CF491FA82084 /* RuleStore.swift */; };
+		68426621507AE5AAD7075CFE /* SystemExtensions.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 81F190466C9691ADAF7BC8DA /* SystemExtensions.framework */; };
 		68C024E78D5AE0BA4441D5AC /* CodexReplayBackendTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BD4AC852EBEFA597CF71C7D /* CodexReplayBackendTests.swift */; };
 		697ACED9A5F7CF5854461210 /* ResponseTransformTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ADADFFC230017F80D707ECE /* ResponseTransformTests.swift */; };
 		6A642D5D8DB7D2EA37E709F3 /* AdvisoryProjectFolderPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2D0DAAEBF798E7938D9738 /* AdvisoryProjectFolderPicker.swift */; };
@@ -243,6 +243,7 @@
 		70CD0A27AAF526B9BB07BBAE /* DevicesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F2FBA5700CA1489D6740FC8 /* DevicesView.swift */; };
 		7212BA0F348AC67423887CF5 /* DNSParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D61C3343882268C81871C9B /* DNSParser.swift */; };
 		72410A21824E39F8FF1854A3 /* RuleSimulation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D8BAA4EB36D9B7D7BF56AD1 /* RuleSimulation.swift */; };
+		729DEE9344133EE5DCC2D68A /* FlowlightStoreExtension.systemextension in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = E5301E9F3FFA034191A033E4 /* FlowlightStoreExtension.systemextension */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		72FCD2D719346EDC2EE58A6E /* AskFeatureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94004173EC96619B41EDF49F /* AskFeatureTests.swift */; };
 		7340527787A47AEDF1FE5991 /* GuardrailStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9195A6149AE1C6628A3E184 /* GuardrailStore.swift */; };
 		739AA7451B3E61F2963C3237 /* RulePackEditorDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = 089476A21B8A6AE7F3F4A53A /* RulePackEditorDraft.swift */; };
@@ -253,6 +254,7 @@
 		7682C9111CB3D00183EE9FD8 /* AgentAdvisoryScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92F2B5D6CB39D9F9650A4285 /* AgentAdvisoryScanner.swift */; };
 		7726A81EF6802B2BC4606540 /* Constants.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38E49720B1B25DC9EBB2ABA0 /* Constants.swift */; };
 		7732BE202B8D390C8A9A0DE0 /* LLMToolCalls.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFAEE09994253E82748BCCCB /* LLMToolCalls.swift */; };
+		77897144AF83A8D1D913E22B /* StoreExtensionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93229F07010059EE4CB4D8D0 /* StoreExtensionTests.swift */; };
 		77E90A284280B87F30A30487 /* ProtocolCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76792B4893790E9ACD4BFA8B /* ProtocolCatalog.swift */; };
 		780A2B3FCEDB696FC8FBD4AF /* Notifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D1D13FDE75AF5064805D258 /* Notifier.swift */; };
 		78D210201D9072B255C058B1 /* FlowlightApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3244269609CC161996866B5 /* FlowlightApp.swift */; };
@@ -610,15 +612,15 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
-		32FF3A971C555C5CD158F63B /* Embed Foundation Extensions */ = {
+		12286B7864A5F97342575BBF /* Embed Dependencies */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
-			dstPath = "";
+			dstPath = ../Library/SystemExtensions;
 			dstSubfolderSpec = 13;
 			files = (
-				6034C069D97EE923799AC9B2 /* FlowlightStoreExtension.appex in Embed Foundation Extensions */,
+				729DEE9344133EE5DCC2D68A /* FlowlightStoreExtension.systemextension in Embed Dependencies */,
 			);
-			name = "Embed Foundation Extensions";
+			name = "Embed Dependencies";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		645C1B96C25EC035E5415BD4 /* Embed Dependencies */ = {
@@ -817,7 +819,7 @@
 		92BAF46D43D2171398478FC3 /* Rule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Rule.swift; sourceTree = "<group>"; };
 		92F2B5D6CB39D9F9650A4285 /* AgentAdvisoryScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentAdvisoryScanner.swift; sourceTree = "<group>"; };
 		92FDE4C87CC59491B70BF3F3 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
-		9341EDA5AB3454E82FECD53A /* FlowlightStoreExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FlowlightStoreExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		93229F07010059EE4CB4D8D0 /* StoreExtensionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreExtensionTests.swift; sourceTree = "<group>"; };
 		93E71941B27710D83594A6C5 /* LocalRiskAnalysis.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalRiskAnalysis.swift; sourceTree = "<group>"; };
 		94004173EC96619B41EDF49F /* AskFeatureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AskFeatureTests.swift; sourceTree = "<group>"; };
 		94538A9E26BCD8960123C7E4 /* TrafficDatabase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrafficDatabase.swift; sourceTree = "<group>"; };
@@ -926,6 +928,7 @@
 		DE7D95D23EB97832BFFAAB69 /* ProductCapabilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductCapabilities.swift; sourceTree = "<group>"; };
 		E45902808344F173033EB0F5 /* WindowVisibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowVisibility.swift; sourceTree = "<group>"; };
 		E489125D1DBF3EF98AEED4EB /* ProcessLookup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessLookup.swift; sourceTree = "<group>"; };
+		E5301E9F3FFA034191A033E4 /* FlowlightStoreExtension.systemextension */ = {isa = PBXFileReference; explicitFileType = "wrapper.system-extension"; includeInIndex = 0; path = FlowlightStoreExtension.systemextension; sourceTree = BUILT_PRODUCTS_DIR; };
 		E593C4ED11E1BCADD22099E6 /* PluginScriptRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginScriptRunner.swift; sourceTree = "<group>"; };
 		E6A7703953570391821257DD /* ToolResults.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolResults.swift; sourceTree = "<group>"; };
 		E7FBB33595155CF835AF14D5 /* MockRule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockRule.swift; sourceTree = "<group>"; };
@@ -936,6 +939,7 @@
 		EBD012519AD3D674CC0D35FC /* CoverageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverageTests.swift; sourceTree = "<group>"; };
 		EC292A1F1020AAA580DA3CDB /* fr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = fr; path = fr.lproj/Localizable.strings; sourceTree = "<group>"; };
 		EC63F61F2956394B88C762F4 /* ExtensionRebootTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtensionRebootTests.swift; sourceTree = "<group>"; };
+		ED023CE1D810756BF3B8FE5B /* StoreFilterMain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreFilterMain.swift; sourceTree = "<group>"; };
 		ED54978358DD9DE1E792A8B9 /* VersionNamingRegressionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VersionNamingRegressionTests.swift; sourceTree = "<group>"; };
 		EE5948752EAE11488237D8DD /* AdvisoryCatalogState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdvisoryCatalogState.swift; sourceTree = "<group>"; };
 		EF2F2DBF19E1D3F5BC89EBFE /* ProviderProfileTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderProfileTests.swift; sourceTree = "<group>"; };
@@ -998,6 +1002,7 @@
 				C6E8C518995B36DB53128B05 /* libsqlite3.tbd in Frameworks */,
 				2AFEE6E1F9393DE9D219552F /* NetworkExtension.framework in Frameworks */,
 				ADD5FA4D7E77D7FD053E4ADA /* CoreMediaIO.framework in Frameworks */,
+				68426621507AE5AAD7075CFE /* SystemExtensions.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1132,6 +1137,7 @@
 				AC8A0C2D83843716604FD3F0 /* IPCServer.swift */,
 				F186517132592B36ED2B9F80 /* main.swift */,
 				0F2F1F8536857610FB4C9854 /* ProcessResolver.swift */,
+				ED023CE1D810756BF3B8FE5B /* StoreFilterMain.swift */,
 			);
 			path = FlowlightExtension;
 			sourceTree = "<group>";
@@ -1374,7 +1380,7 @@
 				6053ADC7641DB8CAEA9390D6 /* FlowlightAppStore.app */,
 				D1C046DCF0CB1227CA93DA24 /* FlowlightExtension.systemextension */,
 				BD0D85E63A3FEC65FE1FD068 /* FlowlightResponseScriptHelper */,
-				9341EDA5AB3454E82FECD53A /* FlowlightStoreExtension.appex */,
+				E5301E9F3FFA034191A033E4 /* FlowlightStoreExtension.systemextension */,
 				03C397ABDA52AFBC0E285D5B /* FlowlightStoreTests.xctest */,
 				0CBBF571DC526F85E7232F79 /* FlowlightTests.xctest */,
 				6E227E4AD5DA2373EBC20395 /* FlowlightUITests.xctest */,
@@ -1519,6 +1525,7 @@
 		CD90BDBC1C2A18F3BF63380A /* FlowlightStoreTests */ = {
 			isa = PBXGroup;
 			children = (
+				93229F07010059EE4CB4D8D0 /* StoreExtensionTests.swift */,
 				5AAF535D9725BFD44E05EC66 /* StoreInspectionTests.swift */,
 			);
 			path = FlowlightStoreTests;
@@ -1601,7 +1608,7 @@
 				F4C8991BC53B54019DDD0015 /* Sources */,
 				17E6317CE53AA648F1E6BA08 /* Resources */,
 				983145C81A2D24465E7F44B6 /* Frameworks */,
-				32FF3A971C555C5CD158F63B /* Embed Foundation Extensions */,
+				12286B7864A5F97342575BBF /* Embed Dependencies */,
 			);
 			buildRules = (
 			);
@@ -1689,8 +1696,8 @@
 			packageProductDependencies = (
 			);
 			productName = FlowlightStoreExtension;
-			productReference = 9341EDA5AB3454E82FECD53A /* FlowlightStoreExtension.appex */;
-			productType = "com.apple.product-type.app-extension";
+			productReference = E5301E9F3FFA034191A033E4 /* FlowlightStoreExtension.systemextension */;
+			productType = "com.apple.product-type.system-extension";
 		};
 		94D00543044D9B601CDCA877 /* FlowlightExtension */ = {
 			isa = PBXNativeTarget;
@@ -1735,7 +1742,7 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1430;
+				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					0249194ABEFD25813E6C14AB = {
 						ProvisioningStyle = Automatic;
@@ -1881,9 +1888,9 @@
 				C85056033D72ECD693E4AE7A /* RulePackSimulation.swift in Sources */,
 				ECE292CA7FBB8A6CE372B4F5 /* RulePackTransfer.swift in Sources */,
 				F454E718DC7E6F7BDA3ECA61 /* RuleSimulation.swift in Sources */,
+				3F858F2F64B65412E85CD82C /* StoreFilterMain.swift in Sources */,
 				BBCAB0EE0D040C8BF3E30556 /* TLSSNIParser.swift in Sources */,
 				668FFA90C24788C66043286B /* TrafficModels.swift in Sources */,
-				45C6C2569D63744568474B91 /* main.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1899,6 +1906,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				77897144AF83A8D1D913E22B /* StoreExtensionTests.swift in Sources */,
 				51D81BEA1E6D18240F15A30D /* StoreInspectionTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -2872,7 +2880,6 @@
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
-					"@executable_path/../../../../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.flowlight.app.filter;
 				PRODUCT_NAME = com.flowlight.app.filter;
@@ -2969,7 +2976,6 @@
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
-					"@executable_path/../../../../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.flowlight.app.filter;
 				PRODUCT_NAME = com.flowlight.app.filter;
@@ -3059,7 +3065,6 @@
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
-					"@executable_path/../../../../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.flowlight.app.filter;
 				PRODUCT_NAME = com.flowlight.app.filter;

@@ -124,15 +124,11 @@ struct ExtensionRecovery {
             return .fallBack
         }
         let after = Self.delay(forAttempt: attempts)
-        #if APP_STORE
-        return .redial(after: after)
-        #else
         if attempts >= Self.attemptsBeforeVersionCheck, !versionChecked {
             versionChecked = true
             return .repairVersion(after: after)
         }
         return .redial(after: after)
-        #endif
     }
 
     /// The connection came up and the extension registered. The ladder starts again from the bottom, but what

@@ -834,11 +834,9 @@ final class TrafficMonitor: ObservableObject {
                     self.updateRulePackStatus(result)
                 }
             }
-            #if !APP_STORE
             extensionSource.onVersionProbeRequested = { [weak self] in
                 Task { @MainActor in self?.repairExtensionVersion() }
             }
-            #endif
             extensionSource.onGaveUp = { [weak self] message in
                 Task { @MainActor in
                     #if APP_STORE
@@ -1081,7 +1079,6 @@ final class TrafficMonitor: ObservableObject {
         }
     }
 
-    #if !APP_STORE
     /// The extension source has been refused often enough that plain redialling isn't the answer. Ask macOS which
     /// build of the extension it is running: if it isn't this app's, re-activating replaces it, and that is the
     /// one fault behind "the filter is enabled but the app can't reach it" that the app can repair by itself.
@@ -1112,7 +1109,9 @@ final class TrafficMonitor: ObservableObject {
             // Replacing a system extension is macOS's business and takes as long as it takes. Sampling in the
             // meantime is the difference between a minute of history and a minute of nothing; the scheduled outer
             // retry brings the extension back once the replacement lands. Duplicate coalesced answers stay idempotent.
+            #if !APP_STORE
             fallBackToSampler()
+            #endif
         }
     }
 
@@ -1129,7 +1128,6 @@ final class TrafficMonitor: ObservableObject {
             }
         }
     }
-    #endif
 
     #if APP_STORE
     /// The Store product has no privileged sampler fallback. Leave enforcement visibly unavailable and let Refresh

@@ -1,9 +1,7 @@
 import Foundation
 @preconcurrency import NetworkExtension
 import Security
-#if !APP_STORE
 import SystemExtensions
-#endif
 
 /// Coalesces callers that ask the same in-flight system question. Every waiter receives the one authoritative reply;
 /// an overlapping retry must not be handed an empty placeholder and consume the only version probe it will make.
@@ -46,25 +44,13 @@ final class ExtensionManager: NSObject, ObservableObject {
             switch self {
             case .unknown: return L("Unknown")
             case .notInstalled:
-                #if APP_STORE
-                return L("Filter disabled")
-                #else
                 return L("Not installed")
-                #endif
             case .awaitingApproval: return L("Waiting for approval in System Settings › General › Login Items & Extensions")
             case .installing:
-                #if APP_STORE
-                return L("Enabling…")
-                #else
                 return L("Installing…")
-                #endif
             case .enabled: return L("Filter enabled")
             case .disabled:
-                #if APP_STORE
-                return L("Filter disabled")
-                #else
                 return L("Installed, filter disabled")
-                #endif
             case .needsReboot: return L("Restart this Mac to finish replacing the filter")
             case .failed(let m): return L("Failed: %@", m)
             }
@@ -103,9 +89,6 @@ final class ExtensionManager: NSObject, ObservableObject {
     /// so capture keeps this fact long enough for an outage probe to turn it into an actionable restart incident.
     private(set) var heldCopiesExpectedVersion: String?
     var onHeldCopiesChanged: ((String?) -> Void)?
-    #if APP_STORE
-    private var storeReinstalling = false
-    #endif
 
     /// The instance the app owns. Capture has to be able to ask for a version repair when the connection to the
     /// extension keeps being refused, and it doesn't sit in the view tree where this manager is handed around.
@@ -117,7 +100,6 @@ final class ExtensionManager: NSObject, ObservableObject {
         Self.current = self
     }
 
-    #if !APP_STORE
     /// The properties request in flight, if any. The delegate callbacks are shared with installation requests
     /// and a version check is otherwise indistinguishable from one.
     private var versionCheck: OSSystemExtensionRequest?
@@ -132,7 +114,6 @@ final class ExtensionManager: NSObject, ObservableObject {
     private var reinstallActivation: OSSystemExtensionRequest?
     private var reinstallApprovalRequired: (() -> Void)?
     private var reinstallCompletion: ((ReinstallResult) -> Void)?
-    #endif
 
     /// The host app version, used for app and catalog compatibility.
     nonisolated static var appVersion: String {
@@ -144,13 +125,8 @@ final class ExtensionManager: NSObject, ObservableObject {
     /// The Developer filter can retain its identity across host releases. An unreadable or incomplete embedded
     /// identity cannot establish that the installed filter needs replacement.
     nonisolated static var expectedExtensionVersion: String {
-        #if APP_STORE
-        let directory = "Contents/PlugIns"
-        let product = "\(FlowlightConstants.extensionBundleIdentifier).appex"
-        #else
         let directory = "Contents/Library/SystemExtensions"
         let product = "\(FlowlightConstants.extensionBundleIdentifier).systemextension"
-        #endif
         let url = Bundle.main.bundleURL
             .appendingPathComponent(directory, isDirectory: true)
             .appendingPathComponent(product, isDirectory: true)
@@ -177,13 +153,9 @@ final class ExtensionManager: NSObject, ObservableObject {
 
     var hasEntitlement: Bool { Self.isEntitled }
 
-    /// Developer ID system extensions must live in /Applications; Store app extensions have no such requirement.
+    /// Both distribution channels install their system extension from /Applications.
     var isInApplications: Bool {
-        #if APP_STORE
-        true
-        #else
         Bundle.main.bundlePath.hasPrefix("/Applications/")
-        #endif
     }
 
     /// Why activation cannot work right now, if anything.
@@ -195,9 +167,7 @@ final class ExtensionManager: NSObject, ObservableObject {
             return L("This build isn't signed with the Network Extension entitlement. Build with scripts/build-signed.sh using a team that Apple has granted content-filter-provider-systemextension.")
             #endif
         }
-        #if !APP_STORE
         if !isInApplications { return L("Move Flowlight to /Applications. macOS only activates system extensions from there.") }
-        #endif
         return nil
     }
 
@@ -207,9 +177,6 @@ final class ExtensionManager: NSObject, ObservableObject {
     /// `completion` is called once, when macOS has finished answering, with what it said. Capture uses it to
     /// report a repair it has just asked for rather than going quiet for another thirty seconds.
     func matchExtensionToApp(completion: ((VersionCheck) -> Void)? = nil) {
-        #if APP_STORE
-        completion?(VersionCheck(expectedVersion: Self.expectedExtensionVersion))
-        #else
         guard hasEntitlement, isInApplications else { completion?(VersionCheck(expectedVersion: Self.expectedExtensionVersion)); return }
         // One request at a time. Startup, Refresh, and the retry ladder can converge here; every caller waits for
         // the same authoritative answer instead of receiving an empty placeholder that consumes its only probe.
@@ -221,16 +188,13 @@ final class ExtensionManager: NSObject, ObservableObject {
         request.delegate = self
         versionCheck = request
         OSSystemExtensionManager.shared.submitRequest(request)
-        #endif
     }
 
-    #if !APP_STORE
     /// Ends the one properties request and hands its authoritative answer to every caller that joined it.
     private func finishVersionCheck() {
         versionCheck = nil
         versionCheckWaiters.finish(with: versionCheckResult)
     }
-    #endif
 
     func refresh() {
         guard hasEntitlement else { state = .notInstalled; return }
@@ -295,20 +259,13 @@ final class ExtensionManager: NSObject, ObservableObject {
     func activate() {
         if let blocker { state = .failed(blocker); return }
         state = .installing
-        #if APP_STORE
-        setFilterEnabled(true)
-        #else
         let request = OSSystemExtensionRequest.activationRequest(forExtensionWithIdentifier: FlowlightConstants.extensionBundleIdentifier,
                                                                  queue: .main)
         request.delegate = self
         OSSystemExtensionManager.shared.submitRequest(request)
-        #endif
     }
 
     func deactivate() {
-        #if APP_STORE
-        setFilterEnabled(false)
-        #else
         setFilterEnabled(false) { [weak self] result in
             guard let self, case .succeeded = result else { return }
             let request = OSSystemExtensionRequest.deactivationRequest(forExtensionWithIdentifier: FlowlightConstants.extensionBundleIdentifier,
@@ -317,7 +274,6 @@ final class ExtensionManager: NSObject, ObservableObject {
             self.deactivation = request
             OSSystemExtensionManager.shared.submitRequest(request)
         }
-        #endif
     }
 
     /// Uninstall the filter and install it again, without a restart. macOS runs one content filter at a time, and
@@ -329,29 +285,6 @@ final class ExtensionManager: NSObject, ObservableObject {
         completion: @escaping (ReinstallResult) -> Void = { _ in }
     ) {
         if let blocker { completion(.failed(blocker)); return }
-        #if APP_STORE
-        guard !storeReinstalling else {
-            completion(.failed(L("A filter reinstall is already in progress.")))
-            return
-        }
-        state = .installing
-        storeReinstalling = true
-        setFilterEnabled(false) { [weak self] result in
-            guard let self else { return }
-            guard case .succeeded = result else {
-                self.storeReinstalling = false
-                if case .failed(let message) = result { completion(.failed(message)) }
-                return
-            }
-            self.setFilterEnabled(true) { enabledResult in
-                self.storeReinstalling = false
-                switch enabledResult {
-                case .succeeded: completion(.started)
-                case .failed(let message): completion(.failed(message))
-                }
-            }
-        }
-        #else
         guard !reinstalling, deactivation == nil, reinstallActivation == nil else {
             completion(.failed(L("A filter reinstall is already in progress.")))
             return
@@ -375,10 +308,8 @@ final class ExtensionManager: NSObject, ObservableObject {
                 self.finishReinstall(.failed(message))
             }
         }
-        #endif
     }
 
-    #if !APP_STORE
     private func submitReinstallActivation() {
         let request = OSSystemExtensionRequest.activationRequest(
             forExtensionWithIdentifier: FlowlightConstants.extensionBundleIdentifier,
@@ -396,7 +327,6 @@ final class ExtensionManager: NSObject, ObservableObject {
         reinstallCompletion = nil
         completion?(result)
     }
-    #endif
 
     func setFilterEnabled(_ enabled: Bool) {
         setFilterEnabled(enabled, completion: nil)
@@ -413,9 +343,7 @@ final class ExtensionManager: NSObject, ObservableObject {
                     return
                 }
                 let config = manager.providerConfiguration ?? NEFilterProviderConfiguration()
-                #if APP_STORE
                 config.filterDataProviderBundleIdentifier = FlowlightConstants.extensionBundleIdentifier
-                #endif
                 config.filterSockets = true
                 config.filterPackets = false
                 manager.providerConfiguration = config
@@ -437,7 +365,6 @@ final class ExtensionManager: NSObject, ObservableObject {
     }
 }
 
-#if !APP_STORE
 extension ExtensionManager: OSSystemExtensionRequestDelegate {
     nonisolated private static func versionIdentity(_ properties: OSSystemExtensionProperties) -> String {
         let version = properties.bundleShortVersion
@@ -464,7 +391,12 @@ extension ExtensionManager: OSSystemExtensionRequestDelegate {
             // "terminated waiting to uninstall on reboot". Merge both authoritative views before deciding whether
             // the reconnecting filter needs a restart; an incomplete properties reply otherwise turns a real held
             // slot into an endless generic XPC retry.
+            #if APP_STORE
+            // Store recovery uses public SystemExtensions properties, without launching a subprocess.
+            let scannedAwaiting: [String] = []
+            #else
             let scannedAwaiting = Self.pendingRebootVersions(in: await SystemExtensionScan.read(), expected: expected)
+            #endif
             let allAwaiting = Array(Set(awaitingReboot + scannedAwaiting)).sorted()
             self.versionCheckResult = VersionCheck(installed: installed, expectedVersion: expected,
                                                    awaitingReboot: allAwaiting)
@@ -558,4 +490,3 @@ extension ExtensionManager: OSSystemExtensionRequestDelegate {
         }
     }
 }
-#endif

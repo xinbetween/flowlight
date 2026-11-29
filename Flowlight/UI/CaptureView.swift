@@ -204,9 +204,7 @@ struct CaptureView: View {
             if monitor.extensionUpdateIncident != nil {
                 extensionUpdateTip
             } else {
-                #if !APP_STORE
                 if extensionManager.state == .needsReboot { rebootTip }
-                #endif
             }
             if let blocker = extensionManager.blocker { CaptureNote(text: blocker) }
             if monitor.extensionFellBack {
@@ -245,7 +243,6 @@ struct CaptureView: View {
         .accessibilityIdentifier("extension-update-recovery")
     }
 
-    #if !APP_STORE
     /// Shown when the update landed but macOS is still running the previous filter because the superseded copies
     /// hold the single content-filter slot until they are cleared. It names the two things that clear them —
     /// reinstalling the filter (no restart), or restarting the Mac — rather than leaving someone watching the
@@ -254,7 +251,11 @@ struct CaptureView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L("The update installed, but macOS is still running the previous filter — it keeps the earlier copies until they're cleared, and one of them holds the slot the new filter needs."))
                 .fixedSize(horizontal: false, vertical: true)
+            #if APP_STORE
+            Text(L("Reinstall the filter to finish the update without restarting. If macOS still holds the old copy, restart your Mac."))
+            #else
             Text(L("Reinstall the filter to clear them now without restarting, or restart your Mac (Apple menu › Restart) to finish the update. Until then, Flowlight keeps capturing with the sampler."))
+            #endif
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Button(L("Reinstall Filter")) { extensionManager.reinstall() }
                 .buttonStyle(.borderedProminent).controlSize(.small)
@@ -265,23 +266,15 @@ struct CaptureView: View {
         .background(RoundedRectangle(cornerRadius: 10).fill(FL.warning.opacity(0.12)))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(FL.warning.opacity(0.35)))
     }
-    #endif
 
     private var extensionButtons: some View {
         HStack(spacing: 8) {
-            #if APP_STORE
-            Button(L("Enable Filter")) { extensionManager.activate() }
-                .disabled(extensionManager.blocker != nil || extensionManager.state == .enabled)
-            #else
             Button(L("Install & Enable Filter")) { extensionManager.activate() }
                 .disabled(extensionManager.blocker != nil || extensionManager.state == .enabled)
-            #endif
             Button(L("Disable Filter")) { extensionManager.setFilterEnabled(false) }
                 .disabled(extensionManager.state != .enabled)
-            #if !APP_STORE
             Button(L("Uninstall")) { extensionManager.deactivate() }
                 .disabled(!extensionManager.hasEntitlement)
-            #endif
             Button(L("Refresh")) {
                 extensionManager.refresh()
                 // Also redial the extension: reloading its settings tells you nothing about whether the app can
@@ -327,19 +320,15 @@ struct CaptureView: View {
     /// fail because of them.
     private var extensionFacts: String {
         let entitlement = ExtensionManager.isEntitled ? L("entitled") : L("not entitled")
-        #if APP_STORE
-        return entitlement
-        #else
         let location = extensionManager.isInApplications ? L("in /Applications") : L("not in /Applications")
         return "\(entitlement) · \(location)"
-        #endif
     }
 
     /// What the filter is and what it costs, folded away. Every word of it matters the first time and none of it
     /// matters the twentieth, which is exactly what a disclosure is for.
     private var filterDescription: String {
         #if APP_STORE
-        L("The content filter (NEFilterDataProvider) attributes eligible TCP and UDP flows to their source apps via audit tokens, extracts TLS SNI, HTTP Host and DNS answers, and sends one-second summaries to this app over XPC. It is embedded in the App Store app and uses the Network Extension entitlement (content-filter-provider). It only refuses a connection where a rule says to; with no enforcing rule it reports and nothing else.")
+        L("The content filter (NEFilterDataProvider) attributes eligible TCP and UDP flows to their source apps via audit tokens, extracts TLS SNI, HTTP Host and DNS answers, and sends one-second summaries to this app over XPC. It is installed as a system extension from the App Store app in /Applications and uses the Network Extension entitlement (content-filter-provider). It only refuses a connection where a rule says to; with no enforcing rule it reports and nothing else.")
         #else
         L("The content filter (NEFilterDataProvider) attributes eligible TCP and UDP flows to their source apps via audit tokens, extracts TLS SNI, HTTP Host and DNS answers, and sends one-second summaries to this app over XPC. It requires the Network Extension entitlement (content-filter-provider-systemextension) on a paid developer team, and the app must be in the Applications folder. It only refuses a connection where a rule says to; with no enforcing rule it reports and nothing else.")
         #endif

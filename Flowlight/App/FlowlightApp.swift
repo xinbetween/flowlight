@@ -272,11 +272,9 @@ struct FlowlightApp: App {
             monitor.start()
             monitor.applyFocus(focus.scope)
             extensionManager.refresh()
-            #if !APP_STORE
             extensionManager.matchExtensionToApp { check in
                 Task { @MainActor in monitor.extensionVersionCheckCompleted(check) }
             }
-            #endif
             #if !APP_STORE
             updater.start()
             #endif
