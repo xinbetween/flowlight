@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import os.log
 import Security
@@ -420,6 +421,11 @@ final class TrafficDatabase: @unchecked Sendable {
     let queue = DispatchQueue(label: "flowlight.db", qos: .userInitiated)
     private let conn: SQLiteConnection
     let url: URL
+    /// Published by this writer after committed capture deletions. Capture inserts and unrelated writes do not invalidate previews.
+    private let exchangeRemoval = CurrentValueSubject<UInt64, Never>(0)
+    var exchangeRemovalRevision: UInt64 { exchangeRemoval.value }
+    var exchangeRemovalRevisions: AnyPublisher<UInt64, Never> { exchangeRemoval.eraseToAnyPublisher() }
+
     /// Receipt cleanup is maintenance, not part of every one-second delivery. An indexed hourly pass keeps the
     /// two-day exact-retry window bounded without repeatedly scanning or rewriting the receipt table.
     private var nextTrafficReceiptPrune: Int64 = 0
@@ -3621,6 +3627,7 @@ final class TrafficDatabase: @unchecked Sendable {
                          [.double(cutoff.timeIntervalSince1970)])
             try conn.run("DELETE FROM http_exchanges WHERE ts < ?", [.double(cutoff.timeIntervalSince1970)])
         }
+        if conn.changes > 0 { exchangeRemoval.value &+= 1 }
     }
 
     func deleteAllExchanges() throws {
@@ -3629,6 +3636,7 @@ final class TrafficDatabase: @unchecked Sendable {
             try conn.run("DELETE FROM plugin_findings")
             try conn.run("DELETE FROM http_exchanges")
         }
+        if conn.changes > 0 { exchangeRemoval.value &+= 1 }
     }
 
     // MARK: IP owners
@@ -3899,12 +3907,14 @@ final class TrafficDatabase: @unchecked Sendable {
 
     func clearAll() throws {
         try conn.transaction {
-            for t in Self.tables + ["rollup_state", "seen_destinations", "seen_ports", "apps", "baselines", "alerts", "http_exchanges", "local_risk_assessments", "plugin_findings", "device_events", "rule_events", "allowlist_events", "rule_pack_event_rollups"] {
+            for t in Self.tables + ["rollup_state", "seen_destinations", "seen_ports", "apps", "baselines", "alerts", "local_risk_assessments", "plugin_findings", "device_events", "rule_events", "allowlist_events", "rule_pack_event_rollups"] {
                 try conn.run("DELETE FROM \(t)")
             }
             // Keep event batch IDs so an acknowledgment lost before "Delete everything" cannot resurrect activity.
             try conn.run("UPDATE rule_pack_event_watermarks SET dropped_hits = 0, dropped_keys = 0")
+            try conn.run("DELETE FROM http_exchanges")
         }
+        if conn.changes > 0 { exchangeRemoval.value &+= 1 }
     }
 
     // MARK: Serialized access helpers

@@ -171,7 +171,8 @@ final class ReplayService: ObservableObject {
         do {
             let excerpts = try await withTaskCancellationHandler {
                 try await worker.excerpts(root: root, grant: grant, sessionID: sessionID, revision: revision,
-                                          eventIDs: Array(eventIDs.prefix(2)), cancellation: readToken)
+                                          eventIDs: Array(eventIDs.prefix(2)), grantCancellation: grantToken,
+                                          requestCancellation: readToken)
             } onCancel: {
                 readToken.cancel()
             }
@@ -273,11 +274,14 @@ final class ReplayService: ObservableObject {
 
 /// Serialize SQLite and filesystem reads away from the UI and proxy queues. The active scope stays
 /// open only around bounded source operations, and the app invalidates callbacks synchronously.
-private final class ReplayWorker: @unchecked Sendable {
-    private let queue = DispatchQueue(label: "flowlight.replay", qos: .utility)
+final class ReplayWorker: @unchecked Sendable {
+    private let queue: DispatchQueue
     private let ingestor: CodexReplayIngestor
 
-    init(storageURL: URL) { ingestor = CodexReplayIngestor(storageURL: storageURL) }
+    init(storageURL: URL, queue: DispatchQueue = DispatchQueue(label: "flowlight.replay", qos: .utility)) {
+        self.queue = queue
+        ingestor = CodexReplayIngestor(storageURL: storageURL)
+    }
 
     func enqueueClear(onError: @escaping @Sendable () -> Void) {
         queue.async { [self] in
@@ -347,12 +351,16 @@ private final class ReplayWorker: @unchecked Sendable {
     }
 
     func excerpts(root: URL, grant: CodexReplayIngestor.Grant, sessionID: UUID, revision: UUID,
-                  eventIDs: [String], cancellation: TrafficReadCancellation) async throws -> [String: [ReplayExcerptSection]] {
+                  eventIDs: [String], grantCancellation: TrafficReadCancellation,
+                  requestCancellation: TrafficReadCancellation) async throws -> [String: [ReplayExcerptSection]] {
         try await run { [self] in
-            try cancellation.check()
+            // Revocation is synchronous on the main actor. Queue cleanup may still be behind this request.
+            try requestCancellation.check()
+            try grantCancellation.check()
             return try Self.withAccess(root) {
                 try ingestor.excerpts(root: root, grant: grant, sessionID: sessionID, revision: revision,
-                                      eventIDs: eventIDs, cancellation: cancellation)
+                                      eventIDs: eventIDs, cancellation: grantCancellation,
+                                      requestCancellation: requestCancellation)
             }
         }
     }

@@ -890,7 +890,7 @@ private struct ReplayRecordedContent: View {
 
 /// Codex conversation items do not carry Flowlight exchange IDs. A preview is offered only
 /// for a single retained, directly attributed OpenAI model exchange in the displayed window.
-private struct ReplayNearbyModelExchange: View {
+struct ReplayNearbyModelExchange: View {
     @EnvironmentObject private var monitor: TrafficMonitor
     @EnvironmentObject private var nav: AppNavigation
     @EnvironmentObject private var focus: FocusStore
@@ -898,7 +898,7 @@ private struct ReplayNearbyModelExchange: View {
     let time: Date
     let identities: [String]
 
-    private struct Scope: Equatable, Sendable {
+    struct Scope: Equatable, Sendable {
         let focus: FocusScope
         let apps: [String]
         let interval: DateInterval
@@ -921,25 +921,47 @@ private struct ReplayNearbyModelExchange: View {
             }
             return matches.count == 1 ? matches.first : nil
         }
+
+        func detail(in db: TrafficDatabase, matching selected: HTTPExchange) throws -> Detail? {
+            guard let retained = try candidate(in: db), retained == selected, let id = retained.id,
+                  let bodies = try db.exchangeBodies(id: id) else { return nil }
+            func contentType(in headers: [HTTPHeader]) -> String? {
+                headers.first { $0.name.caseInsensitiveCompare("Content-Type") == .orderedSame }?.value
+            }
+            // The shared content_type column is request-first. Use the retained response header and
+            // withhold the response preview when its MIME is unknown (including a redacted header).
+            return Detail(request: CodexReplayExcerpt.httpBody(bodies.request, isTruncated: retained.requestTruncated,
+                                                                contentType: contentType(in: retained.requestHeaders) ?? "application/json"),
+                          response: CodexReplayExcerpt.httpBody(bodies.response, isTruncated: retained.responseTruncated,
+                                                                 contentType: contentType(in: retained.responseHeaders) ?? ""),
+                          status: retained.status, mocked: retained.mockRule != nil)
+        }
     }
 
-    private struct Detail: Sendable {
+    struct Detail: Sendable {
         let request: (text: String, truncated: Bool)?
         let response: (text: String, truncated: Bool)?
         let status: Int?
         let mocked: Bool
     }
 
+    private struct MatchKey: Equatable {
+        let scope: Scope
+        let removalRevision: UInt64
+    }
+
+    @State private var removalRevision: UInt64 = 0
     @State private var match: HTTPExchange?
-    @State private var matchScope: Scope?
+    @State private var matchKey: MatchKey?
     @State private var expanded = false
     @State private var detail: Detail?
     @State private var finished = false
 
     var body: some View {
         let scope = Scope(focus: focus.scope, apps: identities, interval: replayTrafficWindow(around: time))
+        let key = MatchKey(scope: scope, removalRevision: removalRevision)
         VStack(alignment: .leading, spacing: Spacing.s) {
-            if let match, matchScope == scope {
+            if let match, matchKey == key {
                 DisclosureGroup(isExpanded: $expanded) {
                     if expanded {
                         VStack(alignment: .leading, spacing: Spacing.s) {
@@ -971,7 +993,7 @@ private struct ReplayNearbyModelExchange: View {
                             .accessibilityIdentifier("replay.model-inspect")
                         }
                         .padding(.top, Spacing.s)
-                        .task(id: scope) { await loadDetail(scope, match: match) }
+                        .task(id: key) { await loadDetail(key, match: match) }
                     }
                 } label: {
                     Label(L("Nearby model exchange"), systemImage: "arrow.left.arrow.right")
@@ -980,16 +1002,23 @@ private struct ReplayNearbyModelExchange: View {
                 }
             }
         }
-        .task(id: scope) {
-            match = nil
-            matchScope = nil
-            expanded = false
-            detail = nil
-            do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
+        .task(id: key) {
+            // Debounce step and focus changes, but revalidate immediately after committed removals.
+            if matchKey?.scope != scope {
+                do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
+            }
             let result = await read { db in try scope.candidate(in: db) }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, monitor.db.exchangeRemovalRevision == key.removalRevision else { return }
+            if matchKey?.scope != scope || match != result { expanded = false }
+            detail = nil
+            finished = false
             match = result
-            matchScope = scope
+            matchKey = key
+        }
+        .onReceive(monitor.db.exchangeRemovalRevisions.receive(on: DispatchQueue.main)) { revision in
+            guard revision != removalRevision else { return }
+            detail = nil
+            removalRevision = revision
         }
         .onChange(of: expanded) { _, isExpanded in if !isExpanded { detail = nil } }
     }
@@ -1010,22 +1039,13 @@ private struct ReplayNearbyModelExchange: View {
         }
     }
 
-    private func loadDetail(_ scope: Scope, match: HTTPExchange) async {
+    private func loadDetail(_ key: MatchKey, match: HTTPExchange) async {
         detail = nil
         finished = false
-        let result = await read { db -> Detail? in
-            guard let retained = try scope.candidate(in: db), retained == match, let id = retained.id,
-                  let bodies = try db.exchangeBodies(id: id) else { return nil }
-            let requestType = retained.requestHeaders.first {
-                $0.name.caseInsensitiveCompare("Content-Type") == .orderedSame
-            }?.value ?? "application/json"
-            return Detail(request: CodexReplayExcerpt.httpBody(bodies.request, isTruncated: retained.requestTruncated,
-                                                                contentType: requestType),
-                          response: CodexReplayExcerpt.httpBody(bodies.response, isTruncated: retained.responseTruncated,
-                                                                 contentType: retained.contentType),
-                          status: retained.status, mocked: retained.mockRule != nil)
-        }
-        guard !Task.isCancelled else { return }
+        let scope = key.scope
+        let result = await read { db in try scope.detail(in: db, matching: match) }
+        guard !Task.isCancelled, expanded, matchKey == key,
+              monitor.db.exchangeRemovalRevision == key.removalRevision else { return }
         detail = result
         finished = true
     }

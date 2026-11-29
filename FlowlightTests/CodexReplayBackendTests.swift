@@ -38,6 +38,116 @@ final class CodexReplayBackendTests: XCTestCase {
         }
     }
 
+    func testQueuedExcerptChecksGrantAndRequestCancellationBeforeOpeningSource() async throws {
+        let fixture = try Fixture()
+        defer { try? FileManager.default.removeItem(at: fixture.base) }
+        let file = fixture.sessions.appendingPathComponent("rollout-queued-excerpt.jsonl")
+        try Self.write(Self.metadata() + Self.event("agent_message", extra: #", "message":"excerpt""#), to: file)
+        let grant = try fixture.grant()
+        let queue = DispatchQueue(label: "test.replay.queued-excerpt")
+        let worker = ReplayWorker(storageURL: fixture.database, queue: queue)
+        let grantToken = TrafficReadCancellation()
+        let snapshot = try await worker.scan(root: fixture.root, grant: grant, cancellation: grantToken)
+        let session = try XCTUnwrap(snapshot.sessions.first)
+        let events = try await worker.events(root: fixture.root, grant: grant, sessionID: session.id, offset: 0, limit: 1,
+                                             expectedSourceRevision: session.sourceRevision, cancellation: grantToken)
+        let event = try XCTUnwrap(events.first)
+        // A removed source distinguishes cancellation at the worker boundary from attempting to open it.
+        try FileManager.default.moveItem(at: fixture.root, to: fixture.base.appendingPathComponent("moved"))
+        let uncancelled = TrafficReadCancellation()
+        let requestToken = TrafficReadCancellation()
+        queue.async {
+            // Revocation cancels the grant before any queued source cleanup can run.
+            grantToken.cancel()
+            requestToken.cancel()
+        }
+        for (grantCancellation, requestCancellation) in [(grantToken, uncancelled), (uncancelled, requestToken)] {
+            do {
+                _ = try await worker.excerpts(root: fixture.root, grant: grant, sessionID: session.id,
+                                              revision: session.sourceRevision, eventIDs: [event.id],
+                                              grantCancellation: grantCancellation, requestCancellation: requestCancellation)
+                XCTFail("Cancelled excerpt unexpectedly completed")
+            } catch is CancellationError {
+                continue
+            } catch {
+                XCTFail("Cancelled excerpt reached the source: \(error)")
+            }
+        }
+    }
+
+    func testCancelledFileReadCannotReadOrReopenSource() throws {
+        try withFixture { fixture in
+            let file = fixture.sessions.appendingPathComponent("rollout-file-cancellation.jsonl")
+            try Self.write(Self.metadata(), to: file)
+            let source = try CodexRolloutSource(root: fixture.root)
+            let token = TrafficReadCancellation()
+            let inventory = try source.discover(maximumEntries: 16, maximumFiles: 8, cancellation: token)
+            let locator = try XCTUnwrap(inventory.files.first)
+            XCTAssertThrowsError(try source.withFile(locator, checkCancellation: token.check) { openFile in
+                token.cancel()
+                XCTAssertThrowsError(try openFile.read(at: 0, count: 1)) { XCTAssertTrue($0 is CancellationError) }
+                try FileManager.default.moveItem(at: fixture.root, to: fixture.base.appendingPathComponent("moved"))
+            }) { XCTAssertTrue($0 is CancellationError) }
+        }
+    }
+
+    func testExcerptReadsLargeIndexedLineAlongsideAnotherEvent() throws {
+        try withFixture { fixture in
+            let file = fixture.sessions.appendingPathComponent("rollout-large-excerpt.jsonl")
+            let large = Self.event("agent_message", extra: #", "message":"first excerpt", "padding":"\#(String(repeating: "x", count: 200_000))""#)
+            let small = Self.event("agent_message", extra: #", "message":"second excerpt""#)
+            try Self.write(Self.metadata() + large + small, to: file)
+            let grant = try fixture.grant()
+            let ingestor = fixture.ingestor()
+            let session = try XCTUnwrap(fixture.scan(ingestor, grant).sessions.first)
+            let events = try fixture.events(ingestor, grant)
+            XCTAssertEqual(events.count, 2)
+            let excerpts = try ingestor.excerpts(root: fixture.root, grant: grant, sessionID: session.id,
+                                                 revision: session.sourceRevision, eventIDs: events.map(\.id), cancellation: .init())
+            XCTAssertEqual(excerpts[events.first?.id ?? ""]?.first?.text, "first excerpt")
+            XCTAssertEqual(excerpts[events.last?.id ?? ""]?.first?.text, "second excerpt")
+        }
+    }
+
+    func testDiscoveryKeepsRecentActiveFilesWithinFileCap() throws {
+        try withFixture { fixture in
+            let oldDay = fixture.sessions.appendingPathComponent("2025/01/01", isDirectory: true)
+            let newDay = fixture.sessions.appendingPathComponent("2026/01/01", isDirectory: true)
+            for day in [oldDay, newDay] {
+                try FileManager.default.createDirectory(at: day, withIntermediateDirectories: true)
+            }
+            let old = oldDay.appendingPathComponent("rollout-old.jsonl")
+            let newest = newDay.appendingPathComponent("rollout-newest.jsonl")
+            let recent = newDay.appendingPathComponent("rollout-recent.jsonl")
+            let archived = fixture.archived.appendingPathComponent("rollout-archived.jsonl")
+            for (file, modified) in [(old, 1.0), (recent, 2.0), (newest, 3.0), (archived, 4.0)] {
+                try Self.write(Self.metadata(), to: file)
+                try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: modified)], ofItemAtPath: file.path)
+            }
+            let inventory = try CodexRolloutSource(root: fixture.root).discover(maximumEntries: 64, maximumFiles: 2,
+                                                                               cancellation: .init())
+            XCTAssertEqual(inventory.files.compactMap { $0.components.last }, [newest.lastPathComponent, recent.lastPathComponent])
+            XCTAssertTrue(inventory.issues.contains(.discoveryLimit))
+        }
+    }
+
+    func testDiscoverySearchesRecentDayBeforeAnOlderOversizedDirectory() throws {
+        try withFixture { fixture in
+            let oldDay = fixture.sessions.appendingPathComponent("2025/12/31", isDirectory: true)
+            let newDay = fixture.sessions.appendingPathComponent("2026/01/01", isDirectory: true)
+            for day in [oldDay, newDay] {
+                try FileManager.default.createDirectory(at: day, withIntermediateDirectories: true)
+            }
+            for i in 0..<64 { try Self.write("", to: oldDay.appendingPathComponent("ignored-\(i)")) }
+            let newest = newDay.appendingPathComponent("rollout-newest.jsonl")
+            try Self.write(Self.metadata(), to: newest)
+            let inventory = try CodexRolloutSource(root: fixture.root).discover(maximumEntries: 24, maximumFiles: 8,
+                                                                               cancellation: .init())
+            XCTAssertEqual(inventory.files.compactMap { $0.components.last }, [newest.lastPathComponent])
+            XCTAssertTrue(inventory.issues.contains(.discoveryLimit))
+        }
+    }
+
     func testBackfillRestartPartialAppendArchiveAndDeletion() throws {
         try withFixture { fixture in
             let file = fixture.sessions.appendingPathComponent("rollout-original.jsonl")

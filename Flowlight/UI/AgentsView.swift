@@ -50,6 +50,35 @@ private extension ContinuousClock.Instant {
     }
 }
 
+/// The approved archive is a separate source from traffic and local workspace discovery.
+struct AgentSessionsShortcut: View {
+    static let codexID = "codex"
+
+    @EnvironmentObject private var replay: ReplayService
+    @EnvironmentObject private var nav: AppNavigation
+    let inventory: [AgentInventoryItem]
+
+    static func supportsReplay(for identities: [String]) -> Bool {
+        identities.contains { AgentCatalog.sameAgentIdentity($0, codexID) }
+    }
+
+    static func openAction(hasFolderAccess: Bool, inventory: [AgentInventoryItem],
+                           navigation: AppNavigation) -> (@MainActor () -> Void)? {
+        guard hasFolderAccess, !inventory.contains(where: { supportsReplay(for: $0.identities) }) else { return nil }
+        return { navigation.openAgentDetail(codexID, tab: .sessions) }
+    }
+
+    var body: some View {
+        if let open = Self.openAction(hasFolderAccess: replay.grantedRoot != nil, inventory: inventory,
+                                      navigation: nav) {
+            Button(action: open) {
+                Label(L("Session Replay"), systemImage: "play.rectangle")
+            }
+            .accessibilityIdentifier("agents.open-session-replay")
+        }
+    }
+}
+
 /// Every AI agent Flowlight can account for on this Mac, whether installed, configured, or observed.
 struct AgentsView: View {
     @EnvironmentObject var monitor: TrafficMonitor
@@ -85,7 +114,8 @@ struct AgentsView: View {
         Group {
             if let sessionID = nav.replaySessionID {
                 let identities = snapshot.inventory.first { $0.id == nav.agentDetailPath.last }?.trafficIdentities ?? []
-                SessionReplayView(sessionID: sessionID, trafficIdentities: identities.isEmpty ? ["codex"] : identities)
+                SessionReplayView(sessionID: sessionID,
+                                  trafficIdentities: identities.isEmpty ? [AgentSessionsShortcut.codexID] : identities)
                     .id(sessionID)
                     .navigationTitle(L("Session Replay"))
                     .mainPageActions(for: .agents)
@@ -131,6 +161,7 @@ struct AgentsView: View {
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
+            AgentSessionsShortcut(inventory: inventory)
             if loadStatus != .ready {
                 Text(loadStatus == .failed ? L("Could not load agent activity.")
                      : L("Loading agent activity…"))
@@ -172,15 +203,19 @@ struct AgentsView: View {
         // Identity is safe to reuse during traffic reloads, but summaries and policy evidence are scope-specific.
         let routeItem = snapshot.inventory.first { $0.id == id }
         let item = loaded ? routeItem : nil
-        let supportsReplay = (routeItem?.identities ?? [id]).contains { AgentCatalog.sameAgentIdentity($0, "codex") }
+        let supportsReplay = AgentSessionsShortcut.supportsReplay(for: routeItem?.identities ?? [id])
+        let showingSessions = supportsReplay && nav.agentDetailTab == .sessions
+        let showPinnedDetail = pinnedDetail && !showingSessions
         return Group {
-            if pinnedDetail {
+            if showPinnedDetail {
                 trafficDetail(item, tab: .details, supportsReplay: supportsReplay)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    detailControls(item, supportsReplay: supportsReplay)
-                    Divider()
-                    if supportsReplay, nav.agentDetailTab == .sessions {
+                    if routeItem != nil || !showingSessions {
+                        detailControls(item, supportsReplay: supportsReplay)
+                        Divider()
+                    }
+                    if showingSessions {
                         ScrollView {
                             AgentSessionsSection(supportsLocalReplay: true, select: { nav.openAgentSession($0) })
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -195,7 +230,7 @@ struct AgentsView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .navigationTitle(pinnedDetail ? L("AI Agents") : routeItem?.name ?? (supportsReplay ? "Codex" : L("AI Agents")))
+        .navigationTitle(showPinnedDetail ? L("AI Agents") : routeItem?.name ?? (supportsReplay ? "Codex" : L("AI Agents")))
         .mainPageActions(for: .agents)
     }
 

@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import Flowlight
 
@@ -140,6 +141,98 @@ final class CodexReplayExcerptTests: XCTestCase {
         XCTAssertFalse(sse.text.contains("private-delta"))
         XCTAssertNil(CodexReplayExcerpt.httpBody(Data(delta.utf8), isTruncated: false, contentType: "text/event-stream"))
         XCTAssertNil(CodexReplayExcerpt.httpBody(Data(stream.dropLast().utf8), isTruncated: false, contentType: "text/event-stream"))
+    }
+
+    func testRetainedJSONRequestAndSSEResponseUseTheirOwnMIMETypes() throws {
+        let stream = #"data: {"type":"response.output_text.delta","delta":"private-delta"}"# + "\n\n"
+            + #"data: {"type":"response.completed","response":{"object":"response","status":"completed","message":"fixture-response"}}"# + "\n\n"
+            + "data: [DONE]\n\n"
+        let (db, scope) = try replayExchangeFixture()
+        let exchange = replayExchange(response: stream, mime: "Text/Event-Stream; charset=utf-8")
+        _ = try db.insertExchange(exchange)
+
+        let match = try XCTUnwrap(scope.candidate(in: db))
+        XCTAssertEqual(match.contentType, "application/json", "The stored legacy MIME field describes the request")
+        XCTAssertTrue(match.responseBody.isEmpty, "Candidate lookup does not load raw bodies")
+        let detail = try XCTUnwrap(scope.detail(in: db, matching: match))
+        XCTAssertTrue(try XCTUnwrap(detail.request?.text).contains("fixture-model"))
+        let response = try XCTUnwrap(detail.response?.text)
+        XCTAssertTrue(response.contains("fixture-response"))
+        XCTAssertFalse(response.contains("private-delta"))
+    }
+
+    func testReplayWithholdsResponsePreviewWhenItsMIMEWasNotRetained() throws {
+        let response = #"{"message":"fixture-response"}"#
+        for mime in [nil, "••• not kept (16 characters)"] {
+            let (db, scope) = try replayExchangeFixture()
+            _ = try db.insertExchange(replayExchange(response: response, mime: mime))
+            let match = try XCTUnwrap(scope.candidate(in: db))
+            let detail = try XCTUnwrap(scope.detail(in: db, matching: match))
+            XCTAssertNotNil(detail.request)
+            XCTAssertNil(detail.response, "A retained request MIME does not establish the response format")
+        }
+    }
+
+    func testReplayRevalidationStartsOnlyAfterCommittedCaptureRemoval() throws {
+        let (writer, scope) = try replayExchangeFixture()
+        let reader = try TrafficDatabase(url: writer.url, readOnly: true)
+        let exchange = replayExchange(response: #"{"message":"fixture-response"}"#, mime: "application/json")
+        let selectedID = try writer.insertExchange(exchange)
+        let selected = try XCTUnwrap(scope.candidate(in: reader))
+        XCTAssertEqual(selected.id, selectedID)
+        XCTAssertNotNil(try scope.detail(in: reader, matching: selected)?.response)
+
+        var revisions: [UInt64] = []
+        var remainingIDs: [Int64?] = []
+        let subscription = writer.exchangeRemovalRevisions.dropFirst().sink { revision in
+            revisions.append(revision)
+            do { remainingIDs.append(try scope.candidate(in: reader)?.id) }
+            catch { XCTFail("Revalidation after deletion: \(error)") }
+        }
+        defer { subscription.cancel() }
+
+        // Neither inserts nor no-op prunes should send Replay back to the database.
+        var unrelated = exchange
+        unrelated.started = exchange.started.addingTimeInterval(-60)
+        _ = try writer.insertExchange(unrelated)
+        try writer.pruneExchanges(olderThan: unrelated.started)
+        XCTAssertTrue(revisions.isEmpty)
+
+        try writer.pruneExchanges(olderThan: exchange.started)
+        XCTAssertEqual(remainingIDs, [selectedID], "An unrelated deletion leaves the selected match retained")
+        try writer.pruneExchanges(olderThan: exchange.started.addingTimeInterval(1))
+        XCTAssertNil(try scope.detail(in: reader, matching: selected))
+        _ = try writer.insertExchange(exchange)
+        try writer.deleteAllExchanges()
+        _ = try writer.insertExchange(exchange)
+        try writer.clearAll()
+        XCTAssertEqual(revisions, [1, 2, 3, 4])
+        XCTAssertEqual(writer.exchangeRemovalRevision, 4)
+        XCTAssertEqual(remainingIDs, [selectedID, nil, nil, nil], "Each notification sees its deletion committed")
+    }
+
+    private func replayExchangeFixture() throws -> (TrafficDatabase, ReplayNearbyModelExchange.Scope) {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("replay-http-\(UUID())", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try FileManager.default.removeItem(at: dir) }
+        let db = try TrafficDatabase(url: dir.appendingPathComponent("traffic.sqlite"))
+        let scope = ReplayNearbyModelExchange.Scope(focus: .none, apps: ["codex"],
+            interval: DateInterval(start: Date(timeIntervalSince1970: 970), duration: 61))
+        return (db, scope)
+    }
+
+    private func replayExchange(response: String, mime: String?) -> HTTPExchange {
+        let request = Data(#"{"model":"fixture-model","stream":true}"#.utf8)
+        let body = Data(response.utf8)
+        return HTTPExchange(id: nil, started: Date(timeIntervalSince1970: 1_000), duration: 0.1, scheme: "https",
+            host: "api.openai.com", port: 443, method: "POST", path: "/v1/responses", status: 200,
+            requestHeaders: [.init(name: "Content-Type", value: "application/json")], requestBody: request,
+            requestSize: request.count, requestTruncated: false,
+            responseHeaders: mime.map { [.init(name: "cOnTeNt-TyPe", value: $0)] } ?? [], responseBody: body,
+            responseSize: body.count, responseTruncated: false, contentType: "application/json", pid: 1,
+            bundleID: "codex", appName: "Codex", agent: "codex", agentName: "Codex", mcpServer: nil,
+            toolCalls: [], llm: .init(provider: .openAIResponses, model: "fixture-model"), note: nil, mockRule: nil,
+            guardrail: nil)
     }
 
     private static func replay(_ payload: [String: Any], envelope: String = "response_item") throws -> [ReplayExcerptSection] {

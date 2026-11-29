@@ -72,7 +72,7 @@ final class CodexReplayIngestor {
         }
         let inventory = try source.discover(maximumEntries: Self.maximumEntries, maximumFiles: Self.maximumFiles,
                                             cancellation: cancellation)
-        let locations = inventory.files.sorted { $0.identity.key < $1.identity.key }
+        let locations = inventory.files
         var issues = inventory.issues
         if !inventory.foundStore { issues.insert(.missingStore) }
         if inventory.foundStore && locations.isEmpty { issues.insert(.noRollouts) }
@@ -281,17 +281,22 @@ final class CodexReplayIngestor {
     }
 
     func excerpts(root: URL, grant: Grant, sessionID: UUID, revision: UUID, eventIDs: [String],
-                  cancellation: TrafficReadCancellation) throws -> [String: [ReplayExcerptSection]] {
-        try cancellation.check()
+                  cancellation grantCancellation: TrafficReadCancellation,
+                  requestCancellation: TrafficReadCancellation? = nil) throws -> [String: [ReplayExcerptSection]] {
+        func checkCancellation() throws {
+            try requestCancellation?.check()
+            try grantCancellation.check()
+        }
+        try checkCancellation()
         guard !grant.paused, selectedScope == grant.id, let visible = visible[sessionID],
               visible.checkpoint.revision == revision else { return [:] }
-        let source = try CodexRolloutSource(root: root, expectedIdentity: grant.identity)
+        let source = try CodexRolloutSource(root: root, expectedIdentity: grant.identity, checkCancellation: checkCancellation)
         let index = try openIndex()
-        return try source.withFile(visible.locator) { file in
+        return try source.withFile(visible.locator, checkCancellation: checkCancellation) { file in
             guard try Self.matches(visible.checkpoint, file: file) else { throw CodexRolloutSource.AccessError.changed }
             var sections: [String: [ReplayExcerptSection]] = [:]
             for id in eventIDs.prefix(2) {
-                try cancellation.check()
+                try checkCancellation()
                 guard let event = try index.excerptEvent(fileID: visible.locator.identity.key, scope: grant.id,
                                                          revision: revision, eventID: id),
                       let locator = event.excerptLocator, event.sequence >= 0,
@@ -307,7 +312,7 @@ final class CodexReplayIngestor {
                 guard locator.proof == Self.excerptProof(bytes, grant: grant) else { continue }
                 sections[id] = CodexReplayExcerpt.sections(from: bytes)
             }
-            try cancellation.check()
+            try checkCancellation()
             return sections
         }
     }
