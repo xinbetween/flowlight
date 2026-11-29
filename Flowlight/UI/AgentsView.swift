@@ -54,7 +54,6 @@ private extension ContinuousClock.Instant {
 struct AgentSessionsShortcut: View {
     static let codexID = "codex"
 
-    @EnvironmentObject private var replay: ReplayService
     @EnvironmentObject private var nav: AppNavigation
     let inventory: [AgentInventoryItem]
 
@@ -62,15 +61,13 @@ struct AgentSessionsShortcut: View {
         identities.contains { AgentCatalog.sameAgentIdentity($0, codexID) }
     }
 
-    static func openAction(hasFolderAccess: Bool, inventory: [AgentInventoryItem],
-                           navigation: AppNavigation) -> (@MainActor () -> Void)? {
-        guard hasFolderAccess, !inventory.contains(where: { supportsReplay(for: $0.identities) }) else { return nil }
+    static func openAction(inventory: [AgentInventoryItem], navigation: AppNavigation) -> (@MainActor () -> Void)? {
+        guard !inventory.contains(where: { supportsReplay(for: $0.identities) }) else { return nil }
         return { navigation.openAgentDetail(codexID, tab: .sessions) }
     }
 
     var body: some View {
-        if let open = Self.openAction(hasFolderAccess: replay.grantedRoot != nil, inventory: inventory,
-                                      navigation: nav) {
+        if let open = Self.openAction(inventory: inventory, navigation: nav) {
             Button(action: open) {
                 Label(L("Session Replay"), systemImage: "play.rectangle")
             }
@@ -100,6 +97,7 @@ struct AgentsView: View {
     @State private var inventoryRebuildTask: Task<Void, Never>?
     @State private var lastInspectionInventoryState: InspectionInventoryState?
     @State private var lastInstalledAppScan = Date.distantPast
+    @State private var showsReplaySettings = false
 
     private static let loadLog = OSLog(subsystem: "com.flowlight.agents", category: .pointsOfInterest)
     private enum LoadStatus { case loading, ready, failed }
@@ -112,13 +110,13 @@ struct AgentsView: View {
 
     var body: some View {
         Group {
-            if let sessionID = nav.replaySessionID {
+            if let route = nav.replaySessionRoute {
                 let identities = snapshot.inventory.first { $0.id == nav.agentDetailPath.last }?.trafficIdentities ?? []
-                SessionReplayView(sessionID: sessionID,
+                SessionReplayView(route: route,
                                   trafficIdentities: identities.isEmpty ? [AgentSessionsShortcut.codexID] : identities)
-                    .id(sessionID)
+                    .id(route)
                     .navigationTitle(L("Session Replay"))
-                    .mainPageActions(for: .agents)
+                    .mainPageActions(for: .agents) { replaySettingsButton }
             } else if let id = nav.agentDetailPath.last {
                 agentDetailPage(id)
             } else {
@@ -127,6 +125,7 @@ struct AgentsView: View {
                     .mainPageActions(for: .agents)
             }
         }
+        .sheet(isPresented: $showsReplaySettings) { ReplaySettingsSheet() }
         .onChange(of: nav.agentPolicyRequest, initial: true) { _, request in
             guard let request else { return }
             policyDeepLink.request = request
@@ -216,13 +215,8 @@ struct AgentsView: View {
                         Divider()
                     }
                     if showingSessions {
-                        ScrollView {
-                            AgentSessionsSection(supportsLocalReplay: true, select: { nav.openAgentSession($0) })
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(Spacing.l)
-                        }
-                        .id(id)
-                        .accessibilityIdentifier("agents.sessions-page")
+                        AgentSessionsPage(select: { nav.openAgentSession($0) })
+                            .id(id)
                     } else {
                         trafficDetail(item, tab: nav.agentDetailTab, supportsReplay: supportsReplay)
                     }
@@ -231,7 +225,15 @@ struct AgentsView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .navigationTitle(showPinnedDetail ? L("AI Agents") : routeItem?.name ?? (supportsReplay ? "Codex" : L("AI Agents")))
-        .mainPageActions(for: .agents)
+        .mainPageActions(for: .agents) {
+            if showingSessions { replaySettingsButton }
+        }
+    }
+
+    private var replaySettingsButton: some View {
+        PageSettingsButton(title: L("Session settings"), identifier: "toolbar.replay.settings") {
+            showsReplaySettings = true
+        }
     }
 
     @ViewBuilder private func trafficDetail(_ item: AgentInventoryItem?, tab: AgentDetailTab,

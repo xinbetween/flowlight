@@ -87,6 +87,11 @@ struct ReplaySessionMetadata: Codable, Equatable, Sendable {
     var ifPresent: Self? { self == Self() ? nil : self }
 }
 
+struct ReplaySessionRoute: Hashable, Sendable {
+    let sourceID: UUID
+    let sessionID: UUID
+}
+
 struct ReplaySessionSummary: Identifiable, Equatable, Sendable {
     let id: UUID
     let sourceRevision: UUID
@@ -96,6 +101,9 @@ struct ReplaySessionSummary: Identifiable, Equatable, Sendable {
     let coverage: ReplayCoverage
     var metadata: ReplaySessionMetadata? = nil
     var isLive: Bool = false
+    var sourceID: UUID
+    var sourceName = ""
+    var route: ReplaySessionRoute { .init(sourceID: sourceID, sessionID: id) }
 }
 
 struct ReplayEvent: Identifiable, Codable, Equatable, Sendable {

@@ -108,7 +108,7 @@ struct ContentView: View {
                         Button { nav.goBackInAgents() } label: {
                             Label(L("Back"), systemImage: "chevron.backward")
                         }
-                        .help(nav.replaySessionID == nil ? L("AI Agents") : nav.agentDetailTab.title)
+                        .help(nav.replaySessionRoute == nil ? L("AI Agents") : nav.agentDetailTab.title)
                         .accessibilityIdentifier("agents.back")
                     }
                 } else if let destination = nav.backDestination {

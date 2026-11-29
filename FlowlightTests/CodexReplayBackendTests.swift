@@ -5,6 +5,7 @@ final class CodexReplayBackendTests: XCTestCase {
     private static let sessionID = UUID(uuidString: "BA2EFB4F-C1E3-4500-84A8-3AA91CC6BB29")!
     private static let secondID = UUID(uuidString: "E3CCE680-9D6C-49C1-B21D-7E07FDA059CA")!
     private static let marker = "synthetic-private-credential-never-store"
+    private static let legacyGrantKey = "replay.codex.grant.v1"
 
     func testExcerptReadsOnlyTheAuthenticatedIndexedLine() throws {
         try withFixture { fixture in
@@ -652,90 +653,280 @@ final class CodexReplayBackendTests: XCTestCase {
     }
 
     @MainActor
-    func testServiceOptInClearRevokeAndInFlightRead() async throws {
+    func testServiceClearsRefreshesAndRemovesSourceAndInvalidatesQueuedRead() async throws {
         let fixture = try Fixture()
         defer { try? FileManager.default.removeItem(at: fixture.base) }
         let file = fixture.sessions.appendingPathComponent("rollout-service.jsonl")
         try Self.write(Self.metadata() + Self.item("item_started"), to: file)
-        let service = ReplayService(storageURL: fixture.database, persistGrant: false)
-        service.start()
+        let service = ReplayService(storageURL: fixture.database, home: fixture.base)
+        service.openSessions()
         XCTAssertEqual(service.state, .disabled)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.database.path))
-        service.grantCodexAccess(to: fixture.root, backfill: true)
+        service.addFolder(fixture.root)
         try await waitUntil { service.state == .ready }
-        XCTAssertEqual(service.sessions.first?.eventCount, 1)
+        let source = try XCTUnwrap(service.sources.first)
+        let session = try XCTUnwrap(service.sessions.first)
+        let sidecar = fixture.database(for: source.id)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: sidecar.path))
+        XCTAssertEqual(session.sourceID, source.id)
+        XCTAssertEqual(session.eventCount, 1)
 
-        let read = Task { await service.events(for: Self.sessionID) }
-        service.clearReplayData()
+        let read = Task { await service.events(for: session.route, expectedSourceRevision: session.sourceRevision) }
+        service.clearReplayData(for: source.id)
         XCTAssertTrue(service.sessions.isEmpty)
-        XCTAssertEqual(service.grantedRoot, fixture.root)
+        XCTAssertEqual(service.sources.first?.id, source.id)
+        XCTAssertEqual(service.sources.first?.path, fixture.root.path)
+        XCTAssertEqual(service.sources.first?.paused, true)
+        XCTAssertEqual(service.sources.first?.includesHistory, false)
         XCTAssertTrue(service.coverage.issues.contains(.paused))
         let result = await read.value
         XCTAssertTrue(result.isEmpty)
-        service.refresh()
+
+        service.refresh(source.id)
         try await waitUntil { service.state == .ready }
         XCTAssertTrue(service.sessions.isEmpty)
+        XCTAssertTrue(service.coverage.issues.contains(.liveOnly))
         try Self.append(Self.item("item_completed"), to: file)
+        service.refresh(source.id)
         try await waitUntil { service.sessions.first?.eventCount == 1 }
-        let current = await service.events(for: Self.sessionID)
+        let current = await service.events(for: session.route)
         XCTAssertEqual(current.map(\.kind), [.toolResult])
-        service.revokeCodexAccess()
+        let stale = await service.events(for: session.route, expectedSourceRevision: session.sourceRevision)
+        XCTAssertTrue(stale.isEmpty)
+
+        service.removeFolder(source.id)
         XCTAssertEqual(service.state, .disabled)
-        XCTAssertNil(service.grantedRoot)
+        XCTAssertTrue(service.sources.isEmpty)
         XCTAssertTrue(service.sessions.isEmpty)
-        let afterRevoke = await service.events(for: Self.sessionID)
-        XCTAssertTrue(afterRevoke.isEmpty)
-        try await waitUntil { (try? ReplayIndex(url: fixture.database).checkpoints().isEmpty) == true }
+        let afterRemoval = await service.events(for: session.route)
+        XCTAssertTrue(afterRemoval.isEmpty)
+        try await waitUntil { (try? ReplayIndex(url: sidecar).checkpoints().isEmpty) == true }
     }
 
     @MainActor
-    func testDefaultCodexFolderRequiresReplayOptInAndHonorsHistoryChoice() async throws {
-        let fixture = try Fixture()
+    func testDefaultCodexFolderRequiresOptInAndReopensWithHistoryOnSessionsRoute() async throws {
+        let fixture = try Fixture(folderName: ".codex")
         defer { try? FileManager.default.removeItem(at: fixture.base) }
-        let defaultRoot = fixture.base.appendingPathComponent(".codex", isDirectory: true)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: fixture.preferencesSuite))
+        defer { defaults.removePersistentDomain(forName: fixture.preferencesSuite) }
         let rollout = fixture.sessions.appendingPathComponent("rollout-existing.jsonl")
         try Self.write(Self.metadata() + Self.item("item_started"), to: rollout)
-        try FileManager.default.moveItem(at: fixture.root, to: defaultRoot)
 
-        let liveOnly = ReplayService(storageURL: fixture.database)
-        liveOnly.start()
-        XCTAssertEqual(liveOnly.state, .disabled)
-        XCTAssertNil(liveOnly.grantedRoot)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.database.path))
-        liveOnly.grantDefaultCodexAccess(backfill: false, home: fixture.base)
-        try await waitUntil { liveOnly.state == .ready }
-        XCTAssertEqual(liveOnly.grantedRoot, defaultRoot)
-        XCTAssertTrue(liveOnly.sessions.isEmpty)
-        XCTAssertTrue(liveOnly.coverage.issues.contains(.liveOnly))
+        let original: ReplaySessionSummary
+        do {
+            let service = ReplayService(storageURL: fixture.database, persistGrant: true, home: fixture.base, defaults: defaults)
+            XCTAssertEqual(service.defaultFolder.resolvingSymlinksInPath(), fixture.root.resolvingSymlinksInPath())
+            service.openSessions()
+            XCTAssertEqual(service.defaultAccess, .unapproved)
+            XCTAssertEqual(service.state, .disabled)
+            XCTAssertFalse(service.isAddingFolder)
+            XCTAssertTrue(service.sources.isEmpty)
+            XCTAssertTrue(service.sessions.isEmpty)
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: fixture.base.path), [".codex"])
 
-        let backfill = ReplayService(storageURL: fixture.base.appendingPathComponent("backfill.sqlite"))
-        backfill.grantDefaultCodexAccess(backfill: true, home: fixture.base)
-        try await waitUntil { backfill.state == .ready }
-        XCTAssertEqual(backfill.grantedRoot, defaultRoot)
-        XCTAssertEqual(backfill.sessions.map(\.id), [Self.sessionID])
-        XCTAssertEqual(backfill.sessions.first?.eventCount, 1)
+            service.approveDefaultFolder()
+            try await waitUntil { service.state == .ready }
+            let source = try XCTUnwrap(service.sources.first)
+            XCTAssertEqual(service.defaultAccess, .approved)
+            XCTAssertEqual(service.sources.count, 1)
+            XCTAssertTrue(source.isDefault)
+            XCTAssertTrue(source.includesHistory)
+            XCTAssertEqual(URL(fileURLWithPath: source.path).resolvingSymlinksInPath().path,
+                           fixture.root.resolvingSymlinksInPath().path)
+            XCTAssertFalse(service.coverage.issues.contains(.liveOnly))
+            XCTAssertEqual(service.sessions.map(\.id), [Self.sessionID])
+            original = try XCTUnwrap(service.sessions.first)
+            XCTAssertEqual(original.sourceID, source.id)
+            XCTAssertEqual(original.sourceName, "~/.codex")
+            XCTAssertEqual(original.eventCount, 1)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.database(for: source.id).path))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.database.path))
+        }
+
+        let reopened = ReplayService(storageURL: fixture.database, persistGrant: true, home: fixture.base, defaults: defaults)
+        XCTAssertEqual(reopened.defaultAccess, .approved)
+        XCTAssertEqual(reopened.sources.map(\.id), [original.sourceID])
+        XCTAssertTrue(reopened.sessions.isEmpty)
+        XCTAssertFalse(reopened.isAddingFolder)
+        let beforeOpen = await reopened.events(for: original.route)
+        XCTAssertTrue(beforeOpen.isEmpty)
+        reopened.openSessions()
+        try await waitUntil { reopened.state == .ready }
+        XCTAssertEqual(reopened.sessions, [original])
+        let events = await reopened.events(for: original.route, expectedSourceRevision: original.sourceRevision)
+        XCTAssertEqual(events.map(\.kind), [.toolCall])
     }
 
     @MainActor
-    func testUnusableDefaultCodexFolderLeavesManualSelectionAvailable() async throws {
+    func testSymlinkedDefaultCodexFolderLeavesIndependentCustomSelectionAvailable() async throws {
         let fixture = try Fixture()
         defer { try? FileManager.default.removeItem(at: fixture.base) }
         let rollout = fixture.archived.appendingPathComponent("rollout-custom.jsonl")
         try Self.write(Self.metadata() + Self.item("item_started"), to: rollout)
+        let linkedRoot = fixture.base.appendingPathComponent("linked-codex", isDirectory: true)
+        let linkedSessions = linkedRoot.appendingPathComponent("sessions", isDirectory: true)
+        try FileManager.default.createDirectory(at: linkedSessions, withIntermediateDirectories: true)
+        try Self.write(Self.metadata(Self.secondID) + Self.item("item_started", thread: Self.secondID),
+                       to: linkedSessions.appendingPathComponent("rollout-linked.jsonl"))
         let defaultRoot = fixture.base.appendingPathComponent(".codex", isDirectory: true)
-        try FileManager.default.createDirectory(at: defaultRoot, withIntermediateDirectories: false)
-        try FileManager.default.createSymbolicLink(at: defaultRoot.appendingPathComponent("sessions"),
-                                                   withDestinationURL: fixture.archived)
-        let service = ReplayService(storageURL: fixture.database)
-        service.grantDefaultCodexAccess(backfill: true, home: fixture.base)
+        try FileManager.default.createSymbolicLink(at: defaultRoot, withDestinationURL: linkedRoot)
+        let service = ReplayService(storageURL: fixture.database, home: fixture.base)
+        service.openSessions()
+        service.approveDefaultFolder()
         try await waitUntil { service.state == .unavailable }
-        XCTAssertNil(service.grantedRoot)
+        XCTAssertEqual(service.defaultAccess, .needsFolder)
+        XCTAssertNotNil(service.folderError)
+        XCTAssertTrue(service.sources.isEmpty)
         XCTAssertTrue(service.sessions.isEmpty)
 
-        service.grantCodexAccess(to: fixture.root, backfill: true)
+        service.addFolder(fixture.root)
         try await waitUntil { service.state == .ready }
-        XCTAssertEqual(service.grantedRoot, fixture.root)
+        let source = try XCTUnwrap(service.sources.first)
+        XCTAssertEqual(service.sources.count, 1)
+        XCTAssertFalse(source.isDefault)
+        XCTAssertEqual(source.path, fixture.root.path)
+        XCTAssertEqual(service.defaultAccess, .needsFolder)
+        XCTAssertNil(service.folderError)
         XCTAssertEqual(service.sessions.map(\.id), [Self.sessionID])
+    }
+
+    @MainActor
+    func testServiceKeepsDuplicateNativeSessionIDsAndRemovalIsolatedBySource() async throws {
+        let fixture = try Fixture(folderName: ".codex")
+        defer { try? FileManager.default.removeItem(at: fixture.base) }
+        let customRoot = fixture.base.appendingPathComponent("custom", isDirectory: true)
+        let customSessions = customRoot.appendingPathComponent("sessions", isDirectory: true)
+        try FileManager.default.createDirectory(at: customSessions, withIntermediateDirectories: true)
+        let filename = "rollout-shared-session.jsonl"
+        try Self.write(Self.metadata() + Self.event("user_message", extra: #", "message":"default excerpt""#),
+                       to: fixture.sessions.appendingPathComponent(filename))
+        try Self.write(Self.metadata() + Self.event("agent_message", extra: #", "message":"custom excerpt""#),
+                       to: customSessions.appendingPathComponent(filename))
+        let service = ReplayService(storageURL: fixture.database, home: fixture.base)
+        service.openSessions()
+        service.approveDefaultFolder()
+        try await waitUntil { service.state == .ready }
+        service.addFolder(customRoot)
+        try await waitUntil { service.sources.count == 2 && service.state == .ready }
+        let defaultSource = try XCTUnwrap(service.sources.first(where: \.isDefault))
+        let customSource = try XCTUnwrap(service.sources.first { !$0.isDefault })
+        let defaultSession = try XCTUnwrap(service.sessions.first { $0.sourceID == defaultSource.id })
+        let customSession = try XCTUnwrap(service.sessions.first { $0.sourceID == customSource.id })
+        XCTAssertEqual(service.sessions.map(\.id), [Self.sessionID, Self.sessionID])
+        XCTAssertNotEqual(defaultSession.route, customSession.route)
+        XCTAssertFalse(service.coverage.issues.contains(.conflictingSource))
+
+        let defaultEvents = await service.events(for: defaultSession.route, expectedSourceRevision: defaultSession.sourceRevision)
+        let customEvents = await service.events(for: customSession.route, expectedSourceRevision: customSession.sourceRevision)
+        XCTAssertEqual(defaultEvents.map(\.kind), [.userMessage])
+        XCTAssertEqual(customEvents.map(\.kind), [.assistantMessage])
+        let defaultEvent = try XCTUnwrap(defaultEvents.first)
+        let customEvent = try XCTUnwrap(customEvents.first)
+        let defaultExcerpt = await service.excerpts(for: defaultSession.route, revision: defaultSession.sourceRevision,
+                                                    eventIDs: [defaultEvent.id])
+        XCTAssertEqual(defaultExcerpt[defaultEvent.id]?.map(\.text), ["default excerpt"])
+        let customExcerpt = await service.excerpts(for: customSession.route, revision: customSession.sourceRevision,
+                                                   eventIDs: [customEvent.id])
+        XCTAssertEqual(customExcerpt[customEvent.id]?.map(\.text), ["custom excerpt"])
+        let foreignExcerpt = await service.excerpts(for: customSession.route, revision: customSession.sourceRevision,
+                                                    eventIDs: [defaultEvent.id])
+        XCTAssertTrue(foreignExcerpt.isEmpty)
+        let foreignRevision = await service.events(for: customSession.route, expectedSourceRevision: defaultSession.sourceRevision)
+        XCTAssertTrue(foreignRevision.isEmpty)
+
+        let defaultSidecar = fixture.database(for: defaultSource.id)
+        let customSidecar = fixture.database(for: customSource.id)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: defaultSidecar.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: customSidecar.path))
+        service.removeFolder(defaultSource.id)
+        XCTAssertEqual(service.defaultAccess, .revoked)
+        XCTAssertEqual(service.sources.map(\.id), [customSource.id])
+        XCTAssertEqual(service.sessions, [customSession])
+        let removedEvents = await service.events(for: defaultSession.route)
+        XCTAssertTrue(removedEvents.isEmpty)
+        let removedExcerpt = await service.excerpts(for: defaultSession.route, revision: defaultSession.sourceRevision,
+                                                    eventIDs: [defaultEvent.id])
+        XCTAssertTrue(removedExcerpt.isEmpty)
+        try await waitUntil { (try? ReplayIndex(url: defaultSidecar).checkpoints().isEmpty) == true }
+        let remainingEvents = await service.events(for: customSession.route, expectedSourceRevision: customSession.sourceRevision)
+        XCTAssertEqual(remainingEvents, customEvents)
+        let remainingExcerpt = await service.excerpts(for: customSession.route, revision: customSession.sourceRevision,
+                                                      eventIDs: [customEvent.id])
+        XCTAssertEqual(remainingExcerpt[customEvent.id]?.map(\.text), ["custom excerpt"])
+    }
+
+    @MainActor
+    func testServiceMigratesLegacyGrantAndReusesExistingSidecar() async throws {
+        let fixture = try Fixture(folderName: ".codex")
+        defer { try? FileManager.default.removeItem(at: fixture.base) }
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: fixture.preferencesSuite))
+        defer { defaults.removePersistentDomain(forName: fixture.preferencesSuite) }
+        let rollout = fixture.sessions.appendingPathComponent("rollout-legacy-service.jsonl")
+        try Self.write(Self.metadata() + Self.item("item_started"), to: rollout)
+        let bookmark = try fixture.root.bookmarkData(options: [.minimalBookmark])
+        let grant = try fixture.grant(bookmark: bookmark)
+        defaults.set(try PropertyListEncoder().encode(grant), forKey: Self.legacyGrantKey)
+        let original: ReplaySessionSummary
+        let indexedEvents: [ReplayEvent]
+        do {
+            let index = fixture.ingestor()
+            original = try XCTUnwrap(fixture.scan(index, grant).sessions.first)
+            indexedEvents = try fixture.events(index, grant)
+            XCTAssertEqual(indexedEvents.map(\.kind), [.toolCall])
+        }
+
+        let service = ReplayService(storageURL: fixture.database, persistGrant: true, home: fixture.base, defaults: defaults)
+        XCTAssertNil(defaults.data(forKey: Self.legacyGrantKey))
+        XCTAssertTrue(service.sessions.isEmpty)
+        service.openSessions()
+        try await waitUntil { service.state == .ready }
+        let source = try XCTUnwrap(service.sources.first)
+        XCTAssertEqual(source.id, grant.id)
+        XCTAssertEqual(source.path, fixture.root.path)
+        XCTAssertEqual(service.defaultAccess, .approved)
+        XCTAssertTrue(source.isDefault)
+        XCTAssertTrue(source.includesHistory)
+        XCTAssertFalse(source.paused)
+        let migrated = try XCTUnwrap(service.sessions.first)
+        XCTAssertEqual(migrated.route, original.route)
+        XCTAssertEqual(migrated.sourceRevision, original.sourceRevision)
+        let events = await service.events(for: migrated.route, expectedSourceRevision: original.sourceRevision)
+        XCTAssertEqual(events, indexedEvents)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.database(for: grant.id).path))
+    }
+
+    @MainActor
+    func testServiceMigratesPausedLegacyGrantWithoutReadingHistory() async throws {
+        let fixture = try Fixture()
+        defer { try? FileManager.default.removeItem(at: fixture.base) }
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: fixture.preferencesSuite))
+        defer { defaults.removePersistentDomain(forName: fixture.preferencesSuite) }
+        let rollout = fixture.sessions.appendingPathComponent("rollout-paused-service.jsonl")
+        try Self.write(Self.metadata() + Self.item("item_started"), to: rollout)
+        let bookmark = try fixture.root.bookmarkData(options: [.minimalBookmark])
+        let grant = try fixture.grant(backfill: false, bookmark: bookmark, paused: true)
+        defaults.set(try PropertyListEncoder().encode(grant), forKey: Self.legacyGrantKey)
+
+        let service = ReplayService(storageURL: fixture.database, persistGrant: true, home: fixture.base, defaults: defaults)
+        service.openSessions()
+        try await waitUntil { service.state == .partial && !service.isAddingFolder }
+        let source = try XCTUnwrap(service.sources.first)
+        XCTAssertEqual(source.id, grant.id)
+        XCTAssertEqual(source.path, fixture.root.path)
+        XCTAssertEqual(service.defaultAccess, .unapproved)
+        XCTAssertFalse(source.isDefault)
+        XCTAssertFalse(source.includesHistory)
+        XCTAssertTrue(source.paused)
+        XCTAssertTrue(service.coverage.issues.contains(.paused))
+        XCTAssertTrue(service.sessions.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.database.path))
+
+        service.refresh(source.id)
+        try await waitUntil { service.state == .ready }
+        XCTAssertEqual(service.sources.first?.paused, false)
+        XCTAssertTrue(service.coverage.issues.contains(.liveOnly))
+        XCTAssertTrue(service.sessions.isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.database.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.database(for: grant.id).path))
     }
 
     @MainActor
@@ -745,34 +936,34 @@ final class CodexReplayBackendTests: XCTestCase {
         let file = fixture.sessions.appendingPathComponent("rollout-service-bounded.jsonl")
         let event = Self.event("user_message", extra: #", "message":"history""#)
         try Self.write(Self.metadata() + String(repeating: event, count: 1_200), to: file)
-        let service = ReplayService(storageURL: fixture.database)
-        defer { service.revokeCodexAccess() }
-        service.grantCodexAccess(to: fixture.root, backfill: true)
+        let service = ReplayService(storageURL: fixture.database, home: fixture.base)
+        service.openSessions()
+        service.addFolder(fixture.root)
         try await waitUntil { service.sessions.first?.eventCount == 1_200 }
         let session = try XCTUnwrap(service.sessions.first)
-        let history = await service.events(for: session.id, limit: 2_000, expectedSourceRevision: session.sourceRevision)
+        let history = await service.events(for: session.route, limit: 2_000, expectedSourceRevision: session.sourceRevision)
         XCTAssertEqual(history.count, 1_200)
         XCTAssertFalse(session.isLive)
 
         try Self.append(String(repeating: event, count: 3), to: file)
-        service.refresh()
+        service.refresh(session.sourceID)
         try await waitUntil { service.sessions.first?.eventCount == 1_203 }
         XCTAssertEqual(service.sessions.first?.sourceRevision, session.sourceRevision)
         XCTAssertEqual(service.sessions.first?.isLive, true)
-        let appended = await service.events(for: session.id, offset: history.count, limit: 2_000,
+        let appended = await service.events(for: session.route, offset: history.count, limit: 2_000,
                                             expectedSourceRevision: session.sourceRevision)
         XCTAssertEqual(appended.count, 3)
 
         try Self.append(String(repeating: event, count: 847), to: file)
-        service.refresh()
+        service.refresh(session.sourceID)
         try await waitUntil { service.sessions.first?.eventCount == 2_000 }
-        let tail = await service.events(for: session.id, offset: history.count + appended.count, limit: 2_000,
+        let tail = await service.events(for: session.route, offset: history.count + appended.count, limit: 2_000,
                                         expectedSourceRevision: session.sourceRevision)
         XCTAssertEqual(tail.count, 797)
-        let complete = await service.events(for: session.id, limit: Int.max, expectedSourceRevision: session.sourceRevision)
+        let complete = await service.events(for: session.route, limit: Int.max, expectedSourceRevision: session.sourceRevision)
         XCTAssertEqual(complete.count, 2_000)
         XCTAssertEqual(complete, history + appended + tail)
-        let stale = await service.events(for: session.id, offset: 1, expectedSourceRevision: UUID())
+        let stale = await service.events(for: session.route, offset: 1, expectedSourceRevision: UUID())
         XCTAssertTrue(stale.isEmpty)
     }
 
@@ -823,20 +1014,27 @@ final class CodexReplayBackendTests: XCTestCase {
 
     private struct Fixture {
         let base = URL(fileURLWithPath: "/private/tmp/flowlight-replay-test-\(UUID())", isDirectory: true)
-        var root: URL { base.appendingPathComponent("codex", isDirectory: true) }
+        let root: URL
         var sessions: URL { root.appendingPathComponent("sessions", isDirectory: true) }
         var archived: URL { root.appendingPathComponent("archived_sessions", isDirectory: true) }
         var titleIndex: URL { root.appendingPathComponent("session_index.jsonl") }
         var database: URL { base.appendingPathComponent("test-replay.sqlite") }
+        var preferencesSuite: String { "test.replay.\(base.lastPathComponent)" }
 
-        init() throws {
+        init(folderName: String = "codex") throws {
+            root = base.appendingPathComponent(folderName, isDirectory: true)
             try FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
             try FileManager.default.createDirectory(at: archived, withIntermediateDirectories: true)
         }
 
-        func grant(backfill: Bool = true, selectedAt: Date = .now) throws -> CodexReplayIngestor.Grant {
+        func database(for sourceID: UUID) -> URL {
+            database.deletingPathExtension().appendingPathExtension(sourceID.uuidString).appendingPathExtension("sqlite")
+        }
+
+        func grant(backfill: Bool = true, selectedAt: Date = .now, bookmark: Data? = nil,
+                   paused: Bool = false) throws -> CodexReplayIngestor.Grant {
             .init(id: UUID(), tokenKey: UUID(), identity: try CodexRolloutSource(root: root).identity,
-                  bookmark: nil, selectedAt: selectedAt, backfill: backfill, paused: false)
+                  bookmark: bookmark, selectedAt: selectedAt, backfill: backfill, paused: paused)
         }
 
         func ingestor() -> CodexReplayIngestor { .init(storageURL: database) }

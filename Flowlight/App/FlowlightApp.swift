@@ -268,7 +268,6 @@ struct FlowlightApp: App {
         // Core services belong to the application lifecycle, not to either presentation path.
         guard !Self.runningTests else { return }
         AppDelegate.installStartup {
-            monitor.replay.start()
             monitor.start()
             monitor.applyFocus(focus.scope)
             extensionManager.refresh()
@@ -405,7 +404,6 @@ struct FlowlightApp: App {
         Settings {
             SettingsView()
                 .environmentObject(monitor)
-                .environmentObject(monitor.replay)
                 .environmentObject(updater)
                 .disclosureGroupStyle(FullWidthDisclosureStyle())
         }

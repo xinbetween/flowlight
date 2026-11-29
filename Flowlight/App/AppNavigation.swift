@@ -321,27 +321,27 @@ final class AppNavigation: ObservableObject {
     @Published var agentInventorySelection: String?
     @Published var agentDetailPath: [String] = []
     @Published var agentDetailTab: AgentDetailTab = .overview
-    @Published private(set) var replaySessionID: UUID?
+    @Published private(set) var replaySessionRoute: ReplaySessionRoute?
     @Published var replayReturnStepID: String?
 
     func openAgentDetail(_ id: String, tab: AgentDetailTab = .overview) {
         replayReturnStepID = nil
-        replaySessionID = nil
+        replaySessionRoute = nil
         agentDetailTab = tab
         agentDetailPath = [id]
         agentInventorySelection = id
     }
 
-    func openAgentSession(_ id: UUID) {
+    func openAgentSession(_ route: ReplaySessionRoute) {
         guard selection == .agents, !agentDetailPath.isEmpty else { return }
         replayReturnStepID = nil
-        replaySessionID = id
+        replaySessionRoute = route
     }
 
     func goBackInAgents() {
-        if replaySessionID != nil {
+        if replaySessionRoute != nil {
             replayReturnStepID = nil
-            replaySessionID = nil
+            replaySessionRoute = nil
         } else {
             resetAgentRoute()
         }
@@ -349,7 +349,7 @@ final class AppNavigation: ObservableObject {
 
     private func resetAgentRoute() {
         replayReturnStepID = nil
-        replaySessionID = nil
+        replaySessionRoute = nil
         agentDetailPath.removeAll()
         agentDetailTab = .overview
     }
@@ -357,7 +357,7 @@ final class AppNavigation: ObservableObject {
     func fullyAppliesFocus(_ scope: FocusScope) -> Bool {
         // Local sessions and their replay events come from the approved folder, independently of traffic Focus.
         if selection == .agents, !agentDetailPath.isEmpty,
-           replaySessionID != nil || agentDetailTab == .sessions { return false }
+           replaySessionRoute != nil || agentDetailTab == .sessions { return false }
         return selection.fullyAppliesFocus(scope)
     }
     @Published private(set) var alertReviewRequest: AlertReviewRequest?
@@ -371,7 +371,7 @@ final class AppNavigation: ObservableObject {
         var report: ReportRequest?
         var agentDetailPath: [String]
         var agentDetailTab: AgentDetailTab
-        var replaySessionID: UUID?
+        var replaySessionRoute: ReplaySessionRoute?
         var replayReturnStepID: String?
     }
 
@@ -409,7 +409,7 @@ final class AppNavigation: ObservableObject {
         agentDetailPath = entry.agentDetailPath
         agentDetailTab = entry.agentDetailTab
         replayReturnStepID = entry.replayReturnStepID
-        replaySessionID = entry.replaySessionID
+        replaySessionRoute = entry.replaySessionRoute
         selection = entry.item
     }
 
@@ -419,7 +419,7 @@ final class AppNavigation: ObservableObject {
                                 report: selection == .reports ? currentReportScope : nil,
                                 agentDetailPath: selection == .agents ? agentDetailPath : [],
                                 agentDetailTab: selection == .agents ? agentDetailTab : .overview,
-                                replaySessionID: selection == .agents ? replaySessionID : nil,
+                                replaySessionRoute: selection == .agents ? replaySessionRoute : nil,
                                 replayReturnStepID: selection == .agents ? replayReturnStepID : nil))
         resetAgentRoute()
         selection = item

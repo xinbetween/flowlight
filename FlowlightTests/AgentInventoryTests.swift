@@ -187,56 +187,19 @@ final class AgentInventoryTests: XCTestCase {
     }
 
     @MainActor
-    func testArchivedCodexSessionsOpenWithoutAnInventoryRow() async throws {
-        let files = FileManager.default
-        let fixture = files.temporaryDirectory.appendingPathComponent("agents-archive-\(UUID())", isDirectory: true)
-        let root = fixture.appendingPathComponent("export", isDirectory: true)
-        let archive = root.appendingPathComponent("archived_sessions", isDirectory: true)
-        try files.createDirectory(at: archive, withIntermediateDirectories: true)
-        defer { try? files.removeItem(at: fixture) }
-
-        let sessionID = UUID()
-        let rollout = """
-        {"type":"session_meta","timestamp":"2026-01-01T00:00:00.000Z","payload":{"id":"\(sessionID)"}}
-        {"type":"event_msg","timestamp":"2026-01-01T00:00:01.000Z","payload":{"type":"user_message","message":"synthetic"}}
-
-        """
-        try rollout.write(to: archive.appendingPathComponent("rollout-test.jsonl"), atomically: true, encoding: .utf8)
-
-        let replay = ReplayService(storageURL: fixture.appendingPathComponent("replay.sqlite"))
-        defer { if replay.grantedRoot != nil { replay.revokeCodexAccess() } }
+    func testCodexSessionsShortcutOpensWithoutAnInventoryRowOrFolderApproval() throws {
         let inventory = AgentInventoryBuilder.build(AgentInventoryInput())
         let navigation = AppNavigation()
         navigation.show(.agents)
-        func shortcut() -> (@MainActor () -> Void)? {
-            AgentSessionsShortcut.openAction(hasFolderAccess: replay.grantedRoot != nil, inventory: inventory,
-                                             navigation: navigation)
-        }
+
         XCTAssertTrue(inventory.isEmpty)
-        XCTAssertNil(shortcut())
-
-        replay.grantCodexAccess(to: root, backfill: true)
-        for _ in 0..<250 where replay.sessions.isEmpty {
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        let indexed = try XCTUnwrap(replay.sessions.first)
-        XCTAssertEqual(indexed.id, sessionID)
-        XCTAssertEqual(indexed.eventCount, 1)
-
-        try XCTUnwrap(shortcut())()
+        let open = try XCTUnwrap(AgentSessionsShortcut.openAction(inventory: inventory, navigation: navigation))
+        open()
         XCTAssertEqual(navigation.agentDetailPath, ["codex"])
         XCTAssertEqual(navigation.agentDetailTab, .sessions)
-        navigation.openAgentSession(indexed.id)
-        XCTAssertEqual(navigation.replaySessionID, sessionID)
-
-        navigation.goBackInAgents()
-        XCTAssertNil(navigation.replaySessionID)
-        XCTAssertEqual(navigation.agentDetailTab, .sessions)
+        XCTAssertNil(navigation.replaySessionRoute)
         navigation.goBackInAgents()
         XCTAssertTrue(navigation.agentDetailPath.isEmpty)
-
-        replay.revokeCodexAccess()
-        XCTAssertNil(shortcut())
     }
 
     @MainActor
@@ -246,13 +209,13 @@ final class AgentInventoryTests: XCTestCase {
             name: "Cursor", bundleID: "com.todesktop.230313mzl4w4u92", path: "/Applications/Cursor.app"
         )
         let unrelated = AgentInventoryBuilder.build(AgentInventoryInput(installedApps: [cursor]))
-        XCTAssertNotNil(AgentSessionsShortcut.openAction(hasFolderAccess: true, inventory: unrelated,
+        XCTAssertNotNil(AgentSessionsShortcut.openAction(inventory: unrelated,
                                                          navigation: navigation))
 
         let codex = summary(id: "CODEX", name: "Codex", provider: "OpenAI")
         let withCodex = AgentInventoryBuilder.build(AgentInventoryInput(installedApps: [cursor], traffic: [codex]))
         XCTAssertTrue(AgentSessionsShortcut.supportsReplay(for: [codex.bundleID]))
-        XCTAssertNil(AgentSessionsShortcut.openAction(hasFolderAccess: true, inventory: withCodex,
+        XCTAssertNil(AgentSessionsShortcut.openAction(inventory: withCodex,
                                                       navigation: navigation))
     }
 
