@@ -65,6 +65,19 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         cls.homebrew = job_block(cls.workflow, "homebrew")
         cls.merge_compatibility = job_block(cls.ci_workflow, "merge-compatibility", "gate")
 
+    def test_superseded_pull_requests_can_stop_expensive_jobs(self):
+        codeql_workflow = CI_WORKFLOW.with_name("codeql.yml").read_text()
+        for workflow, jobs in (
+            (self.ci_workflow, ("project-drift-execute", "unit-oldest-execute", "unit-newest-execute", "store-execute")),
+            (codeql_workflow, ("analyze-swift", "analyze-python", "analyze-actions")),
+        ):
+            self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", workflow)
+            for job in jobs:
+                with self.subTest(job=job):
+                    block = re.search(rf"(?ms)^  {job}:\n(.*?)(?=^  [\w-]+:\n|\Z)", workflow)
+                    self.assertIsNotNone(block)
+                    self.assertRegex(block[1], r"(?m)^    if: (?:>-\n      |\$\{\{ )!cancelled\(\) &&")
+
     def test_manual_publication_requires_preparation_run(self):
         self.assertRegex(self.workflow, r"(?m)^      prepare_run_id:\n")
         self.assertIn("github.event_name == 'push'", self.prepare)

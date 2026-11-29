@@ -117,6 +117,15 @@ struct AgentsView: View {
     }
 
     private var inventoryPage: some View {
+        // Size the inventory from its pane. The native table can otherwise advertise a
+        // taller ideal size as rows arrive and displace both columns of the split view.
+        GeometryReader { viewport in
+            inventoryContent
+                .frame(width: viewport.size.width, height: viewport.size.height, alignment: .topLeading)
+        }
+    }
+
+    private var inventoryContent: some View {
         VStack(alignment: .leading, spacing: 12) {
             AlwaysMonitorBanner(inspection: monitor.inspection, candidates: loaded ? snapshot.monitorCandidates : [],
                                 demo: DemoData.isEnabled && UserDefaults.standard.bool(forKey: "FLDemoBanner"))
@@ -163,6 +172,7 @@ struct AgentsView: View {
             } else {
                 GeometryReader { geometry in
                     inventoryTable(compact: geometry.size.width < 950)
+                        .frame(width: geometry.size.width, height: geometry.size.height)
                 }
             }
         }

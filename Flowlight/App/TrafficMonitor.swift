@@ -289,6 +289,10 @@ final class TrafficMonitor: ObservableObject {
                 #endif
             }
         }
+        if DemoData.showsAgentInventoryLayout && databaseURL == nil {
+            do { try DemoData.seedAgentInventoryLayout(db) }
+            catch { lastError = L("Could not open database: %@", "\(error)") }
+        }
         readDB = (try? TrafficDatabase(url: db.url, readOnly: true)) ?? db
         advisories.attach(db: db)
         engine = AnomalyEngine(db: db, activity: activity)

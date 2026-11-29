@@ -87,10 +87,11 @@ jobs:
           echo "python=$python" >> "$GITHUB_OUTPUT"
           echo "actions=$actions" >> "$GITHUB_OUTPUT"
 
+  # Keep the fail-closed language routing while allowing GitHub to cancel superseded analyses.
   analyze-swift:
     name: analyze (swift)
     needs: classify
-    if: always() && needs.classify.outputs.app == 'true'
+    if: ${{ !cancelled() && needs.classify.outputs.app == 'true' }}
     runs-on: macos-15
     timeout-minutes: 60
     permissions:
@@ -132,7 +133,7 @@ jobs:
   analyze-python:
     name: analyze (python)
     needs: classify
-    if: always() && needs.classify.outputs.python == 'true'
+    if: ${{ !cancelled() && needs.classify.outputs.python == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -156,7 +157,7 @@ jobs:
   analyze-actions:
     name: analyze (actions)
     needs: classify
-    if: always() && needs.classify.outputs.actions == 'true'
+    if: ${{ !cancelled() && needs.classify.outputs.actions == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
