@@ -2,7 +2,7 @@
 
 > Flowlight is a free, GPL-3.0-licensed network monitor for macOS 15 or later that records observed app traffic locally. It shows destinations and data volumes and can attribute network activity to AI agents, their tools, and MCP servers when evidence is available.
 
-Install Flowlight 0.18.13 with `brew install --cask xinbetween/tap/flowlight`.
+Install Flowlight 0.19.0 with `brew install --cask xinbetween/tap/flowlight`.
 
 ## Documentation
 
