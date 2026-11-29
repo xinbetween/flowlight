@@ -93,6 +93,31 @@ final class HistoryArchiveTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: archive.databaseURL.path))
     }
 
+    func testSelectionSpanningMinuteRetentionUsesTheHourTierWithoutDroppingOlderTraffic() throws {
+        let (root, source, _, library) = try fixture()
+        try source.insert([batch(at: 12, bytes: 9), batch(at: 7_212, bytes: 19)])
+        try source.rollup(now: Date(timeIntervalSince1970: Double(midnight + 7_300)),
+                          retention: .init(seconds: 600, minutes: 3_600), timeZone: zone)
+        let file = root.appendingPathComponent("retained.flowlight-history")
+        try export(source, to: file)
+        let archive = try library.publish(library.prepare(file, cancellation: .init()), cancellation: .init())
+        let db = try TrafficDatabase(url: archive.databaseURL, readOnly: true)
+        let bounds = archive.header.bounds.range
+        let selected = archive.header.resolution(for: bounds, preferred: .minute)
+        XCTAssertEqual(selected, .hour)
+        let series = try db.series(selected, from: bounds.lowerBound, to: bounds.upperBound, calendar: archive.header.calendar)
+        let breakdown = try db.reportsBreakdown(selected, from: bounds.lowerBound, to: bounds.upperBound)
+        XCTAssertEqual(series.reduce(0) { $0 + $1.total }, 30)
+        XCTAssertEqual(breakdown.appTotals.map(\.counters.total), [30])
+
+        let partial = Date(timeIntervalSince1970: Double(midnight + 5))...bounds.upperBound
+        XCTAssertEqual(archive.header.resolution(for: partial, preferred: .minute), .hour)
+        XCTAssertEqual(archive.header.alignedWindow(partial, resolution: .hour), bounds)
+        let recent = Date(timeIntervalSince1970: Double(midnight + 7_200))...bounds.upperBound
+        XCTAssertEqual(archive.header.resolution(for: recent, preferred: .minute), .minute)
+        XCTAssertEqual(archive.header.resolution(for: bounds, preferred: .month), .month)
+    }
+
     func testDailyTailUsesTheLocalMidnightsOnAClockChange() throws {
         let (root, source, _, library) = try fixture()
         let localZone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))

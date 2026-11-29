@@ -594,8 +594,9 @@ private struct HistoryDatasetReport: View {
         let end = range.contains(endDate) ? endDate : range.upperBound
         let selected = HistoryWindow(start: end.addingTimeInterval(-resolution.defaultWindow), end: end, followNow: false)
             .clamped(to: range)
-        startDate = selected.start
-        endDate = selected.end
+        let aligned = archive.header.alignedWindow(selected.start...selected.end, resolution: resolution)
+        startDate = aligned.lowerBound
+        endDate = aligned.upperBound
         granularity = resolution
         selectedPreset = nil
         hovered = nil
@@ -1236,21 +1237,25 @@ private struct HistoryDatasetReport: View {
         pushHistory()
         let next = preset.window(endingAt: archive?.header.bounds.range.upperBound ?? Date(), available: availableRange)
         selectedPreset = preset
-        startDate = next.start
-        endDate = next.end
-        followNow = archive == nil && next.followNow
-        granularity = archive?.header.resolution(for: next.start...next.end, preferred: next.granularity) ?? next.granularity
+        applyDates(next)
         hovered = nil
     }
 
     private func apply(_ next: HistoryWindow) {
         let clamped = next.clamped(to: availableRange)
         selectedPreset = nil
-        startDate = clamped.start
-        endDate = clamped.end
-        followNow = archive == nil && clamped.followNow
-        granularity = archive?.header.resolution(for: clamped.start...clamped.end, preferred: clamped.granularity) ?? clamped.granularity
+        applyDates(clamped)
         hovered = nil
+    }
+
+    private func applyDates(_ next: HistoryWindow) {
+        let range = next.start...next.end
+        let resolution = archive?.header.resolution(for: range, preferred: next.granularity) ?? next.granularity
+        let aligned = archive?.header.alignedWindow(range, resolution: resolution) ?? range
+        startDate = aligned.lowerBound
+        endDate = aligned.upperBound
+        followNow = archive == nil && next.followNow
+        granularity = resolution
     }
 
     private func drill(into point: SeriesPoint) {
@@ -1260,12 +1265,14 @@ private struct HistoryDatasetReport: View {
         let end = min(bucketEnd, point.date.addingTimeInterval(finer.defaultWindow), archive?.header.bounds.range.upperBound ?? Date())
         let start = max(point.date, end.addingTimeInterval(-finer.defaultWindow), archive?.header.bounds.range.lowerBound ?? .distantPast)
         guard start < end else { return }
-        let resolved = archive?.header.resolution(for: start...end, preferred: finer) ?? finer
+        let range = start...end
+        let resolved = archive?.header.resolution(for: range, preferred: finer) ?? finer
         guard resolved < granularity else { return }
         pushHistory()
         granularity = resolved
-        endDate = end
-        startDate = start
+        let aligned = archive?.header.alignedWindow(range, resolution: resolved) ?? range
+        endDate = aligned.upperBound
+        startDate = aligned.lowerBound
         followNow = archive == nil && endDate >= Date()
         selectedPreset = nil
         hovered = nil
@@ -1463,12 +1470,13 @@ private struct HistoryDatasetReport: View {
         let preferred = HistoryWindow(start: domain.lowerBound, end: domain.upperBound,
                                       followNow: selected.followNow).granularity
         let resolution = archive?.header.resolution(for: domain, preferred: preferred) ?? preferred
+        let aligned = archive?.header.alignedWindow(domain, resolution: resolution) ?? domain
         let calendar = calendar
         do {
             let loaded = try await readDataset { db in
                 try db.readSnapshot {
-                    try db.series(resolution, from: domain.lowerBound,
-                                  to: domain.upperBound, filter: activeFilter, calendar: calendar)
+                    try db.series(resolution, from: aligned.lowerBound,
+                                  to: aligned.upperBound, filter: activeFilter, calendar: calendar)
                 }
             }
             guard !Task.isCancelled,

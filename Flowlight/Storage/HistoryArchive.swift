@@ -20,6 +20,20 @@ enum HistoryArchiveTier: String, CaseIterable, Codable, Sendable {
     init(_ granularity: Granularity) {
         self = Self(rawValue: granularity.rawValue) ?? .day
     }
+
+    func bucket(containing date: Date, calendar: Calendar) -> DateInterval {
+        let width: TimeInterval
+        switch self {
+        case .second: width = 1
+        case .minute: width = 60
+        case .hour: width = 3_600
+        case .day:
+            if let day = calendar.dateInterval(of: .day, for: date) { return day }
+            width = 86_400
+        }
+        let start = Date(timeIntervalSince1970: floor(date.timeIntervalSince1970 / width) * width)
+        return DateInterval(start: start, duration: width)
+    }
 }
 
 struct HistoryArchiveBounds: Codable, Equatable, Sendable {
@@ -74,14 +88,41 @@ struct HistoryArchiveHeader: Codable, Equatable, Sendable {
     }
 
     func resolution(for window: ClosedRange<Date>, preferred: Granularity) -> Granularity {
-        let available = Granularity.allCases.filter { granularity in
-            guard let bounds = tiers.first(where: { $0.tier == HistoryArchiveTier(granularity) })?.bounds else { return false }
-            return bounds.range.overlaps(window)
+        let calendar = calendar
+        let overlapping = tiers.compactMap { tier -> (tier: HistoryArchiveTier, first: Date)? in
+            guard let bounds = tier.bounds else { return nil }
+            let start = bounds.range.lowerBound
+            let last = Date(timeIntervalSince1970: TimeInterval(bounds.last))
+            let end = tier.tier.bucket(containing: last, calendar: calendar).end
+            guard start < window.upperBound, end > window.lowerBound else { return nil }
+            return (tier.tier, start)
         }
+        guard let first = overlapping.map(\.first).min() else {
+            return tiers.last(where: { $0.count > 0 })?.tier.granularity ?? .day
+        }
+        // A finer tier may have rows at the end of the window while retaining none at the start.
+        // Queries use one table, so stay with a tier that reaches the earliest retained part of the window.
+        let covering = Set(overlapping.compactMap { entry -> HistoryArchiveTier? in
+            let firstBucket = entry.tier.bucket(containing: window.lowerBound, calendar: calendar).start
+            return entry.first <= max(first, firstBucket) ? entry.tier : nil
+        })
+        // Week, month and year are presentations of the same retained daily rows.
+        let available = Granularity.allCases.filter { covering.contains(HistoryArchiveTier($0)) }
         if available.contains(preferred) { return preferred }
         if let coarser = available.first(where: { $0 > preferred }) { return coarser }
-        if let finer = available.last { return finer }
-        return tiers.last(where: { $0.count > 0 })?.tier.granularity ?? .day
+        return available.last ?? .day
+    }
+
+    /// A stored rollup can only answer for its whole bucket. Show and query those same bounds.
+    func alignedWindow(_ window: ClosedRange<Date>, resolution: Granularity) -> ClosedRange<Date> {
+        let tier = HistoryArchiveTier(resolution)
+        let calendar = calendar
+        let start = tier.bucket(containing: window.lowerBound, calendar: calendar).start
+        let last = tier.bucket(containing: window.upperBound, calendar: calendar)
+        let end = last.start == window.upperBound ? last.start : last.end
+        let retained = bounds.range
+        let lower = min(retained.upperBound, max(retained.lowerBound, start))
+        return lower...max(lower, min(retained.upperBound, end))
     }
 
     func validate() throws {

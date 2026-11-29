@@ -78,6 +78,11 @@ final class ExtensionManager: NSObject, ObservableObject {
 
         mutating func applyPreferences(_ state: State, startedAt revision: Int) {
             guard acceptsRead(startedAt: revision) else { return }
+            #if APP_STORE
+            // A failed preferences read says nothing about whether the filter is running. Publishing it over
+            // a known state would stop capture and cancel recovery. Explicit change failures still use finish().
+            if case .failed = state, self.state != .unknown { return }
+            #endif
             self.state = state
         }
     }

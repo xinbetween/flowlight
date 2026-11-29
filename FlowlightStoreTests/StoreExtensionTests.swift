@@ -208,6 +208,29 @@ final class StoreExtensionTests: XCTestCase {
         XCTAssertEqual(lifecycle.state, .enabled)
     }
 
+    func testPreferenceReadFailurePreservesKnownStoreFilterState() {
+        for state: ExtensionManager.State in [.enabled, .disabled, .notInstalled] {
+            var lifecycle = ExtensionManager.Lifecycle()
+            let revision = lifecycle.revision
+            lifecycle.applyPreferences(state, startedAt: revision)
+            lifecycle.applyPreferences(.failed("read failed"), startedAt: revision)
+            XCTAssertEqual(lifecycle.state, state)
+        }
+
+        var lifecycle = ExtensionManager.Lifecycle()
+        let initialRevision = lifecycle.revision
+        lifecycle.applyPreferences(.failed("initial read failed"), startedAt: initialRevision)
+        XCTAssertEqual(lifecycle.state, .failed("initial read failed"))
+        lifecycle.applyPreferences(.enabled, startedAt: initialRevision)
+        XCTAssertEqual(lifecycle.state, .enabled)
+
+        lifecycle.begin()
+        lifecycle.finish(.failed("disable failed"))
+        XCTAssertEqual(lifecycle.state, .failed("disable failed"))
+        lifecycle.applyPreferences(.failed("later read failed"), startedAt: lifecycle.revision)
+        XCTAssertEqual(lifecycle.state, .failed("disable failed"))
+    }
+
     func testOnlyConfirmedPropertiesEvidenceOffersReinstallDuringAnOutage() {
         let expected = "0.19.2/100"
         XCTAssertNil(ExtensionManager.VersionCheck(expectedVersion: expected).recoveryIncident)
