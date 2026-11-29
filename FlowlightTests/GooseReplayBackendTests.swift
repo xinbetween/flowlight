@@ -107,7 +107,10 @@ final class GooseReplayBackendTests: XCTestCase {
             try handle.seek(toOffset: UInt64(leading.utf8.count + marker.lowerBound))
             try handle.write(contentsOf: Data("X".utf8))
             XCTAssertEqual(futimens(handle.fileDescriptor, [time, time]), 0)
-            XCTAssertTrue(try excerpts(reader, file, grant, session, event).isEmpty)
+            XCTAssertThrowsError(try events(reader, file, grant, session))
+            XCTAssertThrowsError(try excerpts(reader, file, grant, session, event))
+            let updated = try XCTUnwrap(reader.scan(root: file, grant: grant, cancellation: cancellation).sessions.first)
+            XCTAssertNotEqual(updated.sourceRevision, session.sourceRevision)
         }
     }
 

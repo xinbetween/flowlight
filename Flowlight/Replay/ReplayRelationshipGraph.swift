@@ -10,9 +10,9 @@ struct ReplayCallPair: Equatable, Sendable {
         return nil
     }
 
-    static func recorded(in events: [ReplayEvent], totalCount: Int) -> [Self] {
-        // A partial page cannot rule out duplicate call IDs later in the recording.
-        guard events.count == totalCount else { return [] }
+    static func recorded(in events: [ReplayEvent], totalCount: Int, windowStart: Int = 0) -> [Self] {
+        // A partial page or an evicted prefix cannot rule out duplicate call IDs.
+        guard windowStart == 0, events.count == totalCount else { return [] }
         var byID: [String: [Int]] = [:]
         for (index, event) in events.enumerated() {
             if let id = event.callID { byID[id, default: []].append(index) }

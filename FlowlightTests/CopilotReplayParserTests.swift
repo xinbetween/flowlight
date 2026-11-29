@@ -124,7 +124,11 @@ final class CopilotReplayParserTests: XCTestCase {
         XCTAssertEqual(try result(event("future.type", data: "{}", fields: #", "ephemeral":true"#)), .ignored)
         XCTAssertEqual(try result(event("future.type", data: "{}", fields: #", "ephemeral":1"#)), .malformed)
         let rotation = event("session.journal_link", data: #"{"sessionId":"\#(session)","previousFile":"events.2.jsonl","version":1}"#)
-        XCTAssertEqual(try result(rotation), .unknown)
+        XCTAssertEqual(try result(rotation, confirms: true), .unknown)
+        for previous in ["../events.2.jsonl", "events.jsonl", "events.x.jsonl"] {
+            let invalid = event("session.journal_link", data: #"{"sessionId":"\#(session)","previousFile":"\#(previous)","version":1}"#)
+            XCTAssertEqual(try result(invalid), .malformed)
+        }
         for fields in [#", "checkpoint":true"#, #", "agentId":"agent-1""#] {
             let unsupported = event("user.message", data: #"{"content":"Hidden context"}"#, fields: fields)
             XCTAssertEqual(try result(unsupported), .unknown)

@@ -59,6 +59,79 @@ final class ReplayAdapterBackendTests: XCTestCase {
         XCTAssertTrue(try live.scan(root: root, grant: liveGrant, cancellation: cancel).sessions.isEmpty)
     }
 
+    func testNewUntimedFilesResumeAfterAConservativeBoundary() throws {
+        let native = id.uuidString.lowercased()
+        let cases: [(ReplaySourceKind, String, String, String)] = [
+            (.cursor, "workspace/agent-transcripts/\(native)/\(native).jsonl",
+             cursor("user", text: "Private copied line"), cursor("assistant", text: "New recorded line")),
+            (.windsurf, "trajectory-new.jsonl",
+             #"{"type":"user_input","status":"done","user_input":{"user_response":"Private copied line"}}"# + "\n",
+             #"{"type":"planner_response","status":"done","planner_response":{"response":"New recorded line"}}"# + "\n"),
+        ]
+        for (kind, relativePath, prior, next) in cases {
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent("replay-boundary-\(UUID())")
+            let file = root.appendingPathComponent(relativePath)
+            let index = root.appendingPathComponent("index.sqlite")
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: root) }
+            let source = try CodexRolloutSource(root: root, layout: kind)
+            let grant = CodexReplayIngestor.Grant(id: UUID(), tokenKey: UUID(), identity: source.identity,
+                bookmark: nil, selectedAt: .now, backfill: false, paused: false)
+            let cancel = TrafficReadCancellation()
+            let original = CodexReplayIngestor(storageURL: index, layout: kind)
+            XCTAssertTrue(try original.scan(root: root, grant: grant, cancellation: cancel).sessions.isEmpty)
+            try Data((prior + String(prior.dropLast())).utf8).write(to: file)
+            try FileManager.default.setAttributes([.creationDate: grant.selectedAt.addingTimeInterval(1)], ofItemAtPath: file.path)
+            XCTAssertTrue(try original.scan(root: root, grant: grant, cancellation: cancel).sessions.isEmpty)
+            let handle = try FileHandle(forWritingTo: file)
+            defer { try? handle.close() }
+            try handle.seekToEnd()
+            try handle.write(contentsOf: Data(("\n" + next).utf8))
+
+            let resumed = CodexReplayIngestor(storageURL: index, layout: kind)
+            let summary = try XCTUnwrap(resumed.scan(root: root, grant: grant, cancellation: cancel).sessions.first)
+            XCTAssertEqual(summary.eventCount, 1, kind.rawValue)
+            let events = try resumed.events(root: root, grant: grant, sessionID: summary.id, offset: 0, limit: 10,
+                                            expectedSourceRevision: summary.sourceRevision, cancellation: cancel)
+            XCTAssertEqual(events.map(\.kind), [.assistantMessage], kind.rawValue)
+            let event = try XCTUnwrap(events.first)
+            let excerpts = try resumed.excerpts(root: root, grant: grant, sessionID: summary.id,
+                                                 revision: summary.sourceRevision, eventIDs: [event.id], cancellation: cancel)
+            XCTAssertEqual(excerpts[event.id]?.map(\.text), ["New recorded line"], kind.rawValue)
+        }
+    }
+
+    func testCopilotRotatedHeadKeepsFreshRecordsWithoutReadingPriorJournal() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("copilot-head-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let native = id.uuidString.lowercased()
+        let folder = root.appendingPathComponent(native)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let current = folder.appendingPathComponent("events.jsonl")
+        let prior = folder.appendingPathComponent("events.2.jsonl")
+        try Data((copilot("session.start", data: #"{"sessionId":"\#(native)"}"#)
+                  + copilot("user.message", data: #"{"content":"Previous journal"}"#)).utf8).write(to: prior)
+        let restored = copilot("user.message", data: #"{"content":"Reconstructed context"}"#)
+            .replacingOccurrences(of: #""parentId":null"#, with: #""parentId":null,"checkpoint":true"#)
+        try Data((copilot("session.journal_link", data: #"{"sessionId":"\#(native)","previousFile":"events.2.jsonl","version":1}"#)
+                  + restored + copilot("user.message", data: #"{"content":"Current journal"}"#)).utf8).write(to: current)
+        let source = try CodexRolloutSource(root: root, layout: .copilot)
+        let grant = CodexReplayIngestor.Grant(id: UUID(), tokenKey: UUID(), identity: source.identity,
+            bookmark: nil, selectedAt: .now, backfill: true, paused: false)
+        let cancel = TrafficReadCancellation()
+        let reader = CodexReplayIngestor(storageURL: root.appendingPathComponent("index.sqlite"), layout: .copilot)
+        let snapshot = try reader.scan(root: root, grant: grant, cancellation: cancel)
+        let summary = try XCTUnwrap(snapshot.sessions.first)
+        XCTAssertEqual(summary.eventCount, 1)
+        XCTAssertTrue(summary.coverage.issues.contains(.unknownRecords))
+        let events = try reader.events(root: root, grant: grant, sessionID: summary.id, offset: 0, limit: 10,
+                                       expectedSourceRevision: summary.sourceRevision, cancellation: cancel)
+        let event = try XCTUnwrap(events.first)
+        let excerpts = try reader.excerpts(root: root, grant: grant, sessionID: summary.id, revision: summary.sourceRevision,
+                                          eventIDs: [event.id], cancellation: cancel)
+        XCTAssertEqual(excerpts[event.id]?.map(\.text), ["Current journal"])
+    }
+
     func testDiscoversOnlyEachAdapterCanonicalPathAndFollowsAppend() throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("replay-adapters-\(UUID())")
         defer { try? FileManager.default.removeItem(at: home) }

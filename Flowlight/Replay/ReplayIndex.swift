@@ -8,6 +8,7 @@ final class ReplayIndex {
         var offset: UInt64 = 0
         var snapshotSize: UInt64 = 0
         var modification: CodexRolloutSource.OpenFile.FileModification?
+        var snapshotContentChange: CodexRolloutSource.OpenFile.FileModification?
         var prefixProof: Data?
         var discard: ReplayJSONLFramer.Discard?
         /// Historical Markdown has independent block boundaries and discard state.

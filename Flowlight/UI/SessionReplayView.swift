@@ -410,6 +410,7 @@ struct SessionReplayView: View {
         let revision: UUID
         let eventWindowStart: Int
         let eventCount: Int
+        let pending: Bool
         let retry: UUID
     }
 
@@ -422,7 +423,7 @@ struct SessionReplayView: View {
     var body: some View {
         Group {
             if let session {
-                if displayedRevision != session.sourceRevision || isLoading && events.isEmpty {
+                if session.isPendingUpdate || displayedRevision != session.sourceRevision || isLoading && events.isEmpty {
                     ProgressView(L("Loading recorded events…"))
                 } else if events.isEmpty {
                     if session.eventCount == 0 {
@@ -449,9 +450,9 @@ struct SessionReplayView: View {
         .padding(Spacing.l)
         .task(id: session.map {
             SnapshotKey(revision: $0.sourceRevision, eventWindowStart: $0.eventWindowStart,
-                        eventCount: $0.eventCount, retry: retryID)
+                        eventCount: $0.eventCount, pending: $0.isPendingUpdate, retry: retryID)
         }) {
-            guard let session else { return }
+            guard let session, !session.isPendingUpdate else { return }
             if displayedRevision != session.sourceRevision {
                 events = []
                 searchEntries = []
@@ -875,7 +876,7 @@ struct SessionReplayView: View {
                 securityFindings(metadata.findings)
             }
             if let session, event.kind == .userMessage || event.kind == .assistantMessage
-                || event.kind == .toolCall || event.kind == .toolResult {
+                || event.kind == .toolCall || event.kind == .toolResult || event.kind == .transcriptBlock {
                 ReplayRecordedContent(route: route, revision: session.sourceRevision, stepID: event.id,
                                       pairedStepID: counterpart.map { events[$0].id }, pairedPosition: counterpart,
                                       isMessage: event.kind == .userMessage || event.kind == .assistantMessage)
@@ -994,7 +995,7 @@ struct SessionReplayView: View {
     }
 
     private func rebuildRelationships(totalCount: Int) {
-        let pairs = ReplayCallPair.recorded(in: events, totalCount: totalCount)
+        let pairs = ReplayCallPair.recorded(in: events, totalCount: totalCount, windowStart: displayedWindowStart)
         callPairs = pairs
         relationships = ReplayRelationshipGraph(events: events, pairs: pairs)
     }

@@ -232,7 +232,7 @@ struct CodexRolloutSource: Sendable {
                   current.size != file.size || current.modification == file.modification else { throw AccessError.changed }
         } else {
             guard current.size == file.size, current.modification == file.modification,
-                  layout != .geminiCLI || current.contentChange == file.contentChange else { throw AccessError.changed }
+                  current.contentChange == file.contentChange else { throw AccessError.changed }
         }
         try checkCancellation()
         return result

@@ -127,7 +127,7 @@ final class AiderReplayBackendTests: XCTestCase {
         }
     }
 
-    func testExactRangeProofRejectsRewrittenLineEndingOutsideSnapshotSamples() throws {
+    func testSnapshotRevisionRejectsRewrittenLineEndingOutsideSamples() throws {
         try withProject { root, history, index in
             // The second record is beyond the leading 512 bytes, before the middle sample, and before the tail sample.
             let before = header + String(repeating: "a", count: 1_024) + "\n\n"
@@ -150,11 +150,11 @@ final class AiderReplayBackendTests: XCTestCase {
                                     eventIDs: [event.id], cancellation: cancel)
             }
             XCTAssertEqual(try excerpt()[event.id]?.map(\.text), ["Original fixture text"])
-            // A same-size edit with the original mtime defeats sampling but must fail the keyed range proof.
+            // Editing outside the sampled ranges still invalidates the snapshot's content-change time.
             try handle.seek(toOffset: UInt64(before.utf8.count + target.utf8.count - 2))
             try handle.write(contentsOf: Data([0x20]))
             XCTAssertEqual(futimens(handle.fileDescriptor, times), 0)
-            XCTAssertTrue(try excerpt().isEmpty)
+            XCTAssertThrowsError(try excerpt())
         }
     }
 

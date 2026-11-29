@@ -164,10 +164,16 @@ final class GeminiReplayBackendTests: XCTestCase {
         ingestor = CodexReplayIngestor(storageURL: database, layout: .geminiCLI)
         XCTAssertEqual(try ingestor.scan(root: root, grant: grant, cancellation: cancellation).sessions.first?.sourceRevision,
                        session.sourceRevision)
-        try append(message("native-second-id", "private second text") + "\n")
+        try append(message("native-second-id", "private second text"))
         XCTAssertThrowsError(try excerpts(session.sourceRevision, [first.id])) { error in
             guard case CodexRolloutSource.AccessError.changed = error else { return XCTFail("Unexpected error: \(error)") }
         }
+        let pending = try XCTUnwrap(ingestor.scan(root: root, grant: grant, cancellation: cancellation).sessions.first)
+        XCTAssertEqual(pending.id, session.id)
+        XCTAssertEqual(pending.sourceRevision, session.sourceRevision)
+        XCTAssertTrue(pending.isPendingUpdate)
+        XCTAssertThrowsError(try excerpts(pending.sourceRevision, [first.id]))
+        try append("\n")
         let appended = try XCTUnwrap(ingestor.scan(root: root, grant: grant, cancellation: cancellation).sessions.first)
         XCTAssertEqual(appended.sourceRevision, session.sourceRevision)
         XCTAssertEqual(appended.eventCount, 2)

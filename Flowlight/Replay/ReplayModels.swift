@@ -105,6 +105,8 @@ struct ReplaySessionSummary: Identifiable, Equatable, Sendable {
     var sourceName = ""
     /// Number of earlier projected events evicted from this recording's bounded index.
     var eventWindowStart = 0
+    /// An already opened session may be waiting for a complete, authenticated snapshot.
+    var isPendingUpdate = false
     var route: ReplaySessionRoute { .init(sourceID: sourceID, sessionID: id) }
 }
 

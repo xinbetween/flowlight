@@ -154,11 +154,15 @@ final class OpenCodeReplayBackendTests: XCTestCase {
             try handle.seek(toOffset: UInt64(before.utf8.count + marker.lowerBound))
             try handle.write(contentsOf: Data("X".utf8))
             XCTAssertEqual(futimens(handle.fileDescriptor, [time, time]), 0)
-            XCTAssertTrue(try self.excerpts(reader, file: file, grant: grant, session: session, event: event).isEmpty)
+            XCTAssertThrowsError(try self.events(reader, file: file, grant: grant, session: session))
+            XCTAssertThrowsError(try self.excerpts(reader, file: file, grant: grant, session: session, event: event))
+            let updated = try XCTUnwrap(reader.scan(root: file, grant: grant, cancellation: self.cancellation).sessions.first)
+            XCTAssertNotEqual(updated.sourceRevision, session.sourceRevision)
+            let updatedEvent = try XCTUnwrap(self.events(reader, file: file, grant: grant, session: updated).first)
             try FileManager.default.moveItem(at: file, to: file.deletingLastPathComponent().appendingPathComponent("original.json"))
             try self.write([object], to: file)
             XCTAssertThrowsError(try reader.scan(root: file, grant: grant, cancellation: self.cancellation))
-            XCTAssertThrowsError(try self.excerpts(reader, file: file, grant: grant, session: session, event: event))
+            XCTAssertThrowsError(try self.excerpts(reader, file: file, grant: grant, session: updated, event: updatedEvent))
         }
     }
 

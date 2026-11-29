@@ -67,6 +67,8 @@ final class ReplayRelationshipGraphTests: XCTestCase {
         let duplicate = [request, result, ambiguous]
         XCTAssertTrue(ReplayCallPair.recorded(in: duplicate, totalCount: 3).isEmpty)
         XCTAssertTrue(ReplayCallPair.recorded(in: [request, result], totalCount: 3).isEmpty)
+        XCTAssertEqual(ReplayCallPair.recorded(in: [request, result], totalCount: 2), [.init(call: 0, result: 1)])
+        XCTAssertTrue(ReplayCallPair.recorded(in: [request, result], totalCount: 2, windowStart: 1).isEmpty)
         let graph = ReplayRelationshipGraph(events: [request, conflicting], pairs: [.init(call: 0, result: 1)])
         XCTAssertFalse(graph.relationships(at: 1).contains { $0.from == command })
         XCTAssertTrue(graph.relationships(at: 1).contains(.init(from: .unnamedTool(.mcp), to: .agent, kind: .toolResult)))

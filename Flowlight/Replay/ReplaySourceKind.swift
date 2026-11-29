@@ -44,6 +44,7 @@ enum ReplaySourceKind: String, Codable, CaseIterable, Sendable {
     var supportsLivePlayback: Bool { self != .aider && !usesExportFile }
     var requiresHistoricalApproval: Bool { self == .geminiCLI || !supportsLivePlayback }
     var usesLocatorIdentity: Bool { self != .codex && !usesExportFile }
+    var recordsWithoutTimestamps: Bool { self == .cursor || self == .windsurf }
     var acceptsLocatorWithSupportedRecord: Bool { self == .cursor || self == .windsurf }
 
     func locatorIdentity(in path: [String]) -> String? {

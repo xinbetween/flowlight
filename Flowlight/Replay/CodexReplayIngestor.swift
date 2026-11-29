@@ -26,6 +26,7 @@ final class CodexReplayIngestor {
         let checkpoint: ReplayIndex.Checkpoint
         let fileID: String
         let isActive: Bool
+        var isPendingUpdate = false
     }
 
     private static let maximumEntries = 8_192
@@ -160,7 +161,11 @@ final class CodexReplayIngestor {
                         let unchanged = file.size == old.snapshotSize && file.modification == old.modification
                         let pending = old.resumeOffset < file.size && !old.issues.contains(.incompleteRecord) && !old.unsupported
                         let needsHeaderMetadata = old.sessionID != nil && old.sessionMetadata == nil && !old.unsupported
-                        if unchanged && !pending && !needsHeaderMetadata { return .current(old, pending: false) }
+                        let needsUntimedBaseline = !grant.backfill && layout.recordsWithoutTimestamps
+                            && old.sessionID != nil && old.requiresPostConsentTimestamp && !old.unsupported
+                        if unchanged && !pending && !needsHeaderMetadata && !needsUntimedBaseline {
+                            return .current(old, pending: false)
+                        }
                         if !shouldRead { return .current(old, pending: true) }
                     } else if !shouldRead {
                         return .current(nil, pending: true)
@@ -199,8 +204,17 @@ final class CodexReplayIngestor {
                                 && (layout.usesLocatorIdentity || locator.components.first == "sessions")
                             candidates[sessionID, default: []].append(.init(locator: locator, checkpoint: committed,
                                                                            fileID: key, isActive: isActive))
+                        } else if layout == .geminiCLI, !committed.unsupported,
+                                  var previous = visible[sessionID], previous.fileID == key {
+                            previous.isPendingUpdate = true
+                            candidates[sessionID, default: []].append(previous)
                         }
                     }
+                } else if layout == .geminiCLI, let sessionID = old?.sessionID,
+                          var previous = visible[sessionID], previous.fileID == key {
+                    // This file is outside this poll's read budget. Keep its route while validation waits.
+                    previous.isPendingUpdate = true
+                    candidates[sessionID, default: []].append(previous)
                 }
             } catch CodexRolloutSource.AccessError.permissionLost {
                 throw CodexRolloutSource.AccessError.permissionLost
@@ -229,7 +243,7 @@ final class CodexReplayIngestor {
                 nextActiveRevisions.insert(revision)
                 if activeRevisions.contains(revision), appendedRevisions.contains(revision) {
                     nextLastAppend[revision] = now
-                } else if let last = lastAppend[revision], now - last < .seconds(30) {
+                } else if let last = lastAppend[revision], best.isPendingUpdate || now - last < .seconds(30) {
                     nextLastAppend[revision] = last
                 }
             }
@@ -242,7 +256,8 @@ final class CodexReplayIngestor {
                                    coverage: .init(issues: sessionIssues),
                                    metadata: best.checkpoint.sessionMetadata?.ifPresent,
                                    isLive: nextLastAppend[revision] != nil, sourceID: grant.id,
-                                   eventWindowStart: best.checkpoint.discardedEventCount ?? 0))
+                                   eventWindowStart: best.checkpoint.discardedEventCount ?? 0,
+                                   isPendingUpdate: best.isPendingUpdate))
         }
         let unambiguousIDs = Set(summaries.filter { candidates[$0.id]?.count == 1 }.map(\.id))
         let titles = try Self.titles(in: source, for: unambiguousIDs, grant: grant, cancellation: cancellation)
@@ -333,7 +348,9 @@ final class CodexReplayIngestor {
                                             checkCancellation: cancellation.check)
         let index = try openIndex()
         return try source.withFile(visible.locator, checkCancellation: cancellation.check) { file in
-            guard try matchesVisibleSnapshot(visible.checkpoint, file: file, grant: grant) else { throw CodexRolloutSource.AccessError.changed }
+            guard !visible.isPendingUpdate, try matchesVisibleSnapshot(visible.checkpoint, file: file, grant: grant) else {
+                throw CodexRolloutSource.AccessError.changed
+            }
             let events = try index.events(fileID: visible.fileID, scope: grant.id,
                                           revision: visible.checkpoint.revision, offset: offset,
                                           limit: min(limit, max(0, visible.checkpoint.eventCount - offset), Self.maximumEventsPerFile),
@@ -358,7 +375,9 @@ final class CodexReplayIngestor {
                                             checkCancellation: checkCancellation)
         let index = try openIndex()
         return try source.withFile(visible.locator, checkCancellation: checkCancellation) { file in
-            guard try matchesVisibleSnapshot(visible.checkpoint, file: file, grant: grant) else { throw CodexRolloutSource.AccessError.changed }
+            guard !visible.isPendingUpdate, try matchesVisibleSnapshot(visible.checkpoint, file: file, grant: grant) else {
+                throw CodexRolloutSource.AccessError.changed
+            }
             if layout == .geminiCLI {
                 return try geminiExcerpts(file, visible: visible, index: index, grant: grant,
                                           eventIDs: eventIDs, checkCancellation: checkCancellation)
@@ -447,6 +466,7 @@ final class CodexReplayIngestor {
         }
         if !layout.supportsLivePlayback {
             guard file.size == checkpoint.snapshotSize, file.modification == checkpoint.modification,
+                  file.contentChange == checkpoint.snapshotContentChange,
                   checkpoint.resumeOffset <= file.size else { return false }
             return try checkpoint.prefixProof == Self.proof(of: file.size, in: file)
         }
@@ -550,14 +570,26 @@ final class CodexReplayIngestor {
 
         let nativeSessionID = adapter.layout.nativeSessionID(in: locator.components)
         let locatorIdentity = adapter.layout.locatorIdentity(in: locator.components)
-        if locatorIdentity != nil && !grant.backfill && !existingLiveFile && checkpoint.sessionID == nil {
+        let untimedLiveOnly = !grant.backfill && adapter.layout.recordsWithoutTimestamps
+        if locatorIdentity != nil && !grant.backfill && !untimedLiveOnly && !existingLiveFile && checkpoint.sessionID == nil {
             // A newly arrived file can be a copy of an older recording. Require an actual
             // recorder timestamp until there is an independently established consent boundary.
             checkpoint.requiresPostConsentTimestamp = true
         }
+        func baselineAtEOF() throws -> Batch {
+            checkpoint.offset = file.size
+            checkpoint.requiresPostConsentTimestamp = false
+            checkpoint.discard = try file.size > 0 && file.read(at: file.size - 1, count: 1).first != 0x0A ? .preConsent : nil
+            if checkpoint.discard == .preConsent { checkpoint.issues.insert(.incompleteRecord) }
+            checkpoint.prefixProof = try proof(of: checkpoint.offset, in: file)
+            return Batch(checkpoint: checkpoint, pending: false, events: [])
+        }
+        if untimedLiveOnly && checkpoint.sessionID != nil && checkpoint.requiresPostConsentTimestamp {
+            return try baselineAtEOF()
+        }
         var events: [ReplayEvent] = []
         var firstAppendedSequence: Int64?
-        var baselineExistingFile = false
+        var needsConsentBaseline = false
         func invalidateSession() {
             checkpoint.issues.formUnion([.conflictingSource, .unsupportedFormat])
             checkpoint.unsupported = true
@@ -590,8 +622,8 @@ final class CodexReplayIngestor {
                         checkpoint.sessionID = sessionAlias(locatorIdentity, layout: adapter.layout, grant: grant)
                         checkpoint.sessionMetadata = ReplaySessionMetadata()
                         checkpoint.issues.remove(.unsupportedFormat)
-                        if existingLiveFile {
-                            baselineExistingFile = true
+                        if existingLiveFile || untimedLiveOnly {
+                            needsConsentBaseline = true
                             return false
                         }
                     }
@@ -637,19 +669,9 @@ final class CodexReplayIngestor {
             }
             return !checkpoint.unsupported
         }
-        if baselineExistingFile {
-            // Consent begins at the current EOF for a pre-existing file. Never promote
-            // pre-consent records or a partial record whose first byte precedes that boundary.
-            checkpoint.offset = file.size
-            if try file.read(at: file.size - 1, count: 1).first != 0x0A {
-                checkpoint.discard = .preConsent
-                checkpoint.issues.insert(.incompleteRecord)
-            } else {
-                checkpoint.discard = nil
-            }
-            checkpoint.prefixProof = try proof(of: checkpoint.offset, in: file)
-            return Batch(checkpoint: checkpoint, pending: false, events: [])
-        }
+        // A newly discovered untimed file may be a copy. Trust only complete records
+        // appended after this observation, including when the prior EOF split a record.
+        if needsConsentBaseline { return try baselineAtEOF() }
         checkpoint.discard = cursor.discard
         if cursor.discard == .oversized { checkpoint.issues.insert(.oversizedRecords) }
         checkpoint.offset = cursor.offset
@@ -788,6 +810,7 @@ final class CodexReplayIngestor {
         var checkpoint = ReplayIndex.Checkpoint()
         checkpoint.snapshotSize = file.size
         checkpoint.modification = file.modification
+        checkpoint.snapshotContentChange = file.contentChange
         checkpoint.prefixProof = try proof(of: file.size, in: file)
         // A file grant is a snapshot. An unsupported file stays unsupported until it changes.
         checkpoint.offset = file.size
@@ -871,6 +894,7 @@ final class CodexReplayIngestor {
         var checkpoint = old ?? ReplayIndex.Checkpoint()
         checkpoint.snapshotSize = file.size
         checkpoint.modification = file.modification
+        checkpoint.snapshotContentChange = file.contentChange
         checkpoint.prefixProof = try old?.prefixProof ?? proof(of: file.size, in: file)
         if file.size == 0 {
             checkpoint.issues.insert(.noRollouts)

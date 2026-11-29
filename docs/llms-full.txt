@@ -270,7 +270,7 @@ open build/Build/Products/Release/Flowlight.app
 
  Claude DesktopUnavailableDesktop history and account exports have no verified conversation format in this build. Claude Code uses separate local transcripts.
 
- Gemini CLI~/.gemini/tmpMain-session JSONL recordings, including appends, patches and rewinds. You can add ~/.cache/.gemini/tmp as a separate source. Replay indexes up to eight files of up to 16 MiB each per approved folder. Legacy JSON and subagent sessions are unavailable.
+ Gemini CLI~/.gemini/tmpMain-session JSONL recordings, including appends, patches and rewinds. You can add ~/.cache/.gemini/tmp as a separate source. Replay checks up to eight files per approved folder. Each recording must fit within 16 MiB and 4,096 indexed messages and tool entries. If a recording exceeds either limit, its playback is unavailable. Legacy JSON and subagent sessions are unavailable.
 
  GooseChoose a JSON exportSingle-session export verified with v1.61.1. Replay shows user-visible text. The live Goose database is unavailable.
 

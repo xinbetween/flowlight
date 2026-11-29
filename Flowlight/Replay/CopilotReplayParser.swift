@@ -42,12 +42,13 @@ enum CopilotReplayParser {
     }
 
     private enum Entry {
-        case start, event(Event), ignored, unknown, malformed, tooBig, conflictingSession
+        case start, journalHead, event(Event), ignored, unknown, malformed, tooBig, conflictingSession
     }
 
     static func parse(_ line: Data, sessionID: UUID) -> ReplayRecordAdapter.Parsed {
         switch decode(line, sessionID: sessionID) {
         case .start: return .record(.ignored, confirmsSession: true)
+        case .journalHead: return .record(.unknown, confirmsSession: true)
         case .conflictingSession: return .conflictingSession
         case .ignored: return .record(.ignored)
         case .unknown: return .record(.unknown)
@@ -122,15 +123,22 @@ enum CopilotReplayParser {
             return .malformed
         }
         if ephemeral == true { return .ignored }
-        // The canonical file is the head of a linked journal after opt-in rotation.
-        // Only the start record may establish identity; reconstructed rows are not original history.
+        // Reconstructed rows do not attest session identity or become original history.
+        if checkpoint == true { return .unknown }
         if type == "session.start" {
             return payload["sessionId"] != nil && envelope["agentId"] == nil ? .start : .malformed
         }
         if type == "session.journal_link" {
-            return payload["sessionId"] != nil && payload["previousFile"] is String ? .unknown : .malformed
+            guard payload["sessionId"] != nil, envelope["agentId"] == nil,
+                  let previous = payload["previousFile"] as? String,
+                  previous.hasPrefix("events."), previous.hasSuffix(".jsonl"), previous.utf8.count <= 32,
+                  let version = payload["version"] as? NSNumber, CFGetTypeID(version) != CFBooleanGetTypeID(),
+                  version.doubleValue == 1 else { return .malformed }
+            let number = previous.dropFirst(7).dropLast(6)
+            guard !number.isEmpty, number.utf8.allSatisfy({ (48...57).contains($0) }) else { return .malformed }
+            // Validate the canonical head's identity and record partial coverage. Never open the link target.
+            return .journalHead
         }
-        if checkpoint == true { return .unknown }
         if ignoredTypes.contains(type) { return .ignored }
         // The current Replay model has no agent lane or parent/child turn attribution.
         if envelope["agentId"] != nil { return .unknown }
