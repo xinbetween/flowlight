@@ -7,15 +7,18 @@ struct AgentSessionsPage: View {
     #if !APP_STORE
     @State private var requestsDefaultAccess = false
     #endif
+    @State private var showsSettings = false
     let select: (ReplaySessionRoute) -> Void
 
     var body: some View {
         ScrollView {
-            AgentSessionsSection(supportsLocalReplay: true, onRequestAccess: requestDefaultAccess, select: select)
+            AgentSessionsSection(supportsLocalReplay: true, onRequestAccess: requestDefaultAccess,
+                                 onShowSettings: { showsSettings = true }, select: select)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(Spacing.l)
         }
         .accessibilityIdentifier("agents.sessions-page")
+        .sheet(isPresented: $showsSettings) { ReplaySettingsSheet() }
         .task {
             replay.openSessions()
             offerDefaultAccess()
@@ -203,6 +206,7 @@ struct AgentSessionsSection: View {
     var supportsLocalReplay: Bool
     var onShowAll: (() -> Void)? = nil
     var onRequestAccess: (() -> Void)? = nil
+    var onShowSettings: (() -> Void)? = nil
     var select: (ReplaySessionRoute) -> Void
     @State private var visibleCount = 8
 
@@ -220,8 +224,14 @@ struct AgentSessionsSection: View {
                 if let onShowAll {
                     Button(L("All sessions"), action: onShowAll).buttonStyle(.link)
                         .accessibilityIdentifier("agents.all-sessions")
-                } else if supportsLocalReplay, replay.state != .disabled {
-                    Text(replay.state.displayTitle).font(.caption).foregroundStyle(.secondary)
+                } else {
+                    if supportsLocalReplay, replay.state != .disabled {
+                        Text(replay.state.displayTitle).font(.caption).foregroundStyle(.secondary)
+                    }
+                    if let onShowSettings {
+                        PageSettingsButton(title: L("Session settings"), identifier: "replay.open-settings", action: onShowSettings)
+                            .buttonStyle(.borderless)
+                    }
                 }
             }
             if !supportsLocalReplay {

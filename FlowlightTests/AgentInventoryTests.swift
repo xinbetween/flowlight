@@ -186,39 +186,6 @@ final class AgentInventoryTests: XCTestCase {
                        "Configuration was found, but no traffic was observed in the selected window.")
     }
 
-    @MainActor
-    func testCodexSessionsShortcutOpensWithoutAnInventoryRowOrFolderApproval() throws {
-        let inventory = AgentInventoryBuilder.build(AgentInventoryInput())
-        let navigation = AppNavigation()
-        navigation.show(.agents)
-
-        XCTAssertTrue(inventory.isEmpty)
-        let open = try XCTUnwrap(AgentSessionsShortcut.openAction(inventory: inventory, navigation: navigation))
-        open()
-        XCTAssertEqual(navigation.agentDetailPath, ["codex"])
-        XCTAssertEqual(navigation.agentDetailTab, .sessions)
-        XCTAssertNil(navigation.replaySessionRoute)
-        navigation.goBackInAgents()
-        XCTAssertTrue(navigation.agentDetailPath.isEmpty)
-    }
-
-    @MainActor
-    func testExistingCodexInventoryRouteSuppressesStandaloneSessionsShortcut() {
-        let navigation = AppNavigation()
-        let cursor = InstalledApps.App(
-            name: "Cursor", bundleID: "com.todesktop.230313mzl4w4u92", path: "/Applications/Cursor.app"
-        )
-        let unrelated = AgentInventoryBuilder.build(AgentInventoryInput(installedApps: [cursor]))
-        XCTAssertNotNil(AgentSessionsShortcut.openAction(inventory: unrelated,
-                                                         navigation: navigation))
-
-        let codex = summary(id: "CODEX", name: "Codex", provider: "OpenAI")
-        let withCodex = AgentInventoryBuilder.build(AgentInventoryInput(installedApps: [cursor], traffic: [codex]))
-        XCTAssertTrue(AgentSessionsShortcut.supportsReplay(for: [codex.bundleID]))
-        XCTAssertNil(AgentSessionsShortcut.openAction(inventory: withCodex,
-                                                      navigation: navigation))
-    }
-
     func testAutoDiscoversNonBrowserProviderClient() throws {
         let script = summary(id: "python3", name: "Research worker", known: false, provider: "OpenAI")
 

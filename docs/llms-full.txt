@@ -248,7 +248,7 @@ open build/Build/Products/Release/Flowlight.app
 
  Codex Session Replay
 
- Open AI Agents → Codex → Sessions and approve access to ~/.codex once. Flowlight finds existing sessions and tracks new ones. Use the gear beside Help to manage additional Codex folders. Open a session and use Execution flow to follow recorded steps, Relationships to see recorded tools and destinations, or Search steps to find an event. For a session with new activity, Follow live tracks incoming events.
+ Open AI Agents → Codex → Sessions and approve access to ~/.codex once. Flowlight finds existing sessions and tracks new ones. Use the gear in the Sessions header to manage additional Codex folders. Open a session and use Execution flow to follow recorded steps, Relationships to see recorded tools and destinations, or Search steps to find an event. For a session with new activity, Follow live tracks incoming events.
 
  Select a step to see its available recorded content and potential findings. Nearby links open retained Inspect or History records with matching time, agent and destination. Attribution to an individual step is unverified.
 
@@ -1742,7 +1742,7 @@ Releases
  0.19.1
 November 28, 2026Latest
 
- Find saved Codex sessions from AI Agents. Open Codex → Sessions and approve access once. Flowlight finds existing sessions in ~/.codex and follows new activity. Use the gear beside Help to manage additional session folders.
+ Find saved Codex sessions from AI Agents. Open Codex → Sessions and approve access once. Flowlight finds existing sessions in ~/.codex and follows new activity. Use the gear in the Sessions header to manage additional session folders.
 
  0.19.0
 November 28, 2026
