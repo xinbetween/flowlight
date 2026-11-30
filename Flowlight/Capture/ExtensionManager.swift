@@ -29,8 +29,20 @@ final class ExtensionManager: NSObject, ObservableObject {
     }
 
     private enum FilterChangeResult {
-        case succeeded
+        case succeeded(State)
         case failed(String)
+    }
+
+    enum ActivationPurpose {
+        case installAndEnable, replaceInstalledExtension
+
+        /// A nil value leaves the saved Network Extension preference untouched.
+        var requestedFilterEnabled: Bool? {
+            switch self {
+            case .installAndEnable: true
+            case .replaceInstalledExtension: nil
+            }
+        }
     }
 
     enum State: Equatable {
@@ -145,7 +157,7 @@ final class ExtensionManager: NSObject, ObservableObject {
     private var deactivation: OSSystemExtensionRequest?
     /// Set while `reinstall()` is deactivating, so the deactivation's completion re-activates instead of stopping.
     private var reinstalling = false
-    private var activation: OSSystemExtensionRequest?
+    private var activation: (request: OSSystemExtensionRequest, purpose: ActivationPurpose)?
     private var reinstallApprovalRequired: (() -> Void)?
     private var reinstallCompletion: ((ReinstallResult) -> Void)?
 
@@ -234,7 +246,7 @@ final class ExtensionManager: NSObject, ObservableObject {
             }
             if !check.hasHeldCopies && ExtensionVersion.isStale(installed: check.installed, appVersion: check.expectedVersion) {
                 check.repairing = true
-                self.activate()
+                self.activate(for: .replaceInstalledExtension)
             }
             self.finishVersionCheck(check)
         }
@@ -294,17 +306,21 @@ final class ExtensionManager: NSObject, ObservableObject {
     }
 
     func activate() {
-        guard canChangeFilter else { return }
-        lifecycle.begin()
-        submitActivation()
+        activate(for: .installAndEnable)
     }
 
-    private func submitActivation() {
+    private func activate(for purpose: ActivationPurpose) {
+        guard canChangeFilter else { return }
+        lifecycle.begin()
+        submitActivation(for: purpose)
+    }
+
+    private func submitActivation(for purpose: ActivationPurpose) {
         let request = OSSystemExtensionRequest.activationRequest(
             forExtensionWithIdentifier: FlowlightConstants.extensionBundleIdentifier, queue: .main
         )
         request.delegate = self
-        activation = request
+        activation = (request, purpose)
         OSSystemExtensionManager.shared.submitRequest(request)
     }
 
@@ -333,7 +349,7 @@ final class ExtensionManager: NSObject, ObservableObject {
     }
 
     private func disableAndSubmitDeactivation() {
-        saveFilterPreference(enabled: false) { [weak self] result in
+        resolveFilterPreference(enabled: false) { [weak self] result in
             guard let self else { return }
             switch result {
             case .succeeded:
@@ -367,20 +383,26 @@ final class ExtensionManager: NSObject, ObservableObject {
     func setFilterEnabled(_ enabled: Bool) {
         guard hasEntitlement, state.allowsFilterChanges else { return }
         lifecycle.begin()
-        saveFilterPreference(enabled: enabled) { [weak self] result in
+        resolveFilterPreference(enabled: enabled) { [weak self] result in
             switch result {
-            case .succeeded: self?.lifecycle.finish(enabled ? .enabled : .disabled)
+            case .succeeded(let state): self?.lifecycle.finish(state)
             case .failed(let message): self?.lifecycle.finish(.failed(message))
             }
         }
     }
 
-    private func saveFilterPreference(enabled: Bool, completion: @escaping (FilterChangeResult) -> Void) {
+    private func resolveFilterPreference(enabled: Bool?, completion: @escaping (FilterChangeResult) -> Void) {
         let manager = NEFilterManager.shared()
         manager.loadFromPreferences { loadError in
             Task { @MainActor in
                 if let loadError { completion(.failed(loadError.localizedDescription)); return }
-                if !enabled && !manager.isEnabled { completion(.succeeded); return }
+                guard let enabled else {
+                    let savedState: State = manager.providerConfiguration == nil ? .notInstalled
+                        : manager.isEnabled ? .enabled : .disabled
+                    completion(.succeeded(savedState))
+                    return
+                }
+                if !enabled && !manager.isEnabled { completion(.succeeded(.disabled)); return }
                 let config = manager.providerConfiguration ?? NEFilterProviderConfiguration()
                 config.filterDataProviderBundleIdentifier = FlowlightConstants.extensionBundleIdentifier
                 config.filterSockets = true
@@ -390,7 +412,8 @@ final class ExtensionManager: NSObject, ObservableObject {
                 manager.isEnabled = enabled
                 manager.saveToPreferences { saveError in
                     Task { @MainActor in
-                        completion(saveError.map { .failed($0.localizedDescription) } ?? .succeeded)
+                        completion(saveError.map { .failed($0.localizedDescription) }
+                                   ?? .succeeded(enabled ? .enabled : .disabled))
                     }
                 }
             }
@@ -424,7 +447,7 @@ extension ExtensionManager: OSSystemExtensionRequestDelegate {
 
     nonisolated func requestNeedsUserApproval(_ request: OSSystemExtensionRequest) {
         MainActor.assumeIsolated {
-            guard self.activation === request || self.deactivation === request else { return }
+            guard self.activation?.request === request || self.deactivation === request else { return }
             self.lifecycle.finish(.awaitingApproval)
             self.reinstallApprovalRequired?()
         }
@@ -438,23 +461,23 @@ extension ExtensionManager: OSSystemExtensionRequestDelegate {
                 if result == .willCompleteAfterReboot { self.recordRebootDeferral(); return }
                 if self.reinstalling {
                     self.lifecycle.finish(.installing)
-                    self.submitActivation()
+                    self.submitActivation(for: .installAndEnable)
                 } else {
                     self.lifecycle.finish(.unknown)
                     self.refresh()
                 }
                 return
             }
-            guard self.activation === request else { return }
+            guard let activation = self.activation, activation.request === request else { return }
             self.activation = nil
             if result == .willCompleteAfterReboot { self.recordRebootDeferral(); return }
             self.lifecycle.finish(.installing)
-            self.saveFilterPreference(enabled: true) { result in
+            self.resolveFilterPreference(enabled: activation.purpose.requestedFilterEnabled) { result in
                 switch result {
-                case .succeeded:
-                    self.lifecycle.finish(.enabled)
+                case .succeeded(let state):
+                    self.lifecycle.finish(state)
                     if self.reinstalling { self.finishReinstall(.started) }
-                    else { self.onFilterEnabled?() }
+                    else if state == .enabled { self.onFilterEnabled?() }
                 case .failed(let message):
                     self.lifecycle.finish(.failed(message))
                     self.finishReinstall(.failed(message))
@@ -466,7 +489,7 @@ extension ExtensionManager: OSSystemExtensionRequestDelegate {
     nonisolated func request(_ request: OSSystemExtensionRequest, didFailWithError error: Error) {
         MainActor.assumeIsolated {
             if self.versionCheck === request { self.finishVersionCheck(VersionCheck()); return }
-            guard self.activation === request || self.deactivation === request else { return }
+            guard self.activation?.request === request || self.deactivation === request else { return }
             self.activation = nil
             self.deactivation = nil
             self.lifecycle.finish(.failed(error.localizedDescription))

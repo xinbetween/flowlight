@@ -258,6 +258,11 @@ extension ExtensionRecoveryTests {
         }
     }
 
+    func testAutomaticReplacementLeavesTheFilterPreferenceAlone() {
+        XCTAssertNil(ExtensionManager.ActivationPurpose.replaceInstalledExtension.requestedFilterEnabled)
+        XCTAssertEqual(ExtensionManager.ActivationPurpose.installAndEnable.requestedFilterEnabled, true)
+    }
+
     func testExplicitRebootDeferralOutranksEarlierAndLaterPreferenceAndPropertiesReads() {
         var lifecycle = ExtensionManager.Lifecycle()
         let beforeOperation = lifecycle.revision
