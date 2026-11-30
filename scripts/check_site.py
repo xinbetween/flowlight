@@ -171,7 +171,7 @@ def sidebar_order(source):
 
 
 def shortcut_requirements(order):
-    """Required labels for the shared Developer ID and Store sidebar order."""
+    """Required labels for the app sidebar order."""
     def key(index):
         return "0" if index == 9 else str(index + 1)
 
@@ -253,13 +253,19 @@ def installation_css_problems(source):
     return found
 
 
+def retired_installer_problems(source, label):
+    if re.search(r"\.pkg\b", source, re.I):
+        return [f"{label}: current installation guidance still advertises a .pkg installer"]
+    return []
+
+
 def homepage_installation_problems(source, label):
-    """Keep Developer installation paths while public Store promotion is paused."""
-    found = []
+    """Keep the public installation choices on the Developer ID DMG."""
+    found = retired_installer_problems(source, label)
     lowered = source.lower()
     for marker, description in HOMEPAGE_FORBIDDEN_PROMOTION.items():
         if marker.lower() in lowered:
-            found.append(f"{label}: temporary homepage takedown still contains {description}")
+            found.append(f"{label}: DMG-only homepage contains {description}")
     store_link = False
     href_pattern = re.compile(r"\bhref\s*=\s*(?:(['\"])(.*?)\1|([^\s>]+))", re.I | re.S)
     for match in href_pattern.finditer(source):
@@ -273,7 +279,7 @@ def homepage_installation_problems(source, label):
             store_link = True
             break
     if store_link:
-        found.append(f"{label}: temporary homepage takedown still contains an Apple Store destination")
+        found.append(f"{label}: DMG-only homepage contains an Apple Store destination")
     if re.search(r"<a\b[^>]*>.*?(?:mac\s+)?app\s+store.*?</a>", source, re.I | re.S):
         found.append(f"{label}: App Store promotional link text is still present")
     if re.search(r"\balt\s*=\s*(['\"])[^'\"]*(?:mac )?app store[^'\"]*\1", source, re.I):
@@ -283,7 +289,7 @@ def homepage_installation_problems(source, label):
         source,
         re.I | re.S,
     ):
-        found.append(f"{label}: temporary homepage takedown still contains bottom final CTA")
+        found.append(f"{label}: DMG-only homepage contains bottom final CTA")
 
     direct_download = False
     for anchor in re.findall(r"<a\b[^>]*>", source, re.I | re.S):
@@ -549,8 +555,7 @@ def problems():
             found.append(f"docs/docs/index.html: no #{anchor} section, but the {screen} screen's Help "
                          f"button opens it — a new screen the documentation never got")
 
-    # 12. A shortcut the documentation gets wrong. Both products expose the same visible sidebar order, including
-    #     Store Inspect, so one positional shortcut contract applies to every localized page.
+    # A shortcut the documentation gets wrong. The same sidebar order applies to every localized page.
     order = sidebar_order(nav)
     requirements = shortcut_requirements(order)
     titles = dict(HELP_ANCHOR.findall(nav[nav.find("var englishTitle"):nav.find("var title")]))
@@ -644,46 +649,6 @@ def problems():
         if (entry.get("width"), entry.get("height")) != real:
             found.append(f"{shot.relative_to(ROOT)}: dimensions differ from the screenshot manifest")
 
-    # The Store set is a release artifact too. Keep its complete upload order, source build, bytes, and required
-    # 2880x1800 dimensions reviewable so App Store Connect cannot silently retain a mixed-version screenshot.
-    store_shots = ROOT / "packaging/app-store/screenshots/macos"
-    expected_store_names = {
-        "01-connections.png", "02-ai-agents.png", "03-history.png", "04-inspect.png", "05-policies.png",
-        "06-live.png", "07-alerts.png", "08-agent-detail.png", "09-agent-tools.png", "10-mcp-servers.png",
-    }
-    store_files = sorted(store_shots.glob("*.png"))
-    store_names = {shot.name for shot in store_files}
-    if store_names != expected_store_names:
-        found.append(f"{store_shots.relative_to(ROOT)}: Store screenshots differ; "
-                     f"missing={sorted(expected_store_names - store_names)}, "
-                     f"extra={sorted(store_names - expected_store_names)}")
-    store_manifest_path = store_shots / "manifest.json"
-    try:
-        store_manifest = json.loads(store_manifest_path.read_text())
-        store_entries = store_manifest["screenshots"] if store_manifest.get("schema") == 1 else None
-        if not isinstance(store_entries, dict):
-            raise ValueError("unsupported shape")
-    except (OSError, ValueError, KeyError, json.JSONDecodeError) as error:
-        found.append(f"{store_manifest_path.relative_to(ROOT)}: unreadable screenshot manifest ({error})")
-        store_entries = {}
-    if set(store_entries) != expected_store_names:
-        found.append(f"{store_manifest_path.relative_to(ROOT)}: Store manifest entries differ; "
-                     f"missing={sorted(expected_store_names - set(store_entries))}, "
-                     f"extra={sorted(set(store_entries) - expected_store_names)}")
-    found.extend(capture_version_problems(store_entries, APP_VERSION, str(store_manifest_path.relative_to(ROOT))))
-    for shot in store_files:
-        entry = store_entries.get(shot.name)
-        if not isinstance(entry, dict):
-            continue
-        raw = shot.read_bytes()
-        real = (int.from_bytes(raw[16:20], "big"), int.from_bytes(raw[20:24], "big"))
-        if entry.get("sha256") != hashlib.sha256(raw).hexdigest():
-            found.append(f"{shot.relative_to(ROOT)}: bytes differ from the screenshot manifest")
-        if (entry.get("width"), entry.get("height")) != real:
-            found.append(f"{shot.relative_to(ROOT)}: dimensions differ from the screenshot manifest")
-        if real != (2880, 1800):
-            found.append(f"{shot.relative_to(ROOT)}: Store screenshot is {real[0]}x{real[1]}, expected 2880x1800")
-
     # 12. A declared size that isn't the image's size. The width and height are there to reserve the space
     #     before the image loads; a re-capture at a different aspect ratio makes them a lie and the page jumps.
     for page in PAGES:
@@ -769,8 +734,7 @@ def problems():
     if "Sitemap: https://flowlight.xinbetween.com/sitemap.xml" not in robots:
         found.append("docs/robots.txt: missing or incorrect sitemap declaration")
 
-    # 15. Public Store promotion is intentionally paused until Apple approves the intended current version.
-    #     Enforce that pause in source and generated homes without disturbing the Store product or Developer paths.
+    # 15. Keep current installation guidance on the DMG without policing dated release notes.
     if APP_STORE_BADGE.exists():
         found.append("docs/assets/app-store-badge.svg: orphaned App Store badge must be absent")
     source_homes = sorted((ROOT / "site/pages").glob("**/index.html"))
@@ -778,6 +742,10 @@ def problems():
     for home_path in source_homes + generated_homes:
         label = str(home_path.relative_to(ROOT))
         found.extend(homepage_installation_problems(home_path.read_text(), label))
+
+    source_docs = sorted((ROOT / "site/pages").glob("**/docs.html"))
+    for page in source_docs + docs_pages:
+        found.extend(retired_installer_problems(page.read_text(), str(page.relative_to(ROOT))))
 
     # Authored home content is intentionally static/lightweight. Generated pages also include the footer's one-shot
     # Copy-label reset, so inspect source homes here rather than mistaking that timeout for a recurring animation.

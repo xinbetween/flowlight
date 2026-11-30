@@ -161,14 +161,6 @@ final class ReplayService: ObservableObject {
                 : L("Select the default session folder at %@.", defaultFolderDisplayPath)
             return
         }
-        #if APP_STORE
-        guard pickerURL != nil else {
-            settings.defaultAccess = .needsFolder
-            saveSettings()
-            publish()
-            return
-        }
-        #endif
         settings.defaultAccess = .approved
         saveSettings()
         approve(pickerURL ?? defaultFolder, isDefault: true, picked: pickerURL != nil)
@@ -196,11 +188,9 @@ final class ReplayService: ObservableObject {
     func retryDefaultFolder() { tryApprovedDefault() }
 
     private func tryApprovedDefault() {
-        #if !APP_STORE
         guard layout.hasDefaultFolder, pendingApproval == nil, defaultAccess == .approved,
               !settings.sources.contains(where: { $0.isDefault }) else { return }
         approve(defaultFolder, isDefault: true, picked: false)
-        #endif
     }
 
     private func approve(_ url: URL, isDefault: Bool, picked: Bool) {
@@ -701,11 +691,7 @@ final class ReplayWorker: @unchecked Sendable {
                 }
                 let bookmark: Data?
                 if persist {
-                    #if APP_STORE
-                    bookmark = try input.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess])
-                    #else
                     bookmark = try input.bookmarkData(options: [.minimalBookmark])
-                    #endif
                 } else {
                     bookmark = nil
                 }
@@ -721,11 +707,7 @@ final class ReplayWorker: @unchecked Sendable {
         try await run { [layout] in
             try cancellation.check()
             var stale = false
-            #if APP_STORE
-            let options: URL.BookmarkResolutionOptions = [.withSecurityScope, .withoutUI, .withoutMounting]
-            #else
             let options: URL.BookmarkResolutionOptions = [.withoutUI, .withoutMounting]
-            #endif
             let root = try URL(resolvingBookmarkData: bookmark, options: options, relativeTo: nil, bookmarkDataIsStale: &stale)
             return try Self.withAccess(root) {
                 // Even a moved bookmark must still point at the approved directory identity.

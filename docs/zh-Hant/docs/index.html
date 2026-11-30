@@ -76,7 +76,7 @@
   <section class="page-head"><div class="wrap">
     <p class="eyebrow">說明文件</p>
     <h1>使用 Flowlight</h1>
-    <p class="lede">從第一次啟動到調整代理規則，全都在這裡。Flowlight 0.19.3，macOS 15 或以上版本。</p>
+    <p class="lede">從第一次啟動到調整代理規則，全都在這裡。Flowlight 0.19.4，macOS 15 或以上版本。</p>
   </div></section>
   <div class="wrap prose-wrap">
     <nav class="toc" aria-label="本頁內容">
@@ -84,7 +84,7 @@
         <summary>本頁內容</summary>
         <div class="toc-group">
           <strong>開始使用</strong>
-          <a href="#install">安裝</a><a href="#first-launch">第一次啟動</a>
+          <a href="#install">安裝</a><a href="#switching-from-store">從舊版本移轉</a><a href="#first-launch">第一次啟動</a>
           <a href="#hostnames">主機名稱</a><a href="#language">語言</a>
         </div>
         <div class="toc-group">
@@ -124,13 +124,15 @@
         <li>用 Homebrew — 之後用同一個指令就能升級：
           <p class="brew"><code>brew install --cask xinbetween/tap/flowlight</code><button type="button" class="copy" data-copy="brew install --cask xinbetween/tap/flowlight">拷貝</button></p></li>
         <li>或是下載 <a href="https://github.com/xinbetween/flowlight/releases/latest/download/Flowlight.dmg">Flowlight.dmg</a>，打開它，把 Flowlight 拖進「應用程式」。</li>
-        <li>偏好安裝程式？每個<a href="https://github.com/xinbetween/flowlight/releases/latest">版本</a>也都附上 <code>.pkg</code>。</li>
         <li>從原始碼編譯需要 Xcode 16 或以上版本，以及 <code>xcodegen</code>：</li>
       </ol>
 <pre>brew install xcodegen
 git clone https://github.com/xinbetween/flowlight.git &amp;&amp; cd flowlight
 xcodegen generate &amp;&amp; scripts/build-local.sh
 open build/Build/Products/Release/Flowlight.app</pre>
+
+      <h2 id="switching-from-store">從 Mac App Store 或 TestFlight 版本移轉</h2>
+      <p>從 0.19.4 起，已簽署並公證的 Developer ID DMG 是唯一的安裝程式。Homebrew 也使用同一個 DMG。切換前，請在舊 App 的<strong>設定 › 資料與隱私權</strong>中匯出流量歷史記錄，並將封存檔儲存在舊 App 容器之外。關閉檢查功能並結束舊 App，清除指向舊代理伺服器（例如 <code>127.0.0.1:8878</code>）的手動路由。透過 DMG 安裝 App、匯入封存檔，並在「歷史記錄」中確認資料集。重新授權還要使用的資料夾，並視需要重新授予 macOS 權限。封存檔只移轉支援的流量歷史記錄，不包含設定、規則、權限、工作階段或 HTTPS 記錄。</p>
 
       <h2 id="first-launch">第一次啟動</h2>
       <p>0.1.6 之後發布的版本都以 Developer ID 憑證簽署，並經過 Apple 公證，所以第一次啟動就能直接打開。你也可以自己確認：
@@ -172,7 +174,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
         <tr><td><a href="#policies">政策</a></td><td>⌘8</td><td>每項已設定的政策、是否真的生效，以及整合後的唯讀活動記錄。</td></tr>
         <tr><td><a href="#sources">來源</a></td><td>⌘9</td><td>收集器狀態與復原、選用的裝置通道和涵蓋範圍，分成三個聚焦分段。</td></tr>
       </table>
-      <p>快速鍵遵循可見的側邊欄順序，在 Developer ID 與 Mac App Store 版本中完全相同。</p>
+      <p>快速鍵遵循可見的側邊欄順序。</p>
       <figure><div class="frame"><img height="994" width="1600" src="../../assets/screenshots/live.png?v=ad537482" loading="lazy"
         alt="即時畫面：一列 App，各自帶著目前的傳送與接收速率，以及最忙的目標。"></div>
         <figcaption class="caption">即時，Flowlight 開啟時的那個畫面。</figcaption></figure>
@@ -324,18 +326,13 @@ open build/Build/Products/Release/Flowlight.app</pre>
         由供應商在自己伺服器上執行的工具（網頁搜尋、程式碼執行），以及供應商代替代理去連接的 MCP 伺服器
         （Anthropic 的 <code>mcp_servers</code>、OpenAI 的 <code>mcp</code> 工具），連同它們的 URL、權杖、核准設定和允許的工具。
         最後這一類永遠不會出現在你的網路上，因為那些連線是供應商建立的，不是你的 Mac。</p>
-      <p><strong>Developer ID 版本可以自動設定。</strong>在<strong>「檢查」</strong>中開啟 HTTPS 檢查，Flowlight 就會建立自己的憑證。
+      <p><strong>設定 HTTPS 檢查。</strong>在<strong>「檢查」</strong>中開啟 HTTPS 檢查，Flowlight 就會建立自己的憑證。
         <strong>「開啟受檢查的終端機」</strong>會用正確的代理變數和憑證環境啟動命令列代理；你也可以信任該憑證，並讓 Flowlight 為桌面 App 設定系統 PAC 檔案。
         Flowlight 沒有執行時，這個檔案會退回直接連線。</p>
-      <p><strong>Mac App Store 版本仍由使用者明確設定。</strong>Store App 會在沙盒內執行迴路代理伺服器；「檢查」會建立一個私密金鑰由鑰匙圈保管的原生 P-256 憑證授權單位，
-        顯示準確的 <code>127.0.0.1</code> 代理伺服器位址，並在 Finder 中顯示公開憑證。請自行匯入並信任該憑證，然後明確設定每個 App 使用所顯示的
-        HTTP/HTTPS 代理伺服器。Store App 絕不會更改系統代理或信任設定、改寫其他 App 的設定，也不會重新啟動或監督其他 App。它的內容過濾延伸功能會對準確的
-        作用中迴路 socket 使用 macOS 稽核權杖身分；如果該身分無法取得或已過期，針對 App 的執行會開放通過，絕不猜測。</p>
       <p>Flowlight 會把內建清單中的 Apple 服務和密碼管理程式排除在解密之外（清單可在「設定…」中編輯）。使用憑證綁定的 App 可能會拒絕
         Flowlight 的憑證；Flowlight 會偵測到並讓它們以加密狀態直接通過。預設情況下，只有當某個標頭是你允許的標頭時，它的值才會被保留，
         其他所有值在任何內容儲存之前就會被換成它們的長度；記錄的請求會依你設定的時長保留。<strong>「移除憑證與記錄的資料」</strong>會刪除 Flowlight 擁有的私密金鑰、
-        產生的憑證和所有記錄內容。在 Store 版本中，你匯入的公開 CA 仍歸你所有；「檢查」會提示你另行在「鑰匙圈存取」中移除它。
-        檢查功能只支援 HTTP/1.1（Flowlight 會向雙方要求），而且在示範模式中無法使用。</p>
+        產生的憑證和所有記錄內容。檢查功能只支援 HTTP/1.1（Flowlight 會向雙方要求），而且在示範模式中無法使用。</p>
 
       <p><strong>檢查可以保留什麼。</strong>記錄下來的內文是 Flowlight 保存的最敏感的內容，而在 0.9.3 之前，唯一保護它們的
         只是一次猜測：猜哪些標頭帶著憑證。這件事用猜測來做，形狀本來就不對：它只知道有人想到過的標頭，而且失敗時一聲不響 — 所謂失敗，
@@ -385,7 +382,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
         完全連不上」則做不到。</p>
 
       <h2 id="policies"><span id="rules"></span>政策</h2>
-      <p><strong>政策</strong>集中列出 Flowlight 能套用的所有管控：一般的允許或封鎖規則、代理允許清單、受管理套件，以及在支援 HTTPS 檢查時的防護機制、模擬回應和請求改寫。Developer ID 版本還包含回應轉換；Store 產品不提供回應轉換指令碼或指令碼外掛程式。每一列都會區分設定狀態與實際效果：生效、僅回報、監看、等待、已排程、暫停、已用完、正在套用、需要檢閱、無法使用、不相容或失敗。選取一列會開啟負責該政策的對應編輯器；「政策」不會取代或混淆這些功能各自獨立的授權與持久化方式。</p>
+      <p><strong>政策</strong>集中列出 Flowlight 能套用的所有管控：一般的允許或封鎖規則、代理允許清單、受管理套件，以及在支援 HTTPS 檢查時的防護機制、模擬回應和請求改寫。Flowlight 也支援回應轉換與指令碼外掛程式。每一列都會區分設定狀態與實際效果：生效、僅回報、監看、等待、已排程、暫停、已用完、正在套用、需要檢閱、無法使用、不相容或失敗。選取一列會開啟負責該政策的對應編輯器；「政策」不會取代或混淆這些功能各自獨立的授權與持久化方式。</p>
       <p>允許清單講的是某一個代理可以去哪裡。一般<strong>規則</strong>是它的通用版本：它會指名一個
         <strong>對象</strong> — 一個 App、一個代理、一個目標、一個 URL，或其中兩者的組合 — 然後說<strong>封鎖</strong>
         或<strong>允許</strong>。在「即時」、「歷史」、「AI 代理」或「檢查」的任一列上按右鍵，就能針對你正在看的東西寫一條；
@@ -414,7 +411,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
         位址和連接埠，但完全不知道路徑，而且只在延伸功能模式下有效。HTTPS 檢查拒絕的是單一請求，所以它能比對
         URL，並回覆一個代理讀得懂的狀態，而不是一個莫名死掉的 socket。nettop 取樣器完全無法
         拒絕任何東西。目前的設定執行不了的規則，會在列表中說明這一點，而不是擺在那裡看起來像已生效。</p>
-      <p>第二個畫面是唯讀的<strong>活動</strong>：一般規則判定、允許清單違規、受管理套件事件，以及各類檢查政策的效果，都依時間排列在一起。它會轉接現有的權威記錄，而不是把歷史改寫成一種籠統的事件模型。Store 版本會保留防護機制、模擬回應和請求改寫活動，只省略 Store 產品無法執行的回應轉換和指令碼外掛程式效果。</p>
+      <p>第二個畫面是唯讀的<strong>活動</strong>：一般規則判定、允許清單違規、受管理套件事件，以及各類檢查政策的效果，都依時間排列在一起。它會轉接現有的權威記錄，而不是把歷史改寫成一種籠統的事件模型。</p>
 
       <p><strong>它本來會做什麼。</strong>封鎖的規則寫起來容易，打開卻令人害怕，因為你通常最先知道的是它
         弄壞了什麼 — 而且是後來才知道，從別處某個東西失敗上知道的。規則編輯器先回答這個問題：它拿記錄
@@ -592,8 +589,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
       <p>Flowlight 會在啟動時，以及每天一次，向 GitHub 查詢是否有新版本，而<strong>「檢查更新…」</strong>在 App
         選單和選單列選單中都有。<strong>「下載」</strong>會把磁碟映像檔抓到「下載項目」，並用該版本公布的 SHA-256 驗證。在你
         做出選擇前不會安裝任何東西：<strong>「結束並安裝」</strong>會關閉 Flowlight、用新版本取代它，然後重新打開，你的歷史記錄和
-        設定都會保留。<strong>「稍後安裝」</strong>讓你繼續工作。如果 Flowlight 是用 <code>.pkg</code> 安裝的，macOS 會要求管理者
-        密碼才能取代它。你可以在<strong>「設定」› 「一般」</strong>中關閉這項檢查。</p>
+        設定都會保留。<strong>「稍後安裝」</strong>讓你繼續工作。你可以在<strong>「設定」› 「一般」</strong>中關閉這項檢查。</p>
       <p>想手動更新？先結束 Flowlight（選單列圖像 › 結束），再把新版本拖進「應用程式」。Finder 無法取代
         還在執行的 App，它會說項目正在使用中。</p>
 
@@ -700,7 +696,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
     </div>
     <div class="legal">
       <span>© 2026 Flowlight 貢獻者。Flowlight 是自由軟體，依 <a href="https://github.com/xinbetween/flowlight/blob/main/LICENSE">GNU General Public License v3.0</a> 發布。</span>
-      <span>版本 0.19.3 · 與 Apple 及本站提及的任何 AI 供應商均無關聯。</span>
+      <span>版本 0.19.4 · 與 Apple 及本站提及的任何 AI 供應商均無關聯。</span>
     </div>
   </div>
 </footer>

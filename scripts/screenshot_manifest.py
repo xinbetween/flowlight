@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Record deterministic screenshot provenance for website and App Store assets."""
+"""Record deterministic screenshot provenance for website assets."""
 
 import argparse
 import hashlib
@@ -28,12 +28,11 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--directory", type=pathlib.Path, required=True)
     parser.add_argument("--version", required=True)
-    parser.add_argument("--replace", action="store_true")
     parser.add_argument("files", nargs="+")
     args = parser.parse_args()
 
     manifest = args.directory / "manifest.json"
-    entries = {} if args.replace else load_entries(manifest)
+    entries = load_entries(manifest)
     for name in args.files:
         if pathlib.Path(name).name != name or not name.endswith(".png"):
             raise ValueError(f"unsafe screenshot name: {name}")

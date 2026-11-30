@@ -326,13 +326,8 @@ struct AdvisoryInventoryScanner {
                 iconPath: app.path
             )
         }
-        #if APP_STORE
-        let complete = false
-        let detail: String? = L("Only accessible application sources are shown.")
-        #else
         let complete = configuration.applicationRoots.allSatisfy { !fileManager.fileExists(atPath: $0) } || result.complete
         let detail: String? = complete ? nil : L("Only accessible application sources are shown.")
-        #endif
         return (artifacts, AdvisoryInventorySourceResult(
             source: L("Applications"), discovered: artifacts.count, complete: complete, detail: detail))
     }

@@ -19,9 +19,9 @@ PHASE = re.compile(
 def main() -> int:
     source = PROJECT.read_text()
     matches = list(PHASE.finditer(source))
-    if len(matches) != 3:
+    if len(matches) != 2:
         print(
-            f"expected exactly three Embed Dependencies phases, found {len(matches)}",
+            f"expected exactly two Embed Dependencies phases, found {len(matches)}",
             file=sys.stderr,
         )
         return 1
@@ -35,21 +35,23 @@ def main() -> int:
     if direct_target is None:
         print("missing Flowlight target", file=sys.stderr)
         return 1
-    # The Store target has its own SystemExtensions copy phase. Canonicalize only the Developer target's pair.
-    matches = [match for match in matches if
-               f"{match.group('id')} /* Embed Dependencies */" in direct_target.group("phases")]
-    if len(matches) != 2:
-        print("expected two Developer Embed Dependencies phases", file=sys.stderr)
+    if any(f"{match.group('id')} /* Embed Dependencies */" not in direct_target.group("phases")
+           for match in matches):
+        print("expected both Embed Dependencies phases on the Flowlight target", file=sys.stderr)
         return 1
     bodies = [match.group("body") for match in matches]
-    destinations = [re.search(r"^\t\t\tdstPath = (.*);$", body, re.MULTILINE).group(1) for body in bodies]
+    destinations = []
+    for body in bodies:
+        destination = re.search(r"^\t\t\tdstPath = (.*);$", body, re.MULTILINE)
+        if destination is None:
+            print("missing Embed Dependencies destination", file=sys.stderr)
+            return 1
+        destinations.append(destination.group(1))
     if set(destinations) != {"../Library/Helpers", "../Library/SystemExtensions"}:
-        print(f"unexpected Developer destinations: {destinations}", file=sys.stderr)
+        print(f"unexpected Flowlight destinations: {destinations}", file=sys.stderr)
         return 1
 
-    ordered_bodies = sorted(bodies, key=lambda body: re.search(
-        r"^\t\t\tdstPath = (.*);$", body, re.MULTILINE
-    ).group(1))
+    ordered_bodies = [body for _, body in sorted(zip(destinations, bodies))]
     pieces = []
     cursor = 0
     for match, body in zip(matches, ordered_bodies):

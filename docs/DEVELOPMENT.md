@@ -6,7 +6,7 @@ Internals, build options and the Network Extension path. For an overview, see th
 
 ```
 project.yml                 XcodeGen source of truth
-Flowlight.xcodeproj/         Committed shared output so Xcode Cloud can discover the project before build scripts run
+Flowlight.xcodeproj/         Committed generated project and shared Developer schemes
 Shared/                     Compiled into both targets
   TrafficModels.swift         FlowKey (pid, bundle, ip, domain, port, protocol) → bytes in/out, flows
   IPCProtocol.swift           XPC contract between the extension and the app
@@ -81,47 +81,17 @@ TEAM_ID=ABCDE12345 scripts/build-signed.sh
 ```
 
 Run the Developer tests with `xcodebuild -scheme Flowlight test CODE_SIGN_IDENTITY=- CODE_SIGN_ENTITLEMENTS= DEVELOPMENT_TEAM=`.
-Run the Store-hosted inspection tests with `xcodebuild test -project Flowlight.xcodeproj -scheme "Flowlight App Store" -configuration Debug -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO`.
 
-### Mac App Store inspection boundary
+### HTTPS inspection
 
-The Developer ID and Store targets share inspection parsing, policy, recorder, and proxy logic but compile different
-capability and packaging graphs. The Developer app embeds the system extension and response-script helper, may configure
-a system PAC file and supported external apps, and supports response transforms and script plugins. The Store app embeds
-a Store-signed `com.flowlight.app.filter.systemextension` under `Contents/Library/SystemExtensions` and uses
-`SystemExtensions.framework` for activation, approval, replacement, and uninstall. macOS content filters cannot be
-packaged as `.appex` providers ([TN3134](https://developer.apple.com/documentation/technotes/tn3134-network-extension-provider-deployment)).
-The Store app must not embed the Developer response helper or privileged packet-capture installer. Both Store targets
-retain App Sandbox, their shared App Group, and `content-filter-provider`; the Store host additionally declares
-`com.apple.developer.system-extension.install`. Developer ID distribution keeps `content-filter-provider-systemextension`.
-Store recovery queries public system-extension properties; it does not run `systemextensionsctl`.
-
-The Store app hosts its own sandboxed loopback HTTP/HTTPS proxy and declares `network.server`. Its extension does not.
-Users import and trust the exported public CA themselves and explicitly configure each client application; Store code
-never mutates system proxy settings, trust settings, or another app's configuration and never relaunches or supervises
-another app. Store private keys are P-256 `SecKey` values in the shared Keychain access group. The app builds and signs
-its CA and DNS/IP leaf certificates in process with Security.framework, exports only public CA material, and caps its
-in-session leaf cache.
-
-For app-scoped Store policy, `NEFilterSocketFlow.sourceAppAuditToken` is the identity authority. The extension binds that
-identity to one live TCP loopback flow whose client source address, client source port, and active proxy destination port
-all match, and returns it only over the existing authenticated XPC connection. Unknown, stale, mismatched, reconnected,
-or unavailable identity is `nil`; the proxy then fails open for app-scoped rules and allowlists rather than guessing,
-while destination-only rules and all-app packs still apply. Guardrails, mocks, request rewrites, managed-pack decisions,
-and enforcing allowlists use the same resolved owner. Setup becomes ready only after the exact extension version accepts
-the durable protocol, macOS reports the filter running, and the extension acknowledges the listener port.
-
-The first Store launch disables any inherited Developer inspection session, clears external-agent routing markers, and
-moves the explicit listener to port 8878. It reads effective macOS proxy state only to detect a Developer PAC or stale
-loopback proxy and gives manual remediation. Store code never changes that state. Store response replacement supports
-literal UTF-8 text or JSON for eligible complete responses. Executable response transforms and script plugins are
-Developer ID features. Both editions use provider endpoint profiles to scope assigned bundled advisory rules during
-live evaluation and backfill.
+The Developer ID app embeds the content-filter system extension and response-script helper. Inspect runs a local
+HTTP/HTTPS proxy and can configure the system PAC file after macOS authorization. It also supports inspected terminal
+sessions, routing for supported external apps, response transforms, and script plugins. Provider endpoint profiles scope
+assigned bundled advisory rules during live evaluation and backfill.
 
 `project.yml` remains the editable project definition. After changing it, run
-`scripts/check_xcode_project.sh --write`, verify with `scripts/check_xcode_project.sh`, and commit the four shared files under
-`Flowlight.xcodeproj/`. The generated project is deliberately committed because Xcode Cloud must find its selected
-container before a post-clone script can run. User data and Xcode Cloud's local manifest remain ignored.
+`scripts/check_xcode_project.sh --write`, verify with `scripts/check_xcode_project.sh`, and commit the generated shared files under
+`Flowlight.xcodeproj/` so contributors and CI use the same project and schemes. Xcode user data remains ignored.
 
 **If the checkout is under `~/Desktop`, `~/Documents` or `~/Downloads`, two tests will hang for two minutes
 each and the run will fail.** `HelpTests` reads the built `docs/docs/index.html` to check that every screen's
@@ -153,9 +123,7 @@ uses public CoreMediaIO device metadata only: `kCMIOHardwarePropertyDevices` for
 opening an `AVCaptureSession`, requesting TCC capture access, or reading frames. The public signal is per camera and
 does not identify the process using it; missing or failed reads remain unknown instead of being presented as inactive.
 
-The direct product needs no camera entitlement for this metadata. App Sandbox hides the CoreMediaIO device list, so
-the separate Store app target declares `com.apple.security.device.camera`; the Store content-filter extension does
-not. Both products share the same passive monitor and never call `AVCaptureDevice.requestAccess`.
+No camera entitlement is needed for this metadata. The monitor never calls `AVCaptureDevice.requestAccess`.
 
 Device and camera transitions use `device_events`. **Delete everything** removes that table and clears the published
 history only after the database transaction succeeds. Turning a channel off stops its listeners and clears its live
@@ -220,8 +188,7 @@ sits in the path of a connection, and a switch that did nothing would be worse t
 - A flow through the HTTPS inspection proxy leaves the Mac as exempt Flowlight traffic. Before opening that upstream
   connection, the proxy attributes the original client and applies destination rules, the exact managed-pack snapshot
   acknowledged by the extension, and any enforcing allowlist resolved for that original agent. Pack and allowlist refusals
-  wait for durable activity evidence and fail open if it cannot commit. Store attribution matches the complete client
-  address/source-port/proxy-port tuple through the content filter's audit token; an unknown or conflicting identity keeps
+  wait for durable activity evidence and fail open if it cannot commit. Unknown or conflicting client identity keeps
   app-scoped policy fail-open while identity-independent policy still applies.
 - `BlockRules` is plain functions over plain data (like `AgentPolicy.matches`), so `BlockingTests` covers the whole
   decision without a filter installed.
@@ -266,13 +233,9 @@ traffic and a live synthetic feed. Suspicious destinations use reserved document
 (`203.0.113.0/24`, `*.example`). The README and website screenshots come from this mode.
 
 `scripts/screenshots.sh` captures all website images from an exact current-version Release product and updates the
-per-image version, checksum and dimension manifest that `check_site.py` enforces. A selective capture advances only
-those images, so CI rejects a release that leaves older screenshots behind. For the Store listing, build the
-`Flowlight App Store` scheme and run `FL_APP=/absolute/path/to/Flowlight.app scripts/app-store-screenshots.sh`; it
-requires the embedded Store extension, rejects the Developer ID system-extension product, and produces the complete
-numbered 2880×1800 set under `packaging/app-store/screenshots/macos/`, including the Store Inspect setup screen.
-Both capture paths refuse a candidate that opens anything other than `demo.sqlite*`, and CI validates the complete
-Store set against its own manifest.
+per-image capture version, checksum and dimension manifest that `check_site.py` enforces. A selective capture updates
+only those entries. Unchanged images retain the version of the app that actually captured them. The capture script
+refuses a candidate that opens anything other than `demo.sqlite*` for traffic data.
 
 ## Known limitations
 
@@ -307,8 +270,7 @@ that has gone wrong, most of them in production:
 | Translated roadmaps list as much as English | Nine home pages promised "the rest, in this order" and then one item |
 | Every screen's `helpAnchor` has a docs section | Coverage shipped with a Help button and nothing on the page to land on |
 | Screenshots exist, and none is unused | `live.png` was served to nobody for two releases |
-| Every website and Store screenshot manifest entry matches the current version, bytes and dimensions | Two renamed menu items shipped beside eight screenshots that still showed the old sidebar |
-| The Store set contains all ten upload-ready 2880×1800 images, including Inspect | App Store Connect could otherwise retain screenshots from different builds or omit Store inspection setup |
+| Every website screenshot matches its manifest’s capture version, bytes and dimensions | Two renamed menu items shipped beside eight screenshots that still showed the old sidebar |
 | The views table matches the sidebar | It gave Inspect ⌘5 long after it became ⌘7, and never listed Rules, Ask, Devices or Coverage |
 | One `<h1>` per page | A translation duplicating a heading while editing |
 
@@ -423,26 +385,23 @@ the durable catalog again inside the save transaction.
 TEAM_ID=ABCDE12345 \
 DMG_SIGN_IDENTITY="Developer ID Application: Your Name (ABCDE12345)" \
 NOTARY_PROFILE=flowlight-notary scripts/build-dmg.sh      # build/Flowlight.dmg, signed + notarized
-INSTALLER_IDENTITY="Developer ID Installer: Your Name (ABCDE12345)" \
-NOTARY_PROFILE=flowlight-notary TEAM_ID=ABCDE12345 REUSE_EXPORT=1 scripts/build-pkg.sh
-gh release create v0.1.0 build/Flowlight.dmg build/Flowlight-0.1.0.pkg --title "Flowlight 0.1.0" --generate-notes
-scripts/update-cask.sh                                    # Homebrew cask → new version + checksum
-git -C "$(brew --repository xinbetween/tap)" push          # publishes it
 ```
+
+This is a local signed build recipe. Publish through the reviewed release workflow below, not with a separate upload.
+Starting with 0.19.4, `Flowlight.dmg` is the only installer asset; checksums and the manifest are still required.
+Older releases retain their published assets and historical manifest format.
 
 - Keep the DMG asset named exactly `Flowlight.dmg`: the website and README link to
   `releases/latest/download/Flowlight.dmg`, and so does the Homebrew cask.
 - `scripts/update-cask.sh` prefers the local `build/Flowlight.dmg`; with no local build it can checksum the published
   DMG. CI sets `REQUIRE_LOCAL_DMG=1`, so publication cannot silently replace its verified prepared DMG with a download.
   It lints the cask with `brew style` and `brew audit` in the tap, since Homebrew won't lint one outside a tap.
-- `INSTALLER_IDENTITY` is what signs the `.pkg`. Leave it out and `build-pkg.sh` produces an unsigned package that
-  Gatekeeper refuses, without saying so.
 - Without `DMG_SIGN_IDENTITY` and `NOTARY_PROFILE` the DMG contains an ad-hoc signed app. That's fine for testing,
   but Gatekeeper will ask users to right-click › Open.
 - The DMG window layout needs Finder automation permission for the terminal that runs the script. The background
   art comes from `packaging/dmg/background*.png` (regenerate with `swift scripts/dmg-background.swift`). On a CI
   runner the layout step is skipped with a warning and the DMG still works.
-- `scripts/notarize.sh` does the submit-and-staple for all three scripts. It takes either `NOTARY_PROFILE` (a
+- `scripts/notarize.sh` does the submit-and-staple step. It takes either `NOTARY_PROFILE` (a
   keychain profile, on your own Mac) or `NOTARY_KEY` + `NOTARY_KEY_ID` + `NOTARY_ISSUER` (an App Store Connect key,
   which is what CI uses). With neither, it prints why it did nothing and exits 0. After Apple accepts an upload,
   stapling retries a bounded four times only for `NSURLErrorDomain -1005`; every other stapler failure stops
@@ -487,7 +446,7 @@ git tag -a v0.13.4 -m "Flowlight 0.13.4"
 git push origin v0.13.4  # prepares, attests and retains the only bytes publication may use
 # inspect that successful preparation, then publish its exact artifact from the same tag:
 gh workflow run Release --ref v0.13.4 -f prepare_run_id=<successful-tag-push-run-id>
-# verify DMG, PKG, SHA256SUMS.txt and RELEASE-MANIFEST.json before the final merge
+# verify DMG, SHA256SUMS.txt and RELEASE-MANIFEST.json before the final merge
 gh pr merge --merge --delete-branch
 ```
 
@@ -500,7 +459,7 @@ The Developer ID filter has its own `FL_FILTER_SHORT_VERSION` and `FL_FILTER_BUI
 values when the shipped filter inputs match the previous stable public Developer release. When compiled sources,
 resources, or material build settings change, increase `FL_FILTER_BUILD` and keep or increase the short version.
 Changes to compiled `Shared/` files count. Regenerate the project after changing either value. The release PR and
-signing preparation each check the published baseline. The Store app and its filter `.systemextension` share the app release pair.
+signing preparation each check the published baseline.
 
 A tag push starts `release.yml` automatically in preparation-only mode; push-triggered runs cannot publish. It first
 requires an open or merged `main` pull request and an exact-SHA `Reviewed-Commit: <exact SHA>` comment posted by a
@@ -513,7 +472,7 @@ builds, signs, notarizes, passes Gatekeeper,
 records checksums and a source/review manifest, attests all five prepared files, and retains them for 90 days in one
 immutable Actions artifact. An explicit publication dispatch names that run ID. Its separate job has no certificates,
 provisioning profiles, Xcode, or notarization credentials: it verifies and publishes the retained bytes only. After
-publication succeeds, verify the GitHub release page and downloaded DMG, PKG, `SHA256SUMS.txt`, and
+publication succeeds, verify the GitHub release page and downloaded DMG, `SHA256SUMS.txt`, and
 `RELEASE-MANIFEST.json` before merging the release PR.
 
 ## Releasing from CI
@@ -552,7 +511,7 @@ A tag push performs the only build/sign/notarize pass and stops after preserving
 requires an explicit dispatch with that successful push run's numeric ID. `scripts/release_artifact.py` rejects a run
 from another event, repository, workflow, tag, SHA, or conclusion; an expired, missing, or duplicate artifact; changed
 bytes; malformed checksums; manifest disagreement; and unexpected files. Its tested archive extractor also rejects
-unsafe paths, duplicate names, non-regular entries, substituted package names, corruption, and oversized expansion before
+unsafe paths, duplicate names, non-regular entries, substituted asset names, corruption, and oversized expansion before
 writing prepared files. Publication verifies GitHub provenance for every file and publishes only after re-downloading and
 comparing the draft successfully. A rerun resumes a draft, or verifies an already
 public immutable release without mutating its assets, so a transient Homebrew failure does not require another signature.
@@ -567,15 +526,14 @@ notarize, so revoking it breaks nothing else, whereas an app-specific password a
 | Secret | What it is |
 |---|---|
 | `APP_CERTIFICATE_P12` | Developer ID **Application** certificate + key as .p12, base64. Export it from Keychain Access's **My Certificates** tab (File › Export Items…) — All Items shows the bare certificate and offers no Export |
-| `INSTALLER_CERTIFICATE_P12` | Developer ID **Installer** certificate + key, same treatment |
-| `CERTIFICATE_PASSWORD` | the password protecting both .p12 files |
+| `CERTIFICATE_PASSWORD` | the password protecting the application .p12 file |
 | `APP_PROVISIONING_PROFILE` | `Flowlight Developer ID.provisionprofile`, base64 |
 | `EXT_PROVISIONING_PROFILE` | `Flowlight Extension Developer ID.provisionprofile`, base64 |
 | `NOTARY_KEY_P8` | App Store Connect API key (`AuthKey_*.p8`), base64 — *one of two ways to notarize* |
 | `NOTARY_KEY_ID`, `NOTARY_ISSUER` | that key's Key ID and Issuer ID |
 | `NOTARY_APPLE_ID`, `NOTARY_PASSWORD`, `NOTARY_TEAM_ID` | *the other way:* an Apple ID and an app-specific password |
 | `TEAM_ID` | e.g. `38RJUJHKZS` |
-| `DMG_SIGN_IDENTITY`, `INSTALLER_IDENTITY` | the identity names, e.g. `Developer ID Application: Your Name (TEAMID)` |
+| `DMG_SIGN_IDENTITY` | the identity name, e.g. `Developer ID Application: Your Name (TEAMID)` |
 
 All values above belong only to the `release` environment. That environment also carries `TAP_TOKEN`, a fine-grained
 token with Contents: write only on `xinbetween/homebrew-tap`; the workflow references it exclusively from the downstream
@@ -623,13 +581,11 @@ App Store Connect key only notarizes and can't sign, so rotating it is cheap; th
 the ones that matter, and they're revocable in Apple's developer portal. If that trade is ever the wrong one, the
 local recipe above still works and the workflow can sit unused.
 
+### Signed content-filter acceptance
 
-### Store content-filter acceptance
-
-An unsigned build and the structural product gate do not prove macOS activation. Before release, the maintainer must
-validate a Store-signed build on a clean Mac: install into `/Applications`, request and grant system-extension and
-content-filter approval, confirm XPC registration and actual new TCP/UDP flows, then exercise a temporary blocking rule.
-Check Disable/Enable, Uninstall/Reinstall, app relaunch and reboot. Repeat from the old Store `.appex` installation and
-from a Developer ID installation, including an old enabled filter configuration. Confirm that a pending approval,
-replacement failure or reboot requirement stays actionable and capture/enforcement are unavailable until the provider
-handshake succeeds. Manual Store inspection setup and its existing feature restrictions remain unchanged.
+An unsigned build and the structural product checks do not prove macOS activation. On an isolated Mac or VM, verify the
+signed DMG: approve the system extension and content filter, confirm the exact embedded-build handshake, observe real
+TCP/UDP flows, and exercise a temporary blocking rule. Test replacement of the previous Developer ID filter, pending
+approval, restart, and relaunch. Keep capture and enforcement unavailable until the correct provider responds.
+Verify a signed cross-channel replacement separately before treating an old Store or TestFlight installation as an
+in-place upgrade. The supported data-transfer instructions are in the [switching guide](https://flowlight.xinbetween.com/docs/#switching-from-store).

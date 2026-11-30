@@ -5,7 +5,7 @@ Thanks for helping make network activity on macOS understandable.
 ## Getting started
 
 ```sh
-brew install xcodegen  # project regeneration supports 2.46.0 and 2.47.0
+brew install xcodegen  # project regeneration supports 2.46.0, 2.47.0, and 2.48.0
 scripts/check_xcode_project.sh --write
 scripts/check_xcode_project.sh
 scripts/build-local.sh
@@ -61,7 +61,7 @@ git switch -c feature/relaunch-through-proxy main
 
 git switch -c release/0.13.4 main
 git merge --ff-only feature/relaunch-through-proxy
-# final release commit: MARKETING_VERSION/CURRENT_PROJECT_VERSION, site/pages/releases.html, rebuilt docs/
+# final release commit: MARKETING_VERSION/CURRENT_PROJECT_VERSION, packaging/release-notes/<version>.md, site/pages/releases.html, rebuilt docs/
 
 git push -u origin release/0.13.4
 gh pr create --base main --title "Flowlight 0.13.4"
@@ -73,7 +73,7 @@ git tag -a v0.13.4 -m "Flowlight 0.13.4"
 git push origin v0.13.4  # prepares, attests and retains the only bytes publication may use
 # inspect that successful preparation, then publish its exact artifact from the same tag:
 gh workflow run Release --ref v0.13.4 -f prepare_run_id=<successful-tag-push-run-id>
-# verify the GitHub release, DMG, PKG, SHA256SUMS.txt and RELEASE-MANIFEST.json before the final merge
+# verify the GitHub release, DMG, SHA256SUMS.txt and RELEASE-MANIFEST.json before the final merge
 gh pr merge --merge --delete-branch
 ```
 
@@ -86,11 +86,13 @@ will be signed. Publishing before merging keeps the GitHub Pages site from annou
 `docs/` is served from `main`, its Download button resolves to the latest GitHub release, CI requires `docs/` to match
 `site/`, and the site builder reads `MARKETING_VERSION`.
 
+From 0.19.4 onward, `Flowlight.dmg` is the only installer asset; Homebrew uses the same verified DMG.
+
 A tag push starts `release.yml` in preparation-only mode; push-triggered runs cannot publish. It verifies reviewed
 exact-head evidence, builds/signs/notarizes once, passes Gatekeeper, records a manifest, attests every prepared file, and
 retains one immutable Actions artifact. The explicit publication dispatch names that successful run, has no signing or
 notarization credentials, and can only verify and publish those bytes. After it succeeds, verify the release page and
-downloaded DMG, PKG, `SHA256SUMS.txt`, and `RELEASE-MANIFEST.json`, then merge the release PR into `main`.
+downloaded DMG, `SHA256SUMS.txt`, and `RELEASE-MANIFEST.json`, then merge the release PR into `main`.
 
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#release-branches) documents the signing inputs and workflow internals.
 

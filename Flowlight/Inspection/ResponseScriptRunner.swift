@@ -1,6 +1,5 @@
 import Foundation
 
-#if !APP_STORE
 /// Runs one response script out of process. Any problem is deliberately indistinguishable from "no edit": the proxy
 /// sends the server's original response rather than inventing an error on behalf of a diagnostic rule.
 final class ResponseScriptRunner: @unchecked Sendable {
@@ -108,4 +107,3 @@ final class ResponseScriptRunner: @unchecked Sendable {
         return FileManager.default.isExecutableFile(atPath: url.path) ? url : nil
     }
 }
-#endif

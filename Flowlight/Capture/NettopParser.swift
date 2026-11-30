@@ -98,15 +98,6 @@ final class NettopParser {
         return fields[index]
     }
 
-    /// A quiet sample can consist only of the header. Error text or a missing header cannot prove liveness.
-    static func hasSampleHeader(_ output: String) -> Bool {
-        output.split(whereSeparator: \.isNewline).contains { line in
-            let names = line.split(separator: ",", omittingEmptySubsequences: false)
-            return (names.first == "" || names.first == "time")
-                && names.contains("bytes_in") && names.contains("bytes_out")
-        }
-    }
-
     /// Feeds one complete `nettop -L 1` run and returns its deltas (empty for the baseline sample).
     ///
     /// The trailing line is a sentinel that closes the sample, not a real header: `readHeader` ignores it, so the

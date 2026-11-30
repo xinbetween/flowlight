@@ -477,10 +477,6 @@ struct AgentsView: View {
                 focusMenu(for: item)
                 Divider()
                 RuleMenuItems(app: (id, item.name))
-                #if APP_STORE
-                Divider()
-                Button(L("Open Inspect Setup")) { nav.showInspectionSetup() }
-                #else
                 if let known = AgentCatalog.knownAgent(bundleID: id, appName: item.name), known.configRecipe != nil {
                     Divider()
                     if monitor.inspection.monitoredAgents.contains(known.name) {
@@ -495,7 +491,6 @@ struct AgentsView: View {
                         }
                     }
                 }
-                #endif
             }
         } primaryAction: { ids in
             if let id = ids.first { openAgent(id) }
@@ -532,7 +527,6 @@ struct AgentsView: View {
     private func inspectionDiagnostics() -> AgentInspectionDiagnostics {
         let inspection = monitor.inspection
         return AgentInspectionDiagnostics(
-            available: ProductCapabilities.current.proxyInspection,
             enabled: inspection.enabled,
             running: inspection.running,
             certificateTrusted: inspection.trusted,
@@ -800,9 +794,6 @@ private struct AgentInventoryStatusDetail: View {
 /// (it may pin its certificates, or a shell variable may be overriding the file).
 struct AlwaysMonitorBanner: View {
     @ObservedObject var inspection: InspectionController
-    #if APP_STORE
-    @EnvironmentObject private var nav: AppNavigation
-    #endif
     let candidates: [Candidate]
     /// Marketing-screenshot mode: real inspection state doesn't exist under the demo database, so show a
     /// representative banner with sample agents. Set only by the screenshot launch argument.
@@ -830,11 +821,6 @@ struct AlwaysMonitorBanner: View {
     }
 
     @ViewBuilder var body: some View {
-        #if APP_STORE
-        if !DemoData.isEnabled && !suggestions.isEmpty {
-            card { ForEach(suggestions, id: \.self) { name in suggestion(name) } }
-        }
-        #else
         if demo {
             card { demoContent }
         } else {
@@ -847,7 +833,6 @@ struct AlwaysMonitorBanner: View {
                 }
             }
         }
-        #endif
     }
 
     private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
@@ -857,7 +842,6 @@ struct AlwaysMonitorBanner: View {
             .flCard(accent: true)
     }
 
-    #if !APP_STORE
     /// A representative banner for the marketing screenshot: one agent to offer, two already monitored (one not yet
     /// routed). Buttons are inert — nothing is really being monitored under the demo database.
     private var demoContent: some View {
@@ -911,31 +895,17 @@ struct AlwaysMonitorBanner: View {
         }
     }
 
-    #endif
-
     private func suggestion(_ name: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "bolt.horizontal.circle").foregroundStyle(FL.accent)
             VStack(alignment: .leading, spacing: 6) {
-                #if APP_STORE
-                Text(L("Flowlight saw %@ connect to a model provider, with no inspected requests in this window.", name))
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(L("To inspect supported requests, follow Inspect Setup and configure the proxy manually in the client or its shell."))
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                #else
                 Text(L("%@ is reaching its model provider directly, so Flowlight can't see what it sends.", name))
                     .fixedSize(horizontal: false, vertical: true)
                 Text(L("Always monitor it to add the proxy to %@'s own settings, so it routes through Flowlight on every launch. Flowlight removes this again when inspection is off.", name))
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                #endif
                 HStack(spacing: 8) {
-                    #if APP_STORE
-                    Button(L("Open Inspect Setup")) { nav.showInspectionSetup() }
-                        .controlSize(.small).buttonStyle(.borderedProminent)
-                    #else
                     Button(L("Always Monitor %@", name)) { inspection.setAlwaysMonitor(true, agent: name) }
                         .controlSize(.small).buttonStyle(.borderedProminent)
-                    #endif
                     Button(L("Not Now")) { dismissedSuggestions.insert(name) }
                         .controlSize(.small)
                 }
@@ -1022,9 +992,8 @@ struct AllowlistEditor: View {
             } else if policy.enabled
                         && !(DemoData.isEnabled && UserDefaults.standard.bool(forKey: "FLPinScreenshotScreen")) {
                 // The deterministic screenshot fixture is synthetic and never enforces traffic. Keep the real
-                // unavailable-state warning everywhere else, but do not publish the unsigned local build's signing
-                // state as if it described the signed Store product. The footer below still says demo traffic is not
-                // blocked.
+                // unavailable-state warning everywhere else, but don't show the unsigned screenshot build's
+                // signing state here. The footer still says demo traffic is not blocked.
                 BlockingUnavailableNotice(enforcing: policy.enforce)
             }
             if !policy.patterns.isEmpty {
@@ -1774,11 +1743,7 @@ struct AgentSetupBar: View {
                 Text(L("Flowlight can also list what %@ is set up with: its skills, subagents, slash commands, hooks and MCP servers. It reads those config files on this Mac and keeps only their names; nothing is sent anywhere.", agent))
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
-                    #if APP_STORE
-                    Button(L("Add project folder…")) { pickFolder() }
-                    #else
                     Button(L("Look for agent configuration")) { store.refresh(force: true) }
-                    #endif
                     Button(L("Why?")) { openURL(Help.agentConfiguration) }.buttonStyle(.link)
                 }
             } else {
@@ -1875,10 +1840,6 @@ struct InspectionHint: View {
                 Button(L("Set up HTTPS inspection")) { nav.show(.inspect) }
                     .controlSize(.small)
             } else if !seen {
-                #if APP_STORE
-                Button(L("Review Proxy Setup")) { nav.show(.inspect) }
-                    .controlSize(.small)
-                #else
                 HStack(spacing: 8) {
                     // Offered first, because when something else is starting the agents it is the only one of
                     // the three that changes anything: a new window is a shell no agent will ever descend from.
@@ -1897,7 +1858,6 @@ struct InspectionHint: View {
                     Text(relaunchError).font(.caption).foregroundStyle(FL.warning)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                #endif
             }
         }
         .padding(.bottom, 4)
@@ -1964,17 +1924,6 @@ struct InspectionHint: View {
         if AgentCatalog.knownAgent(bundleID: bundleID, appName: agent) == AgentCatalog.pi, !seen {
             return L("Inspect shows %@ requests that reach Flowlight’s HTTPS proxy. Review Inspect setup for your provider or launcher.", agent)
         }
-        #if APP_STORE
-        if !inspecting {
-            return L("Flowlight sees %@'s connections, but not what's inside them. Turn on HTTPS inspection to see %@.", agent, what)
-        }
-        if !seen {
-            return reaching.map {
-                L("%1$@ reached %2$@ directly, not through the explicit proxy, so there was nothing to read. Review Inspect setup and configure the app that launches %1$@ to use Flowlight's proxy.", agent, $0)
-            } ?? L("HTTPS inspection is on, but nothing of %@'s has gone through the explicit proxy in this window. Review Inspect setup and configure its launcher to use Flowlight's proxy.", agent)
-        }
-        return L("No %@ in this window. Flowlight is decrypting %@'s traffic; its model just hasn't asked for any.", subject, agent)
-        #else
         if !inspecting {
             return L("Flowlight sees %@'s connections, but not what's inside them. Turn on HTTPS inspection to see %@.", agent, what)
         }
@@ -1986,6 +1935,5 @@ struct InspectionHint: View {
             return L("%1$@ reached %2$@ directly, not through the proxy, so there was nothing to read. Tool calls are taken from the model's own replies, and those arrived encrypted. A command-line agent only uses the proxy if it was started with it set in its own shell — Inspect › Open Inspected Terminal, then run %1$@ from there.", agent, reaching)
         }
         return L("No %@ in this window. Flowlight is decrypting %@'s traffic; its model just hasn't asked for any.", subject, agent)
-        #endif
     }
 }

@@ -8,17 +8,10 @@ struct ResponseTransformRulesSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            #if APP_STORE
-            Text(L("Replace the body of a matching upstream response with JSON or UTF-8 text you enter here. The first compatible rule wins."))
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Label(L("Route the app through Flowlight’s proxy first. Only complete, fixed-length, uncompressed HTTP/1.1 replies up to 4 MiB qualify. HTTPS replies must also be decrypted."), systemImage: "info.circle")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            #else
             Text(L("Let the request reach its server, then change an eligible JSON or text response before the app receives it."))
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Label(L("Only complete, fixed-length, uncompressed HTTP/1.1 responses Flowlight decrypts can be changed. Streaming, chunked and compressed replies pass through unchanged."), systemImage: "info.circle")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            #endif
             if !inspection.enabled {
                 Label(L("HTTPS inspection is off, so no response can be read or changed yet."), systemImage: "exclamationmark.triangle")
                     .font(.caption).foregroundStyle(FL.warning)
@@ -113,24 +106,10 @@ struct ResponseTransformRuleEditor: View {
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            #if APP_STORE
-            Picker(L("Replacement format"), selection: bodyReplacement.representation) {
-                Text(L("JSON")).tag(ResponseRepresentation.json)
-                Text(L("UTF-8 text")).tag(ResponseRepresentation.text)
-            }
-            TextEditor(text: bodyReplacement.text)
-                .font(.caption.monospaced()).frame(height: 180).border(.quaternary)
-                .accessibilityLabel(L("Replacement body"))
-            Text(bodyReplacement.wrappedValue.representation == .json
-                 ? L("Enter valid JSON. This replaces the entire body of matching JSON replies.")
-                 : L("Enter replacement text. This replaces the entire body of matching UTF-8 text replies."))
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            #else
             Text(L("JavaScript")).font(.caption.bold()).foregroundStyle(.secondary)
             TextEditor(text: $rule.script).font(.caption.monospaced()).frame(height: 250).border(.quaternary)
             Text(L("Define synchronous modifyResponse(args). responseJSON is available for JSON; responseText is available for UTF-8 text. Credential headers are never supplied."))
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            #endif
             HStack {
                 Button(L("Cancel"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
                 Spacer()
@@ -142,21 +121,10 @@ struct ResponseTransformRuleEditor: View {
         .padding(20).frame(width: 640)
     }
 
-    #if APP_STORE
-    private var bodyReplacement: Binding<ResponseBodyReplacement> {
-        Binding(get: { rule.bodyReplacement ?? ResponseBodyReplacement() },
-                set: { rule.bodyReplacement = $0 })
-    }
-    #endif
-
     private var canSave: Bool {
         guard draft?.unavailableReason == nil,
               !rule.host.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
-        #if APP_STORE
-        return rule.script.isEmpty && rule.bodyReplacement?.bytes != nil
-        #else
         return !rule.script.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        #endif
     }
 
     private func cleaned() -> ResponseTransformRule {

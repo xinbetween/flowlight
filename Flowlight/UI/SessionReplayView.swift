@@ -5,9 +5,7 @@ import UniformTypeIdentifiers
 struct AgentSessionsPage: View {
     @EnvironmentObject private var replay: ReplayService
     @AppStorage private var defaultAccessOffered: Bool
-    #if !APP_STORE
     @State private var requestsDefaultAccess = false
-    #endif
     @State private var showsSettings = false
     let select: (ReplaySessionRoute) -> Void
 
@@ -35,14 +33,12 @@ struct AgentSessionsPage: View {
             offerDefaultAccess()
         }
         .onChange(of: replay.isAddingFolder) { _, _ in offerDefaultAccess() }
-        #if !APP_STORE
         .alert(L("Allow access to %@ sessions?", replay.layout.displayName), isPresented: $requestsDefaultAccess) {
             Button(L("Allow Read Access")) { replay.approveDefaultFolder() }
             Button(L("Not now"), role: .cancel) {}
         } message: {
             Text(ReplayFolderPicker.defaultAccessMessage(using: replay))
         }
-        #endif
     }
 
     private func offerDefaultAccess() {
@@ -54,15 +50,11 @@ struct AgentSessionsPage: View {
     private func requestDefaultAccess() {
         guard !replay.isAddingFolder else { return }
         defaultAccessOffered = true
-        #if APP_STORE
-        ReplayFolderPicker.chooseDefault(using: replay)
-        #else
         if replay.defaultAccess == .needsFolder {
             ReplayFolderPicker.chooseDefault(using: replay)
         } else {
             requestsDefaultAccess = true
         }
-        #endif
     }
 }
 
@@ -79,15 +71,11 @@ private enum ReplayFolderPicker {
     }
 
     @MainActor static func approveDefault(using replay: ReplayService) {
-        #if APP_STORE
-        chooseDefault(using: replay)
-        #else
         if replay.defaultAccess == .needsFolder {
             chooseDefault(using: replay)
         } else {
             replay.approveDefaultFolder()
         }
-        #endif
     }
 
     @MainActor static func chooseDefault(using replay: ReplayService) {
@@ -1125,8 +1113,7 @@ struct SessionReplayView: View {
             }
             if replay.layout != .pi, !trafficIdentities.isEmpty, let session, let time = event.timestamp,
                event.kind == .userMessage || event.kind == .assistantMessage || event.kind == .toolCall
-                   || event.kind == .toolResult || event.kind == .transcriptBlock,
-               SidebarItem.availableCases.contains(.inspect) {
+                   || event.kind == .toolResult || event.kind == .transcriptBlock {
                 ReplayNearbyModelExchange(route: route, revision: session.sourceRevision, stepID: event.id,
                                           kind: event.kind, time: time, identities: trafficIdentities,
                                           recordedTurn: recordedTrafficInterval(for: event, in: events))
@@ -1777,15 +1764,14 @@ private struct ReplayNearbyEvidence: View {
         do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
         let cancellation = TrafficReadCancellation()
         let interval = interval
-        let hasInspect = SidebarItem.availableCases.contains(.inspect)
         let retained = try? await withTaskCancellationHandler {
             try await monitor.db.asyncResult { db in
                 try db.readSnapshot(cancellation: cancellation) {
                     let filter = TrafficFilter(bundleIDs: scope.identities, includeAttributedChildren: true, focus: scope.focus)
                     let history = try db.replayHistoryHosts(in: interval, filter: filter)
-                    let inspect = hasInspect ? try db.exchanges(since: interval.start, limit: 128,
+                    let inspect = try db.exchanges(since: interval.start, limit: 128,
                         focus: scope.focus, apps: scope.identities, includeAttributedChildren: true,
-                        until: interval.end).map(\.host) : []
+                        until: interval.end).map(\.host)
                     return (history, inspect)
                 }
             }

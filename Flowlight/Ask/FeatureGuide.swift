@@ -217,7 +217,7 @@ extension FeatureGuide {
             summary: "Matches typed local software identities and verified versions against a signed local CVE catalog. Matching stays on this Mac; an incomplete inventory or unavailable version is shown as not assessed, never as safe.",
             steps: ["Open Advisories.", "Rescan bounded software sources, then select an artifact to review its identity, version evidence and any confirmed CVE matches.", "Use Settings to choose project folders for node_modules; use Refresh catalog only when you explicitly want to check the fixed Flowlight advisory origin."],
             screen: .advisories,
-            caveats: ["The App Store build may not be able to enumerate every source without explicit folder access.", "Advisories do not block traffic or change policies. A stale or unavailable catalog cannot produce a confirmed match."],
+            caveats: ["Advisories do not block traffic or change policies. A stale or unavailable catalog cannot produce a confirmed match."],
             keywords: ["cve", "vulnerability", "security advisory", "software inventory", "node_modules", "homebrew", "version", "nvd", "unknown", "not assessed"]),
 
         FeatureGuide(
@@ -227,50 +227,7 @@ extension FeatureGuide {
             screen: nil,
             keywords: ["update", "upgrade", "version", "homebrew", "brew", "new release"]),
         ]
-        #if APP_STORE
-        return guides.map { guide in
-                var storeGuide = guide
-                if guide.id == "capture" {
-                    storeGuide.summary = "Collector offers the Network Extension for eligible connection events and the nettop sampler for periodic connection counters."
-                    storeGuide.steps = ["Open Sources and go to Collector.", "Choose Network Extension or nettop sampler.",
-                                        "For the extension, use Install & Enable Filter under Content filter and approve it in System Settings."]
-                    storeGuide.caveats = ["macOS runs one content filter at a time. If that slot is occupied, you can select nettop to see sampled traffic.",
-                                          "nettop can miss connections or final bytes between samples and cannot refuse a connection."]
-                } else if guide.id == "hostnames" {
-                    storeGuide.summary = "The content filter learns hostnames from TLS SNI, HTTP Host headers and DNS answers. With nettop, available names can come from cached or reverse DNS."
-                    storeGuide.steps = ["Open Sources and go to Collector.", "Choose Network Extension for hostnames learned from captured traffic."]
-                    storeGuide.caveats = ["Reverse DNS can be missing or identify the IP rather than the domain the app requested."]
-                    storeGuide.keywords = ["dns", "sni", "domain", "ip only", "no domain names", "content filter", "nettop"]
-                } else if guide.id == "updates" {
-                    storeGuide.summary = "The Mac App Store manages updates for this edition of Flowlight."
-                    storeGuide.steps = ["Open the App Store and choose Updates.", "Choose Update beside Flowlight when a new version is available."]
-                    storeGuide.keywords = ["update", "upgrade", "version", "app store", "new release"]
-                } else if guide.id == "inspection" {
-                    storeGuide.steps = [
-                        "Open Inspect and turn on HTTPS inspection.",
-                        "Show the public Flowlight certificate in Finder, import it into your login keychain, and trust it for SSL.",
-                        "Configure the app you choose to use the HTTP proxy address shown by Flowlight."
-                    ]
-                    storeGuide.caveats = [
-                        "The App Store build never changes system proxy settings or another app's configuration.",
-                        "Apple services and password managers are never decrypted. Apps that pin certificates are passed through untouched."
-                    ]
-                } else if guide.id == "data" {
-                    storeGuide.summary = "Recorded traffic, baselines, alerts, device events, rule activity and inspected exchanges are stored in SQLite inside Flowlight's sandboxed Application Support container."
-                    storeGuide.steps = [
-                        "Open Settings with ⌘, and choose Data & Privacy.",
-                        "Use Clear All Data to delete recorded activity while keeping policies and settings.",
-                        "To remove HTTPS inspection material, use Remove Certificate & Recorded Data in Inspect, then remove any public Flowlight certificate you imported from Keychain Access."
-                    ]
-                    storeGuide.caveats = [
-                        "Clear All Data does not remove policies, settings, certificate files or Keychain credentials."
-                    ]
-                }
-                return storeGuide
-            }
-        #else
         return guides
-        #endif
     }
 
     /// The entries that match what was asked, best first. A plain keyword score rather than anything clever: the

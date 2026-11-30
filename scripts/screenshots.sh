@@ -4,7 +4,6 @@
 # Every shot is taken from demo data (-FLDemo YES), which lives in its own database, so nothing real is ever
 # published. The screen and the window size come from launch arguments rather than synthetic keystrokes: a
 # keystroke goes to whichever window is frontmost, which is somebody else's window often enough to matter.
-# Set FL_FORCE_SIZE and FL_EXPECT_PIXELS together for a uniform App Store-ready set.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -46,8 +45,7 @@ SHOTS=(
   "inspect:inspect::"
   "visualize:visualize::1600x994"
 )
-# Policies is Store-capable but not one of the website's ten published assets. The internal `rules` screen value and
-# output filename remain stable for screenshot automation and old arguments.
+# Policies is available for release acceptance without adding a published website image.
 if [ -n "${FL_ONLY:-}" ] && [[ ",${FL_ONLY}," == *",rules,"* ]]; then
   SHOTS+=("rules:rules::")
 fi
@@ -109,7 +107,7 @@ window_title() {
 
 capture() {
   local name="$1" screen="$2" tab="$3" requested_size="$4"
-  local size="${FL_FORCE_SIZE:-${requested_size:-$SIZE}}"
+  local size="${requested_size:-$SIZE}"
   echo "  $name ($screen${tab:+ · $tab})"
   local w="${size%x*}" h="${size#*x}"
   local executable
@@ -130,7 +128,7 @@ capture() {
   # with the same bundle identifier, producing a real candidate window on the wrong screen.
   "$executable" -ApplePersistenceIgnoreState YES -AppleLanguages "(en)" -AppleLocale en_US \
     -FLDemo YES -FLRenderLive YES -FLScreen "$screen" -FLAgentTab "${tab:-destinations}" \
-    -FLWindow "${w}x${h}" -FLInspectSelect paste.example -inspection.enabled NO -inspection.store.enabled NO \
+    -FLWindow "${w}x${h}" -FLInspectSelect paste.example -inspection.enabled NO \
     -FLForceLightAppearance YES -FLPinScreenshotScreen YES -FLDisableMotion YES \
     "${banner[@]}" "${visualization[@]}" "${rules[@]}" "${agent_detail[@]}" >/dev/null 2>&1 &
   local pid=$!
@@ -179,20 +177,7 @@ OSA
     stop_exact_app "$pid" "$executable"
     return 1
   fi
-  if [ -n "${FL_EXPECT_PIXELS:-}" ]; then
-    local expected_width="${FL_EXPECT_PIXELS%x*}" expected_height="${FL_EXPECT_PIXELS#*x}"
-    local actual_width actual_height
-    actual_width=$(sips -g pixelWidth "$OUT/$name.png" | sed -n 's/.*pixelWidth: //p')
-    actual_height=$(sips -g pixelHeight "$OUT/$name.png" | sed -n 's/.*pixelHeight: //p')
-    if [ "$actual_width" != "$expected_width" ] || [ "$actual_height" != "$expected_height" ]; then
-      echo "    refusing $name: expected ${expected_width}x${expected_height}, captured ${actual_width}x${actual_height}"
-      stop_exact_app "$pid" "$executable"
-      return 1
-    fi
-  fi
-  if [ "${FL_SKIP_MANIFEST:-NO}" != "YES" ]; then
-    python3 scripts/screenshot_manifest.py --directory "$OUT" --version "$GOT" "$name.png"
-  fi
+  python3 scripts/screenshot_manifest.py --directory "$OUT" --version "$GOT" "$name.png"
   stop_exact_app "$pid" "$executable"
   sleep 2
 }

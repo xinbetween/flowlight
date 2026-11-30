@@ -60,8 +60,9 @@ brew install --cask xinbetween/tap/flowlight
 ```
 
 Or download **[Flowlight.dmg](https://github.com/xinbetween/flowlight/releases/latest/download/Flowlight.dmg)**, open it,
-and drag Flowlight to Applications. Releases are signed and notarized. Each
-[release](https://github.com/xinbetween/flowlight/releases/latest) also includes a `.pkg` installer.
+and drag Flowlight to Applications. Starting with 0.19.4, the signed and notarized Developer ID DMG is the only installer;
+Homebrew uses that same DMG. If you tested the retired Mac App Store or TestFlight build,
+[export your traffic History before switching](https://flowlight.xinbetween.com/docs/#switching-from-store).
 
 ### 2. Choose how to capture
 
@@ -315,8 +316,8 @@ scripts/build-local.sh
 open build/Build/Products/Release/Flowlight.app
 ```
 
-Requirements: macOS 15 or later and Xcode 16 or later. `scripts/build-dmg.sh` and `scripts/build-pkg.sh` produce local
-installers. An ad-hoc local build does not gain Apple's protected Network Extension entitlement.
+Requirements are macOS 15 or later and Xcode 16 or later. Use `scripts/build-dmg.sh` to package a local disk image.
+The protected Network Extension entitlement requires a Developer ID build with Apple's provisioning profiles.
 
 ## Privacy
 
@@ -326,7 +327,7 @@ inventory, and optional inspection records stay in Flowlight's local database.
 
 Flowlight makes ordinary network requests for features including app updates, signed catalogs, network lookups, and Ask.
 
-- Developer ID builds can check GitHub for updates and download them when requested.
+- Flowlight can check GitHub for updates and download them when requested.
 - Managed packs can check a fixed HTTPS catalog source.
 - Software Advisories can fetch a separate signed catalog when you refresh manually or enable automatic refresh. Matching stays on your Mac.
 - The sampler uses your configured DNS resolver for reverse DNS. Public-IP owner lookup can query Team Cymru DNS and never sends private addresses.
@@ -344,7 +345,7 @@ Shipped:
 - [x] Application-aware Traffic and AI relationship maps with exact drill-down and accessible list presentation (0.16.0)
 - [x] Native time navigation, atomic graph loading, and persistent filter visibility (0.17.0)
 - [x] Explainable agent inventory, durable alert triage, responsive layouts, and hardened release provenance (0.17.9)
-- [x] Optional HTTPS inspection in both Developer ID and Mac App Store product architectures (0.18.0)
+- [x] Optional HTTPS inspection ([introduced in 0.18.0](https://github.com/xinbetween/flowlight/releases/tag/v0.18.0))
 - [x] Per-agent allowlists, Network Extension blocking, ordinary rules, managed packs, guardrails, mocks, rewrites,
   Focus, Ask, local model support, and manual History CSV export
 

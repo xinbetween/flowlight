@@ -1,18 +1,5 @@
 import SwiftUI
 
-struct PolicyInventoryCapabilities: Equatable, Sendable {
-    var inspectionPolicies: Bool
-    var responseTransforms: Bool = true
-
-    static var current: PolicyInventoryCapabilities {
-        let product = ProductCapabilities.current
-        return PolicyInventoryCapabilities(
-            inspectionPolicies: product.proxyInspection,
-            responseTransforms: product.responseTransforms
-        )
-    }
-}
-
 enum PolicyInventoryKind: String, CaseIterable, Sendable {
     case networkRule = "rule"
     case agentAllowlist = "allowlist"
@@ -21,13 +8,6 @@ enum PolicyInventoryKind: String, CaseIterable, Sendable {
     case mock
     case requestRewrite = "request-rewrite"
     case responseTransform = "response-transform"
-
-    var requiresInspection: Bool {
-        switch self {
-        case .guardrail, .mock, .requestRewrite, .responseTransform: return true
-        case .networkRule, .agentAllowlist, .managedPack: return false
-        }
-    }
 
     @MainActor var sectionTitle: String {
         switch self {
@@ -193,11 +173,6 @@ struct PolicyInventoryItem: Identifiable, Equatable, Sendable {
     var reason: String?
     var destination: PolicyDestination
     var id: String { PolicyInventoryID.make(kind, sourceID: sourceID) }
-
-    func isVisible(in capabilities: PolicyInventoryCapabilities) -> Bool {
-        if kind == .responseTransform { return capabilities.responseTransforms }
-        return capabilities.inspectionPolicies || !kind.requiresInspection
-    }
 }
 
 enum PolicyInventoryBuilder {
@@ -210,19 +185,12 @@ enum PolicyInventoryBuilder {
                       guardrails: [Guardrail], mocks: [MockRule], rewrites: [RewriteRule],
                       transforms: [ResponseTransformRule], extensionRunning: Bool = true,
                       canBlock: Bool = true, inspectionEnabled: Bool = true, inspectionRunning: Bool = true,
-                      inspectionTrusted: Bool = true, inspectionAttributionReady: Bool = true,
-                      rulesPaused: Bool = false, now: Date = Date(), ruleSession: String = RuleStore.session,
-                      capabilities: PolicyInventoryCapabilities = .current) -> [PolicyInventoryItem] {
-        let attributionReason = L("The proxy is ready, but trusted app attribution is unavailable. Enable Flowlight under Content filter, then press Check Setup. App-scoped policies fail open until attribution is available.")
-        func attributionEffect(_ required: Bool) -> (PolicyEffectState, String?)? {
-            guard required, inspectionEnabled, inspectionRunning, !inspectionAttributionReady else { return nil }
-            return (.waiting, attributionReason)
-        }
-        func inspectionEffect(_ enabled: Bool, requiresAttribution: Bool = false) -> (PolicyEffectState, String?) {
+                      inspectionTrusted: Bool = true, rulesPaused: Bool = false, now: Date = Date(),
+                      ruleSession: String = RuleStore.session) -> [PolicyInventoryItem] {
+        func inspectionEffect(_ enabled: Bool) -> (PolicyEffectState, String?) {
             guard enabled else { return (.off, L("This policy is switched off.")) }
             guard inspectionEnabled else { return (.waiting, L("HTTPS inspection is off.")) }
             guard inspectionRunning else { return (.waiting, L("HTTPS inspection is not running.")) }
-            if let effect = attributionEffect(requiresAttribution) { return effect }
             guard inspectionTrusted else {
                 return (.httpOnly, L("In effect for plain HTTP. HTTPS waits until the Flowlight inspection certificate is trusted."))
             }
@@ -244,9 +212,7 @@ enum PolicyInventoryBuilder {
                                                              inspecting: inspectionEnabled && inspectionRunning) {
                 (effect, reason) = (.watchingOnly, limitation)
             } else if rule.engine != .flow {
-                (effect, reason) = inspectionEffect(true, requiresAttribution: !rule.app.isEmpty)
-            } else if let attribution = attributionEffect(!rule.app.isEmpty) {
-                (effect, reason) = attribution
+                (effect, reason) = inspectionEffect(true)
             } else {
                 (effect, reason) = (.effective, nil)
             }
@@ -268,8 +234,6 @@ enum PolicyInventoryBuilder {
                 (effect, reason) = (.reportingOnly, L("Unlisted destinations raise alerts but are not blocked."))
             } else if !canBlock {
                 (effect, reason) = (.reportingOnly, L("Blocking is unavailable; unlisted destinations still raise alerts."))
-            } else if let attribution = attributionEffect(true) {
-                (effect, reason) = attribution
             } else {
                 (effect, reason) = (.effective, nil)
             }
@@ -288,11 +252,7 @@ enum PolicyInventoryBuilder {
             } else {
                 switch packStatus {
                 case .enforcing where canBlock:
-                    if let attribution = attributionEffect(configuration.scope == .selectedApps) {
-                        (effect, reason) = attribution
-                    } else {
-                        (effect, reason) = (.effective, nil)
-                    }
+                    (effect, reason) = (.effective, nil)
                 case .watchingOnly, .enforcing:
                     (effect, reason) = (.watchingOnly, L("The pack is matching destinations but cannot block them here."))
                 case .applying, .ready:
@@ -317,7 +277,7 @@ enum PolicyInventoryBuilder {
                                 destination: .managedPack(configuration.packID))
         }
         items += guardrails.map { guardrail in
-            let (effect, reason) = inspectionEffect(guardrail.enabled, requiresAttribution: !guardrail.agent.isEmpty)
+            let (effect, reason) = inspectionEffect(guardrail.enabled)
             return PolicyInventoryItem(kind: .guardrail, sourceID: guardrail.id.uuidString.lowercased(),
                                        title: guardrail.localizedTitle,
                                        detail: guardrail.agent.isEmpty ? L("Every agent") : guardrail.agent,
@@ -345,7 +305,7 @@ enum PolicyInventoryBuilder {
                                        isEnabled: rule.enabled, effect: effect, reason: reason,
                                        destination: .responseTransform(rule.id))
         }
-        return items.filter { $0.isVisible(in: capabilities) }
+        return items
     }
 }
 
@@ -406,8 +366,7 @@ enum PolicyActivityBuilder {
     static func build(ruleEvents: [RuleEventRecord], packEvents: [RulePackEventRecord], alerts: [AlertRecord],
                       exchanges: [HTTPExchange], rules: [Rule], guardrails: [Guardrail], packs: [RulePackDefinition],
                       mocks: [MockRule], rewrites: [RewriteRule], transforms: [ResponseTransformRule],
-                      policies: [AgentPolicy] = [],
-                      capabilities: PolicyInventoryCapabilities = .current) -> [PolicyActivityItem] {
+                      policies: [AgentPolicy] = []) -> [PolicyActivityItem] {
         let ruleIDs = Set(rules.map(\.id))
         let guardrailIDs = Set(guardrails.map(\.id))
         let packIDs = Set(packs.map(\.id))
@@ -556,8 +515,7 @@ enum PolicyActivityBuilder {
                 }
             }
         }
-        return activity.filter { capabilities.inspectionPolicies || !$0.kind.requiresInspection }
-            .sorted { ($0.timestamp, $0.id) > ($1.timestamp, $1.id) }
+        return activity.sorted { ($0.timestamp, $0.id) > ($1.timestamp, $1.id) }
     }
 }
 
@@ -819,12 +777,7 @@ struct RulesView: View {
     }
 
     private var inventoryItems: [PolicyInventoryItem] {
-        #if APP_STORE
-        let attributionReady = monitor.inspection.attributionReady
-        #else
-        let attributionReady = true
-        #endif
-        return PolicyInventoryBuilder.build(rules: store.rules, allowlists: allowlists,
+        PolicyInventoryBuilder.build(rules: store.rules, allowlists: allowlists,
                                      packs: monitor.rulePacks.definitions,
                                      unavailablePacks: monitor.rulePacks.unavailableReviewConfigurations,
                                      packConfiguration: { monitor.rulePacks.configuration(for: $0) },
@@ -838,7 +791,6 @@ struct RulesView: View {
                                      inspectionEnabled: monitor.inspection.enabled,
                                      inspectionRunning: monitor.inspection.running,
                                      inspectionTrusted: monitor.inspection.trusted,
-                                     inspectionAttributionReady: attributionReady,
                                      rulesPaused: store.isPaused, now: now)
     }
 
@@ -985,9 +937,7 @@ struct RulesView: View {
     private var inventoryIntroduction: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(L("Everything Flowlight can apply")).font(.headline)
-            Text(PolicyInventoryCapabilities.current.inspectionPolicies
-                 ? L("Network decisions, agent limits, managed destination lists, and inspection policies live here. Each policy still opens in the editor that owns its behavior and consent.")
-                 : L("Network decisions, agent limits, and managed destination lists live here. Each policy still opens in the editor that owns its behavior and consent."))
+            Text(L("Network decisions, agent limits, managed destination lists, and inspection policies live here. Each policy still opens in the editor that owns its behavior and consent."))
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -1479,9 +1429,7 @@ struct RulesView: View {
                 ContentUnavailableView {
                     Label(L("Nothing yet"), systemImage: "list.bullet.rectangle")
                 } description: {
-                    Text(PolicyInventoryCapabilities.current.inspectionPolicies
-                         ? L("Blocks, exceptions, allowlist violations, guardrails, mocks, and request or response changes appear here without changing their original records.")
-                         : L("Network blocks, exceptions, managed-pack matches, and allowlist violations appear here without changing their original records."))
+                    Text(L("Blocks, exceptions, allowlist violations, guardrails, mocks, and request or response changes appear here without changing their original records."))
                 }
             } else {
                 feed

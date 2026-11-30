@@ -407,14 +407,13 @@ extension AgentsModel {
             : (input.inspection.enabled && input.inspection.running ? .stale : .configured)
         var routes = Dictionary(uniqueKeysWithValues: input.monitoredAgentNames.map { ($0, requestedRoute) })
         var candidates: [String: Bool] = [:]
-        let automaticConfiguration = ProductCapabilities.current.automaticExternalAppConfiguration
         for agent in traffic {
             let known = AgentCatalog.knownAgent(bundleID: agent.bundleID, appName: agent.name)
             let routed = [agent.bundleID, agent.name].contains {
                 inspectedKeys.contains(AgentCatalog.identityComparisonKey($0))
             }
             if routed { routes[known?.name ?? agent.bundleID] = .observed }
-            if let known, !agent.providers.isEmpty, !automaticConfiguration || known.configRecipe != nil {
+            if let known, !agent.providers.isEmpty, known.configRecipe != nil {
                 candidates[known.name] = (candidates[known.name] ?? false) || routed
             }
         }

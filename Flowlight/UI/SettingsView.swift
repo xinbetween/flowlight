@@ -33,9 +33,7 @@ struct SettingsView: View {
                 }
                 Toggle(L("Show live rates in the menu bar"), isOn: $menuBarRates)
                 NotificationSettingsRow(enabled: $notifications)
-                #if !APP_STORE
                 UpdateSettingsRow()
-                #endif
             }
             .formStyle(.grouped)
             .frame(height: 340)
@@ -542,7 +540,6 @@ struct MenuBarContent: View {
         if !focus.targets.isEmpty {
             Button(focus.isOn ? L("Turn Focus Off") : L("Turn Focus On")) { focus.isOn.toggle() }
         }
-        #if !APP_STORE
         if let update = updater.pendingUpdate {
             Button(L("Update Available: Flowlight %@…", update.version)) {
                 openWindow(id: "update")
@@ -551,7 +548,6 @@ struct MenuBarContent: View {
         } else {
             CheckForUpdatesButton()
         }
-        #endif
         Button(L("Quit")) { NSApp.terminate(nil) }.keyboardShortcut("q")
     }
 

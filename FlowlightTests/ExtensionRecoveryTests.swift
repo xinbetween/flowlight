@@ -185,11 +185,7 @@ final class ExtensionRecoveryTests: XCTestCase {
         XCTAssertTrue(repair.contains("matches this app"))
 
         let fallBack = ExtensionRecovery.statusLine("Extension connection invalidated", step: .fallBack, attempt: 6)
-        #if APP_STORE
-        XCTAssertTrue(fallBack.contains("unavailable"), "Store cannot promise fallback until eligibility is known")
-        #else
         XCTAssertTrue(fallBack.contains("sampler"), "giving up has to name what takes over")
-        #endif
     }
 }
 
@@ -260,5 +256,57 @@ extension ExtensionRecoveryTests {
         if case .fallBack = recovery.next() {
             XCTFail("a repair in flight is a reason to try again, not to stay on the sampler")
         }
+    }
+
+    func testAutomaticReplacementLeavesTheFilterPreferenceAlone() {
+        XCTAssertNil(ExtensionManager.ActivationPurpose.replaceInstalledExtension.requestedFilterEnabled)
+        XCTAssertEqual(ExtensionManager.ActivationPurpose.installAndEnable.requestedFilterEnabled, true)
+    }
+
+    func testExplicitRebootDeferralOutranksEarlierAndLaterPreferenceAndPropertiesReads() {
+        var lifecycle = ExtensionManager.Lifecycle()
+        let beforeOperation = lifecycle.revision
+        lifecycle.applyPreferences(.enabled, startedAt: beforeOperation)
+        lifecycle.begin()
+        let duringOperation = lifecycle.revision
+        lifecycle.finish(.awaitingApproval)
+        lifecycle.applyPreferences(.enabled, startedAt: beforeOperation)
+        XCTAssertEqual(lifecycle.state, .awaitingApproval)
+        XCTAssertFalse(lifecycle.acceptsRead(startedAt: duringOperation))
+
+        lifecycle.finish(.needsReboot)
+        for revision in [beforeOperation, duringOperation, lifecycle.revision] {
+            XCTAssertFalse(lifecycle.acceptsRead(startedAt: revision), "Properties cannot resolve the deferral")
+            for preference: ExtensionManager.State in [.enabled, .disabled, .notInstalled, .failed("read failed")] {
+                lifecycle.applyPreferences(preference, startedAt: revision)
+                XCTAssertEqual(lifecycle.state, .needsReboot)
+            }
+        }
+        XCTAssertFalse(lifecycle.state.allowsFilterChanges)
+    }
+
+    func testLifecycleRejectsStalePropertiesAndPreferencesEvenAfterSuccessfulChange() {
+        var lifecycle = ExtensionManager.Lifecycle()
+        let beforeChange = lifecycle.revision
+        lifecycle.begin()
+        lifecycle.finish(.disabled)
+        XCTAssertFalse(lifecycle.acceptsRead(startedAt: beforeChange))
+        lifecycle.applyPreferences(.enabled, startedAt: beforeChange)
+        XCTAssertEqual(lifecycle.state, .disabled)
+        XCTAssertTrue(lifecycle.acceptsRead(startedAt: lifecycle.revision))
+        lifecycle.applyPreferences(.enabled, startedAt: lifecycle.revision)
+        XCTAssertEqual(lifecycle.state, .enabled)
+    }
+
+    func testOnlyConfirmedPropertiesEvidenceOffersReinstallDuringAnOutage() {
+        let expected = "0.19.4/106"
+        XCTAssertNil(ExtensionManager.VersionCheck(expectedVersion: expected).recoveryIncident)
+        XCTAssertNil(ExtensionManager.VersionCheck(installed: [expected], expectedVersion: expected).recoveryIncident)
+        XCTAssertNil(ExtensionManager.VersionCheck(installed: [expected], expectedVersion: expected,
+                                                   awaitingReboot: ["0.19.4"]).recoveryIncident)
+        XCTAssertEqual(ExtensionManager.VersionCheck(installed: [expected], expectedVersion: expected,
+                                                     awaitingReboot: ["0.19.3/105"]).recoveryIncident?.kind, .heldCopies)
+        let mismatch = ExtensionManager.VersionCheck(installed: ["0.19.3/105"], expectedVersion: expected)
+        XCTAssertEqual(mismatch.recoveryIncident, .init(kind: .identityMismatch, actual: "0.19.3/105", expected: expected))
     }
 }

@@ -14,40 +14,28 @@ struct PluginSettingsView: View {
     @State private var editingProfile: ProviderProfile?
     @State private var removingProfile: ProviderProfile?
 
-    private let capabilities = ProductCapabilities.current
-    private var supportsPackages: Bool { capabilities.scriptPlugins }
-    private var profileManifests: [PluginManifest] { Self.manageableManifests(plugins.manifests, capabilities: capabilities) }
-
-    /// The Store runtime evaluates only the rules shipped inside the app, even if a database contains imported manifests.
-    static func manageableManifests(_ manifests: [PluginManifest], capabilities: ProductCapabilities = .current) -> [PluginManifest] {
-        guard !capabilities.scriptPlugins else { return manifests }
-        return manifests.filter { $0.source == .builtIn && $0.script.isEmpty }
-    }
-
     var body: some View {
         Form {
             Section {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(capabilities.providerProfiles ? L("Plugins & Providers") : L("Inspection Plugins"))
+                        Text(L("Plugins & Providers"))
                             .font(.title2.bold())
-                        if supportsPackages {
-                            Text(L("Inspection extensions, local routing metadata, and retained findings."))
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
+                        Text(L("Inspection extensions, local routing metadata, and retained findings."))
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Button(L("Done")) { dismiss() }.keyboardShortcut(.defaultAction)
                 }
             }
 
-            if capabilities.providerProfiles { providerSection }
+            providerSection
 
             Section {
                 Text(L("Plugins add advisory findings to inspected exchanges. They do not block, rewrite, mock, transform, save settings, or send traffic anywhere by themselves."))
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
-                    if supportsPackages { Button(L("Import Package…"), action: importPackage) }
+                    Button(L("Import Package…"), action: importPackage)
                     Button(L("Backfill Findings")) { backfill(nil) }
                     Button(L("Clear plugin findings…"), role: .destructive) { showClearConfirmation = true }
                 }
@@ -55,20 +43,13 @@ struct PluginSettingsView: View {
                     Text(message).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             } footer: {
-                Text(supportsPackages
-                     ? L("Import reviews provenance, permissions, privacy summary, and script digests before installation. Installed JavaScript plugins run in a short-lived sandbox with sanitized metadata only; failures are ignored so capture stays complete.")
-                     : L("The App Store build runs built-in plugins. Imported packages are available in the Developer build."))
+                Text(L("Import reviews provenance, permissions, privacy summary, and script digests before installation. Installed JavaScript plugins run in a short-lived sandbox with sanitized metadata only; failures are ignored so capture stays complete."))
                     .font(.caption).foregroundStyle(.secondary)
             }
-            if supportsPackages {
-                pluginSection(L("Official"), plugins: plugins.officialPlugins,
-                              empty: L("No official plugins are installed."))
-                pluginSection(L("Third-party"), plugins: plugins.thirdPartyPlugins,
-                              empty: L("No third-party plugin packages are installed."))
-            } else {
-                pluginSection(L("Built-in"), plugins: Self.manageableManifests(plugins.manifests),
-                              empty: L("No built-in plugins are available."))
-            }
+            pluginSection(L("Official"), plugins: plugins.officialPlugins,
+                          empty: L("No official plugins are installed."))
+            pluginSection(L("Third-party"), plugins: plugins.thirdPartyPlugins,
+                          empty: L("No third-party plugin packages are installed."))
         }
         .formStyle(.grouped)
         .frame(minWidth: 620, idealWidth: 720, minHeight: 620, idealHeight: 680)
@@ -109,7 +90,7 @@ struct PluginSettingsView: View {
             }
         }
         .sheet(item: $editingProfile) { profile in
-            ProviderProfileEditor(profile: profile, manifests: profileManifests, inspectionOnly: !supportsPackages) { updated in
+            ProviderProfileEditor(profile: profile, manifests: plugins.manifests) { updated in
                 try providerProfiles.save(updated)
                 message = L("Saved provider profile %@.", updated.name)
             }
@@ -140,15 +121,13 @@ struct PluginSettingsView: View {
                 ContentUnavailableView {
                     Label(L("No provider profiles"), systemImage: "point.3.connected.trianglepath.dotted")
                 } description: {
-                    Text(supportsPackages
-                         ? L("Profiles group local provider settings with the inspection plugins that use them.")
-                         : L("Profiles limit selected built-in plugin findings to inspected requests at a provider endpoint."))
+                    Text(L("Profiles group local provider settings with the inspection plugins that use them."))
                 } actions: {
                     Button(L("Add Provider…")) { editingProfile = ProviderProfile(name: "", provider: .flowlight) }
                 }
             } else {
                 ForEach(providerProfiles.profiles) { profile in
-                    ProviderProfileRow(profile: profile, manifests: profileManifests, setEnabled: { enabled in
+                    ProviderProfileRow(profile: profile, manifests: plugins.manifests, setEnabled: { enabled in
                         var updated = profile
                         updated.enabled = enabled
                         saveProfile(updated)
@@ -167,9 +146,7 @@ struct PluginSettingsView: View {
         } header: {
             Text(L("Provider profiles"))
         } footer: {
-            Text(supportsPackages
-                 ? L("Profiles stay on this Mac. Assigned built-in plugins use the configured endpoint to scope findings. Installed script plugins can use non-secret options. Backfill Findings applies the current settings to up to 500 exchanges from the past 14 days.")
-                 : L("An assigned plugin reports findings at any of its enabled profile endpoints. With no enabled profile, it runs as usual. Backfill Findings applies the current scope to up to 500 exchanges from the past 14 days. Profiles do not change routing or capture."))
+            Text(L("Profiles stay on this Mac. Assigned built-in plugins use the configured endpoint to scope findings. Installed script plugins can use non-secret options. Backfill Findings applies the current settings to up to 500 exchanges from the past 14 days."))
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -190,13 +167,13 @@ struct PluginSettingsView: View {
                 ForEach(manifests) { plugin in
                     PluginSettingsRow(plugin: plugin, setEnabled: { enabled in
                         plugins.setEnabled(plugin, enabled)
-                    }, configure: supportsPackages ? {
+                    }, configure: {
                         configuring = plugin
-                    } : nil, exportPackage: supportsPackages ? {
+                    }, exportPackage: {
                         exportPackage(plugin)
-                    } : nil, backfill: {
+                    }, backfill: {
                         backfill(plugin)
-                    }, remove: supportsPackages && plugin.source == .installed ? {
+                    }, remove: plugin.source == .installed ? {
                         removing = plugin
                     } : nil)
                 }
@@ -310,15 +287,12 @@ private struct ProviderProfileEditor: View {
     @State private var optionRows: [OptionRow]
     @State private var error: String?
     var manifests: [PluginManifest]
-    var inspectionOnly: Bool
     var save: (ProviderProfile) throws -> Void
 
-    init(profile: ProviderProfile, manifests: [PluginManifest], inspectionOnly: Bool,
-         save: @escaping (ProviderProfile) throws -> Void) {
+    init(profile: ProviderProfile, manifests: [PluginManifest], save: @escaping (ProviderProfile) throws -> Void) {
         _profile = State(initialValue: profile)
         _optionRows = State(initialValue: profile.configuration.sorted { $0.key < $1.key }.map { OptionRow(key: $0.key, value: $0.value) })
         self.manifests = manifests
-        self.inspectionOnly = inspectionOnly
         self.save = save
     }
 
@@ -333,33 +307,29 @@ private struct ProviderProfileEditor: View {
             Form {
                 Section(L("Identity")) {
                     TextField(L("Name"), text: $profile.name)
-                    if !inspectionOnly {
-                        Picker(L("Provider"), selection: $profile.provider) {
-                            ForEach(PluginManifest.GuardrailProvider.allCases, id: \.self) { provider in
-                                Text(provider.title).tag(provider)
-                            }
+                    Picker(L("Provider"), selection: $profile.provider) {
+                        ForEach(PluginManifest.GuardrailProvider.allCases, id: \.self) { provider in
+                            Text(provider.title).tag(provider)
                         }
                     }
                     Toggle(L("Enabled"), isOn: $profile.enabled)
                 }
 
                 Section {
-                    TextField(inspectionOnly ? L("Endpoint URL") : L("Endpoint (optional)"), text: Binding(
+                    TextField(L("Endpoint (optional)"), text: Binding(
                         get: { profile.endpoint ?? "" },
                         set: { profile.endpoint = $0.isEmpty ? nil : $0 }
                     ))
                     Text(L("Enter the origin to match all its paths, or add a path to match it exactly. Query strings on inspected requests are ignored."))
                         .font(.caption).foregroundStyle(.secondary)
-                    if !inspectionOnly {
-                        TextField(L("Keychain reference (optional)"), text: Binding(
-                            get: { profile.credentialReference ?? "" },
-                            set: { profile.credentialReference = $0.isEmpty ? nil : $0 }
-                        ))
-                        Text(L("Use keychain:service/account. Flowlight saves this reference as a note and does not look up the Keychain item."))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
+                    TextField(L("Keychain reference (optional)"), text: Binding(
+                        get: { profile.credentialReference ?? "" },
+                        set: { profile.credentialReference = $0.isEmpty ? nil : $0 }
+                    ))
+                    Text(L("Use keychain:service/account. Flowlight saves this reference as a note and does not look up the Keychain item."))
+                        .font(.caption).foregroundStyle(.secondary)
                 } header: {
-                    Text(inspectionOnly ? L("Inspected endpoint") : L("Connection"))
+                    Text(L("Connection"))
                 }
 
                 Section {
@@ -381,27 +351,25 @@ private struct ProviderProfileEditor: View {
                     Text(L("Inspection plugins"))
                 }
 
-                if !inspectionOnly {
-                    Section {
-                        ForEach($optionRows) { $row in
-                            HStack(spacing: 8) {
-                                TextField(L("Option"), text: $row.key)
-                                TextField(L("Value"), text: $row.value)
-                                Button {
-                                    optionRows.removeAll { $0.id == row.id }
-                                } label: {
-                                    Image(systemName: "minus.circle")
-                                }
-                                .buttonStyle(.borderless)
-                                .accessibilityLabel(L("Remove provider option"))
+                Section {
+                    ForEach($optionRows) { $row in
+                        HStack(spacing: 8) {
+                            TextField(L("Option"), text: $row.key)
+                            TextField(L("Value"), text: $row.value)
+                            Button {
+                                optionRows.removeAll { $0.id == row.id }
+                            } label: {
+                                Image(systemName: "minus.circle")
                             }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel(L("Remove provider option"))
                         }
-                        Button(L("Add Option")) { optionRows.append(OptionRow()) }
-                        Text(L("Options are local non-secret metadata. API keys, tokens, passwords, and other credentials are rejected."))
-                            .font(.caption).foregroundStyle(.secondary)
-                    } header: {
-                        Text(L("Provider options"))
                     }
+                    Button(L("Add Option")) { optionRows.append(OptionRow()) }
+                    Text(L("Options are local non-secret metadata. API keys, tokens, passwords, and other credentials are rejected."))
+                        .font(.caption).foregroundStyle(.secondary)
+                } header: {
+                    Text(L("Provider options"))
                 }
             }
             .formStyle(.grouped)
@@ -468,8 +436,8 @@ private struct ProviderProfileEditor: View {
 private struct PluginSettingsRow: View {
     var plugin: PluginManifest
     var setEnabled: (Bool) -> Void
-    var configure: (() -> Void)?
-    var exportPackage: (() -> Void)?
+    var configure: () -> Void
+    var exportPackage: () -> Void
     var backfill: () -> Void
     var remove: (() -> Void)?
 
@@ -504,8 +472,8 @@ private struct PluginSettingsRow: View {
             }
             .toggleStyle(.switch)
             HStack(spacing: 8) {
-                if let configure { Button(L("Configure…"), action: configure) }
-                if let exportPackage { Button(L("Export…"), action: exportPackage) }
+                Button(L("Configure…"), action: configure)
+                Button(L("Export…"), action: exportPackage)
                 Button(L("Backfill"), action: backfill)
                 if let remove { Button(L("Remove"), role: .destructive, action: remove) }
             }

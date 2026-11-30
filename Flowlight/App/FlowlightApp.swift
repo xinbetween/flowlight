@@ -48,10 +48,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Not in tests (they share this process), and not in a demo or screenshot run: that is a throwaway instance
         // with its own database, and it must never strip the enforcement the real running app owns.
         guard !FlowlightApp.runningTests, !DemoData.isEnabled else { return }
-        #if !APP_STORE
         SettingsEnforcer.shared.relaxAll()
         UpdateLaunchPolicy.markCleanExit()
-        #endif
     }
 }
 
@@ -264,29 +262,18 @@ struct FlowlightApp: App {
             monitor?.heldCopiesEvidenceChanged(expectedVersion)
         }
         extensionManager.onRebootDeferred = { [weak monitor] in monitor?.extensionRebootDeferred() }
-        #if APP_STORE
-        extensionManager.onStoreStateChanged = { [weak monitor] state in monitor?.storeFilterManagerStateChanged(state) }
-        extensionManager.onFilterEnabled = { [weak monitor] in monitor?.reconnectSource() }
-        #endif
 
         // SwiftUI may restore a background-only launch with no window and without rendering the menu-bar label yet.
         // Core services belong to the application lifecycle, not to either presentation path.
         guard !Self.runningTests else { return }
         AppDelegate.installStartup {
-            #if APP_STORE
-            if !DemoData.isEnabled {
-                AgentWorkspaceStore.shared.startApprovedMCPAttribution()
-            }
-            #endif
             monitor.start()
             monitor.applyFocus(focus.scope)
             extensionManager.refresh()
             extensionManager.matchExtensionToApp { check in
                 Task { @MainActor in monitor.extensionVersionCheckCompleted(check) }
             }
-            #if !APP_STORE
             updater.start()
-            #endif
         }
     }
 
@@ -318,11 +305,9 @@ struct FlowlightApp: App {
             CommandGroup(replacing: .appInfo) {
                 Button(L("About Flowlight")) { AboutPanel.show() }
             }
-            #if !APP_STORE
             CommandGroup(after: .appInfo) {
                 CheckForUpdatesButton().environmentObject(updater)
             }
-            #endif
             CommandGroup(replacing: .help) {
                 // Help for wherever you are, first: someone who presses ⌘? on the Rules screen wants the part
                 // about rules, not the top of a page they then have to search.
@@ -363,7 +348,6 @@ struct FlowlightApp: App {
         .defaultPosition(.center)
         .restorationBehavior(.disabled)
 
-        #if !APP_STORE
         Window(L("Software Update"), id: "update") {
             UpdateView().environmentObject(updater)
         }
@@ -380,7 +364,6 @@ struct FlowlightApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultPosition(.center)
         .restorationBehavior(.disabled)
-        #endif
 
         MenuBarExtra {
             MenuBarContent(liveState: monitor.liveState)
@@ -550,12 +533,10 @@ struct MenuBarLabel: View {
                 NSApp.activate()
                 monitor.consumeExtensionUpdatePresentation()
             }
-            #if !APP_STORE
             // The menu bar item always exists, so a found update opens its window even with the main window closed.
             .onChange(of: updater.showWindow) { _, show in
                 if show { openWindow(id: "update"); updater.showWindow = false }
             }
-            #endif
     }
 
     private func reviewNewAlerts() {

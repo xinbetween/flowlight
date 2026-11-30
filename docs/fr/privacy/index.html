@@ -113,29 +113,25 @@
 
       <h2 id="inspection">Inspection HTTPS</h2>
       <p>Désactivée par défaut. Si vous l’activez, Flowlight crée une autorité de certification sur votre Mac et fait tourner un proxy de boucle locale qui n’accepte
-        de connexions que depuis ce Mac. Le produit Developer ID conserve ses éléments d’inspection dans <code>~/Library/Application Support/Flowlight/Inspection</code>&nbsp;;
-        le produit Mac App Store génère des clés privées P-256 natives dans son groupe d’accès au trousseau et n’exporte que le certificat public de l’autorité. L’app Store ne
-        modifie jamais les réglages système de proxy ou de confiance&nbsp;: vous importez et approuvez vous-même le certificat public, puis configurez explicitement chaque app
-        inspectée pour qu’elle utilise l’adresse de proxy affichée dans Inspecter.</p>
+        de connexions que depuis ce Mac. Flowlight conserve ses éléments d’inspection dans <code>~/Library/Application Support/Flowlight/Inspection</code>. Il peut configurer le proxy système après votre autorisation dans macOS.</p>
       <p>Pour les apps que vous faites passer par lui, Flowlight enregistre les requêtes et les réponses, corps compris jusqu’à 2 MB, dans la base de données locale pendant 3 jours.
         Les en-têtes d’identification sont remplacés par leur longueur avant tout enregistrement — repérés par leur nom (Authorization, cookies, clés d’API) et par les mots de
         leur nom, si bien que <code>X-Access-Key</code> est attrapé aussi. C’est une heuristique, pas une garantie&nbsp;: un en-tête portant un secret sous un nom que rien ne reconnaît
         serait enregistré. Flowlight exclut du déchiffrement sa liste intégrée de services Apple et de gestionnaires de mots de passe. Les données d’inspection enregistrées ne sont
         pas envoyées. Désactiver l’inspection arrête le proxy&nbsp;; <strong>Supprimer le certificat &amp; les données enregistrées</strong> supprime les clés appartenant à Flowlight,
-        les certificats générés et chaque requête enregistrée. Une autorité publique importée dans le produit Store reste la propriété de l’utilisateur et doit être supprimée
-        séparément dans Trousseaux d’accès.</p>
+        les certificats générés et chaque requête enregistrée.</p>
 
       <h2 id="requests">Les requêtes réseau que fait l’app</h2>
       <table>
         <tr><th>Requête</th><th>Envoyée à</th><th>Ce qu’elle contient</th><th>Quand</th></tr>
-        <tr><td>Recherche de mise à jour</td><td><code>api.github.com</code></td><td>Une requête HTTPS standard pour la dernière version&nbsp;; GitHub voit votre adresse IP et l’agent utilisateur <code>Flowlight/&lt;version&gt;</code></td><td>Versions Developer ID uniquement. Au lancement si une vérification est due ou après une fermeture normale, une fois par jour ou lors d’une recherche manuelle. Les vérifications automatiques se désactivent dans Réglages › Général</td></tr>
-        <tr><td>Téléchargement de mise à jour</td><td>Fichiers de la version sur GitHub</td><td>Requêtes HTTPS pour l’image disque et son fichier de somme de contrôle. GitHub voit votre adresse IP et l’agent utilisateur <code>Flowlight/&lt;version&gt;</code></td><td>Versions Developer ID uniquement, lorsque vous choisissez de télécharger une mise à jour</td></tr>
+        <tr><td>Recherche de mise à jour</td><td><code>api.github.com</code></td><td>Une requête HTTPS standard pour la dernière version&nbsp;; GitHub voit votre adresse IP et l’agent utilisateur <code>Flowlight/&lt;version&gt;</code></td><td>Au lancement si une vérification est due ou après une fermeture normale, une fois par jour ou lors d’une recherche manuelle. Les vérifications automatiques se désactivent dans Réglages › Général</td></tr>
+        <tr><td>Téléchargement de mise à jour</td><td>Fichiers de la version sur GitHub</td><td>Requêtes HTTPS pour l’image disque et son fichier de somme de contrôle. GitHub voit votre adresse IP et l’agent utilisateur <code>Flowlight/&lt;version&gt;</code></td><td>Lorsque vous choisissez de télécharger une mise à jour</td></tr>
         <tr><td>Mise à jour du pack de règles officiel</td><td><code>flowlight.xinbetween.com</code></td><td>Une requête HTTPS standard vers le flux officiel fixe. Le serveur voit votre adresse IP, l’agent utilisateur <code>Flowlight/&lt;version&gt;</code> et les validateurs conditionnels du cache ; il ne reçoit ni trafic, ni réglages des packs, ni identifiant d’appareil</td><td>Après le démarrage, lorsqu’une vérification est due, puis au maximum une fois par jour tant que le service fonctionne normalement. Activée par défaut ; interrupteur de désactivation et option manuelle Rechercher maintenant dans Politiques › Packs gérés</td></tr>
         <tr><td>Actualisation du catalogue d’avis de sécurité</td><td><code>flowlight.xinbetween.com</code></td><td>Une requête HTTPS GET du catalogue signé à l’adresse <code>/advisories/v1/catalog.json</code>. Le serveur voit votre adresse IP et, le cas échéant, les validateurs de cache. L’inventaire logiciel et les correspondances restent sur votre Mac</td><td>Uniquement si vous lancez une actualisation manuelle ou activez l’actualisation automatique dans Réglages › Données et confidentialité</td></tr>
         <tr><td>DNS inverse</td><td>Le résolveur DNS que vous avez configuré</td><td>Une recherche du nom enregistré d’une adresse IP, quand aucun nom d’hôte n’a été observé</td><td>Au besoin, dans le mode de capture par échantillonnage, qui est celui par défaut jusqu’à ce que l’extension réseau tourne. Pas d’interrupteur d’arrêt&nbsp;: sans elle, l’échantillonneur ne peut pas nommer la plupart des connexions. L’extension réseau les nomme à partir du trafic lui-même et ne fait pas cette recherche</td></tr>
         <tr><td>Recherche du propriétaire de réseau</td><td>Team Cymru, par DNS</td><td>Des adresses IP publiques sans nom d’hôte connu. Cette recherche ignore les adresses privées et réservées</td><td>Activé par défaut. Désactivez cette recherche dans Sources › Collecteur › Identifier les propriétaires de réseau</td></tr>
         <tr><td>Demander avec un modèle hébergé</td><td>Le fournisseur que vous choisissez&nbsp;: Anthropic, OpenAI, Google Gemini ou un point de terminaison compatible</td><td>Votre question et les résultats renvoyés par les requêtes Flowlight en lecture seule choisies par le modèle. La base de données de trafic elle-même n’est pas envoyée</td><td>Seulement quand vous choisissez un fournisseur hébergé et soumettez une question. L’écran Demander montre les requêtes transmises</td></tr>
-        <tr><td>Trafic d’une application inspectée</td><td>La destination d’origine demandée par l’application inspectée</td><td>La requête de l’application, transmise par le proxy local de Flowlight après déchiffrement</td><td>Seulement tant que l’inspection HTTPS est activée et que l’application est explicitement acheminée par le proxy&nbsp;; le produit Store ne modifie pas les réglages système de proxy</td></tr>
+        <tr><td>Trafic d’une application inspectée</td><td>La destination d’origine demandée par l’application inspectée</td><td>La requête de l’application, transmise par le proxy local de Flowlight après déchiffrement</td><td>Seulement tant que l’inspection HTTPS est activée et que l’application est explicitement acheminée par le proxy</td></tr>
       </table>
       <p>L’exportation vers un collecteur est supprimée dans les builds qui intègrent ce changement, prévu pour la version 0.18.13. Les builds antérieurs qui proposent cette fonction peuvent encore envoyer des agrégats de trafic et des alertes à un collecteur configuré si l’exportation est activée.</p>
 
@@ -195,7 +191,7 @@
     </div>
     <div class="legal">
       <span>© 2026 Les contributeurs de Flowlight. Flowlight est un logiciel libre, publié sous la <a href="https://github.com/xinbetween/flowlight/blob/main/LICENSE">GNU General Public License v3.0</a>.</span>
-      <span>Version 0.19.3 · Sans lien avec Apple ni avec aucun fournisseur d’IA cité sur ce site.</span>
+      <span>Version 0.19.4 · Sans lien avec Apple ni avec aucun fournisseur d’IA cité sur ce site.</span>
     </div>
   </div>
 </footer>

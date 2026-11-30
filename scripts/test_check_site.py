@@ -247,7 +247,7 @@ class SidebarOrderTests(unittest.TestCase):
 
     def test_stale_product_specific_sources_shortcut_fails_shared_requirement(self):
         required = ["⌘9"]
-        self.assertEqual(check_site.missing_shortcuts("⌘8 · App Store", required), required)
+        self.assertEqual(check_site.missing_shortcuts("⌘8 · extra label", required), required)
         self.assertEqual(check_site.missing_shortcuts("⌘9", required), [])
 
 
@@ -462,7 +462,7 @@ class HomepageInstallationTests(unittest.TestCase):
     def problems(self, source):
         return check_site.homepage_installation_problems(source, "fixture")
 
-    def test_clean_developer_installation_without_store_promotion_passes(self):
+    def test_clean_dmg_only_installation_passes(self):
         self.assertEqual(self.problems(self.clean_home), [])
 
     def test_mobile_homebrew_control_must_span_both_installation_columns(self):
@@ -479,6 +479,16 @@ class HomepageInstallationTests(unittest.TestCase):
             "site/site.css: mobile Homebrew control does not span the installation grid",
             check_site.installation_css_problems(broken),
         )
+
+    def test_retired_pkg_installer_fails(self):
+        expected = "fixture: current installation guidance still advertises a .pkg installer"
+        for guidance in (
+            '<li>Another installer: <code>.pkg</code>.</li>',
+            '<a href="/releases/Flowlight-0.19.4.PKG">Installer</a>',
+        ):
+            with self.subTest(guidance=guidance):
+                self.assertIn(expected, check_site.retired_installer_problems(guidance, "fixture"))
+                self.assertIn(expected, self.problems(self.clean_home + guidance))
 
     def test_app_store_url_or_badge_fails(self):
         for promotion in (

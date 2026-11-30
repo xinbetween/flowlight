@@ -17,7 +17,8 @@ SCHEMA = "flowlight-release-v1"
 WORKFLOW_PATH = ".github/workflows/release.yml"
 SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 SOURCE_SHA = re.compile(r"[0-9a-f]{40}\Z")
-VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+\Z")
+VERSION = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\Z")
+DMG_ONLY_SINCE = (0, 19, 4)
 REQUIRED_REVIEW_CHECKS = {
     ("github-actions", "changes"),
     ("github-actions", "site"),
@@ -42,6 +43,45 @@ GITHUB_AUTHOR_ASSOCIATIONS = frozenset({
 
 class ReleaseArtifactError(ValueError):
     pass
+
+
+def binary_assets(version):
+    if not isinstance(version, str) or not VERSION.fullmatch(version):
+        raise ReleaseArtifactError("version must be three canonical numeric components")
+    if tuple(map(int, version.split("."))) < DMG_ONLY_SINCE:
+        return ("Flowlight.dmg", f"Flowlight-{version}.pkg")
+    return ("Flowlight.dmg",)
+
+
+def bundle_names(version, *, public=False):
+    names = {*binary_assets(version), "SHA256SUMS.txt", "RELEASE-MANIFEST.json"}
+    return names if public else names | {"RELEASE-NOTES.md"}
+
+
+def release_version(tag):
+    if not isinstance(tag, str) or not tag.startswith("v") or not VERSION.fullmatch(tag[1:]):
+        raise ReleaseArtifactError("release tag must be v followed by three canonical numeric components")
+    return tag[1:]
+
+
+def regular_bundle_names(bundle):
+    if not bundle.is_dir() or bundle.is_symlink():
+        raise ReleaseArtifactError(f"bundle is not a regular directory: {bundle}")
+    names = set()
+    for entry in bundle.iterdir():
+        if not stat.S_ISREG(entry.lstat().st_mode):
+            raise ReleaseArtifactError(f"bundle entry is not a regular file: {entry.name}")
+        require_plain_name(entry.name, "bundle entry")
+        names.add(entry.name)
+    return names
+
+
+def require_bundle_names(bundle, expected):
+    names = regular_bundle_names(bundle)
+    if names != expected:
+        raise ReleaseArtifactError(
+            f"bundle files differ: missing={sorted(expected - names)} extra={sorted(names - expected)}"
+        )
 
 
 def reject_duplicate_keys(pairs):
@@ -110,8 +150,12 @@ def verify_run(document, artifacts_document, *, repository, workflow_id, run_id,
     if not isinstance(document, dict):
         raise ReleaseArtifactError("run response must be an object")
     event = document.get("event")
-    expected_branch = tag if event == "push" else f"release/{tag.removeprefix('v')}"
-    expected_source_sha = source_sha if event == "push" else None
+    version = release_version(tag)
+    # New releases prepare from the immutable tag, even when retriggered by dispatch.
+    # Keep branch-based preparation receipts valid for older exact-tag artifacts.
+    tag_run = event == "push" or len(binary_assets(version)) == 1
+    expected_branch = tag if tag_run else f"release/{version}"
+    expected_source_sha = source_sha if tag_run else None
     checks = {
         "run ID": (document.get("id"), run_id),
         "repository": (document.get("repository", {}).get("full_name"), repository),
@@ -170,13 +214,16 @@ def verify_run(document, artifacts_document, *, repository, workflow_id, run_id,
 def create_manifest(args):
     bundle = pathlib.Path(args.bundle)
     version = args.version
-    if not VERSION.fullmatch(version):
-        raise ReleaseArtifactError("version must be three numeric components")
-    expected = [bundle / "Flowlight.dmg", bundle / f"Flowlight-{version}.pkg", bundle / "SHA256SUMS.txt"]
+    if release_version(args.tag) != version:
+        raise ReleaseArtifactError("release tag does not match version")
+    binaries = binary_assets(version)
+    require_bundle_names(bundle, bundle_names(version) - {"RELEASE-MANIFEST.json"})
+    expected = [bundle / name for name in (*binaries, "SHA256SUMS.txt")]
     notes = bundle / "RELEASE-NOTES.md"
-    for path in [*expected, notes]:
-        if not path.is_file() or path.is_symlink():
-            raise ReleaseArtifactError(f"missing regular prepared file: {path.name}")
+    checksums = parse_checksums(bundle / "SHA256SUMS.txt", binaries)
+    for name, digest in checksums.items():
+        if sha256(bundle / name) != digest:
+            raise ReleaseArtifactError(f"checksum disagreement for {name}")
     evidence = load_json(args.evidence)
     manifest = {
         "schema": SCHEMA,
@@ -206,7 +253,7 @@ def verify_record(record, expected_name, path):
     require_plain_name(record["name"], "manifest filename")
     if record["name"] != expected_name:
         raise ReleaseArtifactError(f"manifest names {record['name']!r}, expected {expected_name!r}")
-    if not isinstance(record["size"], int) or record["size"] < 0:
+    if type(record["size"]) is not int or record["size"] <= 0:
         raise ReleaseArtifactError(f"manifest size for {expected_name} is malformed")
     if not isinstance(record["sha256"], str) or not SHA256.fullmatch(record["sha256"]):
         raise ReleaseArtifactError(f"manifest SHA-256 for {expected_name} is malformed")
@@ -333,20 +380,12 @@ def verify_review_evidence(evidence, repository, source_sha):
 def extract_archive(archive, destination, *, version, max_expanded_size=2_000_000_000):
     archive = pathlib.Path(archive)
     destination = pathlib.Path(destination)
-    if not VERSION.fullmatch(version):
-        raise ReleaseArtifactError("version must be three numeric components")
+    expected = bundle_names(version)
     if destination.exists():
-        if not destination.is_dir() or any(destination.iterdir()):
+        if not destination.is_dir() or destination.is_symlink() or any(destination.iterdir()):
             raise ReleaseArtifactError("archive destination must be an empty directory")
     else:
         destination.mkdir()
-    expected = {
-        "Flowlight.dmg",
-        f"Flowlight-{version}.pkg",
-        "SHA256SUMS.txt",
-        "RELEASE-NOTES.md",
-        "RELEASE-MANIFEST.json",
-    }
     try:
         with zipfile.ZipFile(archive) as bundle:
             infos = bundle.infolist()
@@ -378,23 +417,10 @@ def extract_archive(archive, destination, *, version, max_expanded_size=2_000_00
 
 def verify_bundle(bundle, *, repository, tag, source_sha, version, build, workflow_id, run_id, run_attempt, public=False):
     bundle = pathlib.Path(bundle)
-    if not bundle.is_dir():
-        raise ReleaseArtifactError(f"bundle is not a directory: {bundle}")
-    names = set()
-    for entry in bundle.iterdir():
-        mode = entry.lstat().st_mode
-        if not stat.S_ISREG(mode):
-            raise ReleaseArtifactError(f"bundle entry is not a regular file: {entry.name}")
-        require_plain_name(entry.name, "bundle entry")
-        names.add(entry.name)
-    pkg_name = f"Flowlight-{version}.pkg"
-    prepared_names = {"Flowlight.dmg", pkg_name, "SHA256SUMS.txt", "RELEASE-NOTES.md", "RELEASE-MANIFEST.json"}
-    public_names = prepared_names - {"RELEASE-NOTES.md"}
-    expected_names = public_names if public else prepared_names
-    if names != expected_names:
-        raise ReleaseArtifactError(
-            f"bundle files differ: missing={sorted(expected_names - names)} extra={sorted(names - expected_names)}"
-        )
+    if release_version(tag) != version:
+        raise ReleaseArtifactError("release tag does not match version")
+    binaries = binary_assets(version)
+    require_bundle_names(bundle, bundle_names(version, public=public))
 
     manifest = load_json(bundle / "RELEASE-MANIFEST.json")
     require_keys(
@@ -433,8 +459,9 @@ def verify_bundle(bundle, *, repository, tag, source_sha, version, build, workfl
     verify_review_evidence(manifest["review_evidence"], repository, source_sha)
 
     assets = manifest["assets"]
-    if not isinstance(assets, list) or len(assets) != 3:
-        raise ReleaseArtifactError("manifest must describe exactly three non-manifest public assets")
+    expected_asset_names = {*binaries, "SHA256SUMS.txt"}
+    if not isinstance(assets, list) or len(assets) != len(expected_asset_names):
+        raise ReleaseArtifactError(f"manifest must describe exactly {len(expected_asset_names)} non-manifest public assets")
     records = {}
     for record in assets:
         if not isinstance(record, dict) or not isinstance(record.get("name"), str):
@@ -442,7 +469,6 @@ def verify_bundle(bundle, *, repository, tag, source_sha, version, build, workfl
         if record["name"] in records:
             raise ReleaseArtifactError(f"duplicate manifest asset: {record['name']}")
         records[record["name"]] = record
-    expected_asset_names = {"Flowlight.dmg", pkg_name, "SHA256SUMS.txt"}
     if set(records) != expected_asset_names:
         raise ReleaseArtifactError("manifest asset names do not match the release assets")
     for name in expected_asset_names:
@@ -459,7 +485,7 @@ def verify_bundle(bundle, *, repository, tag, source_sha, version, build, workfl
     if not public:
         verify_record(notes_record, "RELEASE-NOTES.md", bundle / "RELEASE-NOTES.md")
 
-    checksums = parse_checksums(bundle / "SHA256SUMS.txt", ["Flowlight.dmg", pkg_name])
+    checksums = parse_checksums(bundle / "SHA256SUMS.txt", binaries)
     for name, digest in checksums.items():
         actual = sha256(bundle / name)
         if digest != actual or digest != records[name]["sha256"]:

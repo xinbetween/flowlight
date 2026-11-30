@@ -221,7 +221,6 @@
 "Version %@ of the filter is installed, but macOS is still holding the previous version. Reinstall the filter or restart your Mac to finish the update." = "La version %@ du filtre est installée, mais macOS retient encore la version précédente. Réinstallez le filtre ou redémarrez le Mac pour terminer la mise à jour.";
 "A filter reinstall is already in progress." = "Une réinstallation du filtre est déjà en cours.";
 "The installed filter extension is %@ and the bundled filter is %@. Restart or reinstall the filter to finish the update." = "L'extension de filtrage installée est %@ et le filtre fourni est %@. Redémarrez ou réinstallez le filtre pour terminer la mise à jour.";
-"The proxy and certificate are ready, but trusted app attribution is unavailable. Enable Flowlight under Content filter, then press Check Setup. App-scoped policies fail open until attribution is available." = "Le proxy et le certificat sont prêts, mais l'attribution fiable des apps est indisponible. Activez Flowlight sous Filtre de contenu, puis cliquez sur Vérifier la configuration. Les règles propres aux apps restent ouvertes jusqu'à ce que l'attribution soit disponible.";
 "The app updated, but the selected Network Extension mode is not using the current filter." = "L'app a été mise à jour, mais le mode Extension réseau sélectionné n'utilise pas le filtre actuel.";
 "Running %@ · expected %@" = "En cours %@ · attendu %@";
 "Expected filter %@" = "Filtre attendu %@";
@@ -331,7 +330,6 @@
 "Restart this Mac to finish replacing the filter" = "Redémarrer ce Mac pour terminer le remplacement du filtre";
 "Failed: %@" = "Échec : %@";
 "unknown" = "inconnu";
-"This build isn't signed with the Network Extension entitlement." = "Cette version n'est pas signée avec le droit d'accès Extension réseau.";
 "This build isn't signed with the Network Extension entitlement. Build with scripts/build-signed.sh using a team that Apple has granted content-filter-provider-systemextension." = "Cette version n'est pas signée avec le droit d'accès Extension réseau. Compiler avec scripts/build-signed.sh en utilisant une équipe à laquelle Apple a accordé content-filter-provider-systemextension.";
 "Move Flowlight to /Applications. macOS only activates system extensions from there." = "Déplacer Flowlight dans /Applications. macOS n'active les extensions système que depuis cet emplacement.";
 
@@ -648,11 +646,8 @@
 "Delete everything" = "Tout supprimer";
 "Couldn't reach the filter extension. Enable it under Content filter, then press Refresh." = "Impossible de joindre l’extension de filtrage. Activez-la dans Filtre de contenu, puis cliquez sur Actualiser.";
 "%@ — enable Flowlight under Content filter, then press Refresh." = "%@ — activez Flowlight dans Filtre de contenu, puis cliquez sur Actualiser.";
-"%@ — the content filter is unavailable" = "%@ — le filtre de contenu est indisponible";
-"The content filter is unavailable" = "Le filtre de contenu est indisponible";
 "Flowlight couldn't reach the embedded content filter. Enable it in System Settings, then press Refresh." = "Flowlight n’a pas pu joindre le filtre de contenu intégré. Activez-le dans Réglages Système, puis cliquez sur Actualiser.";
 "Reconnect to the content filter" = "Se reconnecter au filtre de contenu";
-"If a VPN or security agent already has that slot — Palo Alto Networks GlobalProtect, CrowdStrike Falcon and similar all use it — Flowlight's filter cannot receive traffic until that filter is disabled." = "Si un VPN ou un agent de sécurité occupe déjà cet emplacement — Palo Alto Networks GlobalProtect, CrowdStrike Falcon et autres l’utilisent — le filtre Flowlight ne peut recevoir aucun trafic tant que cet autre filtre n’est pas désactivé.";
 "The filter isn't answering, so Flowlight is not receiving traffic. Enable it under Content filter, then press Refresh." = "Le filtre ne répond pas, Flowlight ne reçoit donc aucun trafic. Activez-le dans Filtre de contenu, puis cliquez sur Actualiser.";
 "Source" = "Source";
 "Content filter" = "Filtre de contenu";
@@ -664,7 +659,6 @@
 "Flowlight couldn't reach the filter extension and is sampling with nettop so you still get data. Your chosen source is still the extension." = "Flowlight n'a pas pu joindre l'extension de filtrage et échantillonne avec nettop pour que vous ayez tout de même des données. La source choisie reste l'extension.";
 "Install & Enable Filter" = "Installer et activer le filtre";
 "Enable Filter" = "Activer le filtre";
-"The content filter (NEFilterDataProvider) attributes eligible TCP and UDP flows to their source apps via audit tokens, extracts TLS SNI, HTTP Host and DNS answers, and sends one-second summaries to this app over XPC. It is embedded in the App Store app and uses the Network Extension entitlement (content-filter-provider). It only refuses a connection where a rule says to; with no enforcing rule it reports and nothing else." = "Le filtre de contenu (NEFilterDataProvider) attribue les flux TCP et UDP éligibles à leurs apps d'origine grâce aux jetons d'audit, extrait le SNI TLS, l'en-tête HTTP Host et les réponses DNS, puis envoie à cette app des résumés d'une seconde via XPC. Il est intégré à l'app de l'App Store et utilise le droit d'accès Extension réseau (content-filter-provider). Il ne refuse une connexion que lorsqu'une règle le demande ; sans règle en vigueur, il se contente de signaler.";
 "The embedded filter remains active until you select Disable. While the Flowlight app is closed, summaries are buffered by the extension for later delivery, subject to its retention limit." = "Le filtre intégré reste actif jusqu'à ce que vous sélectionniez Désactiver. Lorsque l'app Flowlight est fermée, les résumés sont mis en mémoire tampon par l'extension en vue d'une livraison ultérieure, dans la limite de sa capacité de rétention.";
 "Disable Filter" = "Désactiver le filtre";
 "Uninstall" = "Désinstaller";
@@ -1871,12 +1865,8 @@
 /* 0.17.4 politiques et sources unifiées */
 "Policies" = "Politiques";
 "Activity" = "Activité";
-"macOS is still using Flowlight's Developer proxy configuration. Turn off Automatic Proxy Configuration in System Settings › Network before routing an app to this Store build. Flowlight cannot change that setting from the App Store build." = "macOS utilise encore la configuration proxy de l’édition Developer de Flowlight. Désactivez la configuration automatique du proxy dans Réglages Système › Réseau avant d’acheminer une app vers cette édition Store. L’édition App Store de Flowlight ne peut pas modifier ce réglage.";
-"macOS is still routing through Flowlight's old proxy on port %lld. Remove that HTTP or HTTPS proxy in System Settings › Network before using %@." = "macOS achemine encore le trafic via l’ancien proxy de Flowlight sur le port %lld. Supprimez ce proxy HTTP ou HTTPS dans Réglages Système › Réseau avant d’utiliser %@.";
-"The proxy is ready, but trusted app attribution is unavailable. Enable Flowlight under Content filter, then press Check Setup. App-scoped policies fail open until attribution is available." = "Le proxy est prêt, mais l’attribution fiable des apps est indisponible. Activez Flowlight dans Filtre de contenu, puis choisissez Vérifier la configuration. Les politiques propres aux apps autorisent le trafic tant que l’attribution n’est pas disponible.";
 "HTTP only" = "HTTP uniquement";
 "In effect for plain HTTP. HTTPS waits until the Flowlight inspection certificate is trusted." = "Actif pour le HTTP en clair. HTTPS attend que le certificat d’inspection Flowlight soit approuvé.";
-"Trusted app attribution" = "Attribution fiable des apps";
 "Network rules" = "Règles réseau";
 "Agent allowlists" = "Listes d’autorisation des agents";
 "Agent guardrails" = "Garde-fous des agents";
@@ -1915,7 +1905,6 @@
 "%1$lld policies · %2$lld currently effective" = "%1$lld politiques · %2$lld actuellement en vigueur";
 "Everything Flowlight can apply" = "Tout ce que Flowlight peut appliquer";
 "Network decisions, agent limits, managed destination lists, and inspection policies live here. Each policy still opens in the editor that owns its behavior and consent." = "Les décisions réseau, les limites des agents, les listes de destinations gérées et les politiques d’inspection sont réunies ici. Chaque politique s’ouvre toujours dans l’éditeur qui gère son comportement et son consentement.";
-"Network decisions, agent limits, and managed destination lists live here. Each policy still opens in the editor that owns its behavior and consent." = "Les décisions réseau, les limites des agents et les listes de destinations gérées sont réunies ici. Chaque politique s’ouvre toujours dans l’éditeur qui gère son comportement et son consentement.";
 "%lld destinations · %@" = "%lld destinations · %@";
 "every app" = "toutes les apps";
 "Flowlight · signer %@" = "Flowlight · signataire %@";
@@ -1928,7 +1917,6 @@
 "Verified" = "Vérifié";
 "Stale" = "Obsolète";
 "Blocks, exceptions, allowlist violations, guardrails, mocks, and request or response changes appear here without changing their original records." = "Les blocages, exceptions, violations de listes d’autorisation, garde-fous, simulations et modifications de requêtes ou de réponses apparaissent ici sans altérer leurs enregistrements d’origine.";
-"Network blocks, exceptions, managed-pack matches, and allowlist violations appear here without changing their original records." = "Les blocages réseau, exceptions, correspondances de packs gérés et violations de listes d’autorisation apparaissent ici sans altérer leurs enregistrements d’origine.";
 "Blocked connection or request" = "Connexion ou requête bloquée";
 "Blocked by a managed pack" = "Bloqué par un pack géré";
 "Outside an agent allowlist" = "Hors de la liste d’autorisation d’un agent";
@@ -1968,7 +1956,6 @@
 "Its route through Flowlight was observed." = "Son acheminement via Flowlight a été observé.";
 "The saved Flowlight route was not observed in this window." = "L’acheminement enregistré via Flowlight n’a pas été observé sur cette période.";
 "Flowlight could not establish the requested route." = "Flowlight n’a pas pu établir l’acheminement demandé.";
-"HTTPS inspection is unavailable in this build; only connection metadata is visible." = "L’inspection HTTPS n’est pas disponible dans cette version ; seules les métadonnées de connexion sont visibles.";
 "HTTPS inspection is off; request contents are not visible." = "L’inspection HTTPS est désactivée ; le contenu des requêtes n’est pas visible.";
 "The HTTPS inspection certificate is not trusted." = "Le certificat d’inspection HTTPS n’est pas approuvé.";
 "HTTPS inspection is enabled, but its proxy is not ready." = "L’inspection HTTPS est activée, mais son proxy n’est pas prêt.";
@@ -2060,20 +2047,6 @@
 "Provider options" = "Options du fournisseur";
 "HTTPS inspection is waiting for the filter to commit the enabled managed policies." = "L’inspection HTTPS attend que le filtre valide les politiques gérées activées.";
 "The filter acknowledged a different rule pack snapshot." = "Le filtre a validé un état différent des paquets de règles.";
-"The proxy is ready on 127.0.0.1:%lld. Trust the exported Flowlight certificate, then configure an app to use this HTTP proxy." = "Le proxy est prêt sur 127.0.0.1:%lld. Accordez votre confiance au certificat Flowlight exporté, puis configurez une app pour utiliser ce proxy HTTP.";
-"Ready on 127.0.0.1:%lld for %@. Configure an app to use this HTTP proxy." = "Prêt sur 127.0.0.1:%lld pour %@. Configurez une app pour utiliser ce proxy HTTP.";
-"Review Proxy Setup" = "Vérifier la configuration du proxy";
-"%1$@ reached %2$@ directly, not through the explicit proxy, so there was nothing to read. Review Inspect setup and configure the app that launches %1$@ to use Flowlight's proxy." = "%1$@ a atteint %2$@ directement, sans passer par le proxy explicite. Il n’y avait donc rien à lire. Vérifiez la configuration d’Inspection et configurez l’app qui lance %1$@ pour utiliser le proxy de Flowlight.";
-"HTTPS inspection is on, but nothing of %@'s has gone through the explicit proxy in this window. Review Inspect setup and configure its launcher to use Flowlight's proxy." = "L’inspection HTTPS est activée, mais aucun trafic de %@ n’est passé par le proxy explicite pendant cette période. Vérifiez la configuration d’Inspection et configurez son lanceur pour utiliser le proxy de Flowlight.";
-"Configure an app to use the HTTP proxy shown in Setup. Only that app's routed requests appear here; Flowlight never changes system proxy settings in the App Store build." = "Configurez une app pour utiliser le proxy HTTP indiqué dans Configuration. Seules les requêtes acheminées de cette app apparaissent ici ; Flowlight ne modifie jamais les réglages proxy du système dans la version App Store.";
-"Creates a local certificate and starts an explicit proxy. You choose which apps use it; Flowlight never changes system proxy settings." = "Crée un certificat local et démarre un proxy explicite. Vous choisissez les apps qui l’utilisent ; Flowlight ne modifie jamais les réglages proxy du système.";
-"Local proxy listening at %@" = "Proxy local à l’écoute sur %@";
-"In the app you want to inspect, set its HTTP and HTTPS proxy to %@. Trust the Flowlight certificate first for HTTPS." = "Dans l’app à inspecter, définissez les proxy HTTP et HTTPS sur %@. Pour HTTPS, accordez d’abord votre confiance au certificat Flowlight.";
-"Copy Proxy Address" = "Copier l’adresse du proxy";
-"Turn on HTTPS inspection?" = "Activer l’inspection HTTPS ?";
-"Create Certificate and Proxy" = "Créer le certificat et le proxy";
-"Flowlight creates a private local certificate authority and listens only on this Mac. You will trust the public certificate and choose which apps use the proxy in the next step." = "Flowlight crée une autorité de certification locale privée et n’écoute que sur ce Mac. À l’étape suivante, vous accorderez votre confiance au certificat public et choisirez les apps qui utilisent le proxy.";
-"Turns inspection off, deletes Flowlight's private keys and recorded requests. If you trusted the public certificate in macOS, remove that certificate from Keychain Access separately." = "Désactive l’inspection et supprime les clés privées ainsi que les requêtes enregistrées par Flowlight. Si vous avez approuvé le certificat public dans macOS, supprimez-le séparément dans Trousseaux d’accès.";
 "In force" = "En vigueur";
 "Not in force" = "Non appliquée";
 "Nothing is being refused until %@." = "Aucun trafic ne sera refusé avant %@.";

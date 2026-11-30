@@ -341,41 +341,6 @@ final class InspectNavigationTests: XCTestCase {
         XCTAssertNil(ManagedPackFocusRequest(PolicyRequest(destination: .allowlist("agent"))))
     }
 
-    func testCapabilitiesWithoutInspectionHideEveryInspectionPolicyKind() {
-        let capabilities = PolicyInventoryCapabilities(
-            inspectionPolicies: false,
-            responseTransforms: false
-        )
-        let items = PolicyInventoryKind.allCases.map { kind in
-            PolicyInventoryItem(kind: kind, sourceID: kind.rawValue, title: kind.rawValue, detail: "",
-                                isEnabled: true, effect: .effective, reason: nil, destination: .managedPack(nil))
-        }
-        let visible = items.filter { $0.isVisible(in: capabilities) }.map(\.kind)
-
-        XCTAssertEqual(visible, [.networkRule, .agentAllowlist, .managedPack])
-        XCTAssertFalse(visible.contains(.guardrail))
-        XCTAssertFalse(visible.contains(.mock))
-        XCTAssertFalse(visible.contains(.requestRewrite))
-        XCTAssertFalse(visible.contains(.responseTransform))
-    }
-
-    func testStoreLikeCapabilitiesKeepInspectionPoliciesWithoutResponseTransforms() {
-        let capabilities = PolicyInventoryCapabilities(
-            inspectionPolicies: true,
-            responseTransforms: false
-        )
-        let items = PolicyInventoryKind.allCases.map { kind in
-            PolicyInventoryItem(kind: kind, sourceID: kind.rawValue, title: kind.rawValue, detail: "",
-                                isEnabled: true, effect: .effective, reason: nil, destination: .managedPack(nil))
-        }
-        let visible = items.filter { $0.isVisible(in: capabilities) }.map(\.kind)
-
-        XCTAssertEqual(visible, [
-            .networkRule, .agentAllowlist, .managedPack, .guardrail, .mock, .requestRewrite
-        ])
-        XCTAssertFalse(visible.contains(.responseTransform))
-    }
-
     func testInventorySeparatesConfiguredStateFromCurrentEffect() throws {
         let rule = Rule(action: .block, destination: "example.com")
         let allowlist = AgentPolicy(agentID: "agent", enabled: true, patterns: ["example.com"], enforce: false)
@@ -424,8 +389,7 @@ final class InspectNavigationTests: XCTestCase {
         let items = PolicyInventoryBuilder.build(
             rules: [requestRule], allowlists: [:], packs: [], packConfiguration: { RulePackConfiguration(packID: $0) },
             guardrails: [guardrail], mocks: [mock], rewrites: [rewrite], transforms: [],
-            inspectionEnabled: true, inspectionRunning: true, inspectionTrusted: false,
-            inspectionAttributionReady: true
+            inspectionEnabled: true, inspectionRunning: true, inspectionTrusted: false
         )
 
         for kind in [PolicyInventoryKind.networkRule, .guardrail, .mock, .requestRewrite] {
@@ -434,53 +398,6 @@ final class InspectNavigationTests: XCTestCase {
             XCTAssertTrue(item.effect.isEffective)
             XCTAssertTrue(item.reason?.contains("plain HTTP") == true)
         }
-    }
-
-    func testAppScopedPoliciesWaitForTrustedAttributionWhileGlobalGuardrailsDoNot() throws {
-        var requestRule = Rule(action: .block, app: "com.example.agent", destination: "plain.example")
-        requestRule.path = "/v1/*"
-        let flowRule = Rule(action: .block, app: "com.example.agent", destination: "blocked.example")
-        let allowlist = AgentPolicy(agentID: "com.example.agent", enabled: true,
-                                    patterns: ["allowed.example"], enforce: true)
-        let pack = try XCTUnwrap(BuiltInRulePacks.all.first)
-        let scopedGuardrail = Guardrail(agent: "com.example.agent", tool: "bash")
-        let globalGuardrail = Guardrail(tool: "bash")
-        let items = PolicyInventoryBuilder.build(
-            rules: [requestRule, flowRule], allowlists: ["com.example.agent": allowlist], packs: [pack],
-            packConfiguration: { packID in
-                var configuration = RulePackConfiguration(packID: packID, enabled: true)
-                configuration.scope = .selectedApps
-                configuration.apps = ["com.example.agent"]
-                return configuration
-            },
-            packStatus: .enforcing, guardrails: [scopedGuardrail, globalGuardrail], mocks: [], rewrites: [],
-            transforms: [], extensionRunning: true, canBlock: true, inspectionEnabled: true,
-            inspectionRunning: true, inspectionTrusted: false, inspectionAttributionReady: false
-        )
-
-        for sourceID in [requestRule.id.uuidString.lowercased(), flowRule.id.uuidString.lowercased(),
-                         "com.example.agent", pack.id, scopedGuardrail.id.uuidString.lowercased()] {
-            let item = try XCTUnwrap(items.first { $0.sourceID == sourceID })
-            XCTAssertEqual(item.effect, .waiting, sourceID)
-            XCTAssertTrue(item.reason?.contains("trusted app attribution is unavailable") == true, sourceID)
-        }
-        let global = try XCTUnwrap(items.first { $0.sourceID == globalGuardrail.id.uuidString.lowercased() })
-        XCTAssertEqual(global.effect, .httpOnly)
-        XCTAssertTrue(global.reason?.contains("plain HTTP") == true)
-    }
-
-    func testHTTPOnlyGuardrailStillWaitsForTrustedAttribution() throws {
-        let guardrail = Guardrail(agent: "agent", tool: "bash")
-        let items = PolicyInventoryBuilder.build(
-            rules: [], allowlists: [:], packs: [], packConfiguration: { RulePackConfiguration(packID: $0) },
-            guardrails: [guardrail], mocks: [], rewrites: [], transforms: [],
-            inspectionEnabled: true, inspectionRunning: true, inspectionTrusted: false,
-            inspectionAttributionReady: false
-        )
-
-        let item = try XCTUnwrap(items.first { $0.kind == .guardrail })
-        XCTAssertEqual(item.effect, .waiting)
-        XCTAssertTrue(item.reason?.contains("trusted app attribution is unavailable") == true)
     }
 
     func testPackFocusCarriesExactPackIdentity() {
@@ -773,11 +690,5 @@ final class InspectNavigationTests: XCTestCase {
 
         XCTAssertEqual(Set(activity.map(\.effect)), [.guardrailApplied, .requestRewritten])
         XCTAssertEqual(Set(activity.map(\.id)), ["exchange:42:guardrail", "exchange:42:request-rewrite"])
-
-        let storeActivity = PolicyActivityBuilder.build(
-            ruleEvents: [], packEvents: [], alerts: [], exchanges: [exchange], rules: [], guardrails: [],
-            packs: [], mocks: [], rewrites: [], transforms: [],
-            capabilities: PolicyInventoryCapabilities(inspectionPolicies: false))
-        XCTAssertTrue(storeActivity.isEmpty, "Store activity must omit retained Developer-only effects")
     }
 }

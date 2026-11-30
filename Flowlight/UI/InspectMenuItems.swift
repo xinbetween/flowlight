@@ -60,9 +60,6 @@ struct InspectMenuItems: View {
         guard monitor.inspection.enabled else {
             return L("Opens Inspect with an exact structured scope over %@. Turn on HTTPS inspection in Setup to record new requests.", window.title)
         }
-        if !ProductCapabilities.current.automaticExternalAppConfiguration {
-            return L("Opens Inspect with an exact structured scope over %@. Use Setup to route an app or Terminal session through the proxy to record new requests.", window.title)
-        }
         return L("Opens Inspect with an exact structured scope over %@. Only traffic that went through the proxy can be shown.", window.title)
     }
 }

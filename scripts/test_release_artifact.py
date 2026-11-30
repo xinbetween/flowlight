@@ -34,12 +34,19 @@ release_check_contract = importlib.util.module_from_spec(CHECKS_SPEC)
 sys.modules[CHECKS_SPEC.name] = release_check_contract
 CHECKS_SPEC.loader.exec_module(release_check_contract)
 
+NOTES_SCRIPT = pathlib.Path(__file__).with_name("release_notes.py")
+NOTES_SPEC = importlib.util.spec_from_file_location("release_notes", NOTES_SCRIPT)
+assert NOTES_SPEC and NOTES_SPEC.loader
+release_notes = importlib.util.module_from_spec(NOTES_SPEC)
+NOTES_SPEC.loader.exec_module(release_notes)
+
 REPOSITORY = "xinbetween/flowlight"
-TAG = "v0.17.4"
+TAG = "v0.19.3"
 SHA = "a" * 40
 TREE = "b" * 40
-VERSION = "0.17.4"
-BUILD = "78"
+VERSION = "0.19.3"
+BUILD = "105"
+DMG_ONLY_VERSION = "0.19.4"
 WORKFLOW_ID = 123
 RUN_ID = 456
 
@@ -48,14 +55,14 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def run_fixture():
+def run_fixture(tag=TAG):
     run = {
         "id": RUN_ID,
         "repository": {"full_name": REPOSITORY},
         "path": ".github/workflows/release.yml",
         "workflow_id": WORKFLOW_ID,
         "event": "push",
-        "head_branch": TAG,
+        "head_branch": tag,
         "head_sha": SHA,
         "status": "completed",
         "conclusion": "success",
@@ -63,7 +70,7 @@ def run_fixture():
     }
     artifact = {
         "id": 789,
-        "name": f"flowlight-release-{TAG}-{RUN_ID}-1",
+        "name": f"flowlight-release-{tag}-{RUN_ID}-1",
         "expired": False,
         "expires_at": "2030-01-01T00:00:00Z",
         "workflow_run": {"id": RUN_ID},
@@ -73,26 +80,25 @@ def run_fixture():
     return run, {"total_count": 1, "artifacts": [artifact]}
 
 
-def write_bundle(root):
+def write_bundle(root, *, version=VERSION, include_pkg=True):
     root = pathlib.Path(root)
-    files = {
-        "Flowlight.dmg": b"signed dmg fixture",
-        f"Flowlight-{VERSION}.pkg": b"signed pkg fixture",
-    }
+    files = {"Flowlight.dmg": b"signed dmg fixture"}
+    if include_pkg:
+        files[f"Flowlight-{version}.pkg"] = b"signed pkg fixture"
     for name, data in files.items():
         (root / name).write_bytes(data)
     sums = "".join(f"{digest(data)}  {name}\n" for name, data in files.items()).encode()
     (root / "SHA256SUMS.txt").write_bytes(sums)
-    notes = b"Flowlight 0.17.4 release notes\n\n### Checksums\n"
+    notes = f"Flowlight {version} release notes\n\n### Checksums\n".encode()
     (root / "RELEASE-NOTES.md").write_bytes(notes)
-    asset_names = ["Flowlight.dmg", f"Flowlight-{VERSION}.pkg", "SHA256SUMS.txt"]
+    asset_names = [*files, "SHA256SUMS.txt"]
     manifest = {
         "schema": "flowlight-release-v1",
         "repository": REPOSITORY,
-        "tag": TAG,
+        "tag": f"v{version}",
         "source_sha": SHA,
         "source_tree": TREE,
-        "version": VERSION,
+        "version": version,
         "build": BUILD,
         "preparation": {
             "workflow": ".github/workflows/release.yml",
@@ -134,13 +140,13 @@ def write_bundle(root):
     (root / "RELEASE-MANIFEST.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
 
 
-def verify(root, public=False):
+def verify(root, public=False, *, version=VERSION):
     return verify_bundle(
         root,
         repository=REPOSITORY,
-        tag=TAG,
+        tag=f"v{version}",
         source_sha=SHA,
-        version=VERSION,
+        version=version,
         build=BUILD,
         workflow_id=WORKFLOW_ID,
         run_id=RUN_ID,
@@ -188,6 +194,21 @@ class PreparationRunTests(unittest.TestCase):
         )
 
         self.assertEqual(result["artifact_id"], 789)
+
+    def test_modern_run_binds_both_dispatch_and_tag_push_to_exact_tag_and_sha(self):
+        tag = f"v{DMG_ONLY_VERSION}"
+        for event in ("push", "workflow_dispatch"):
+            run, artifacts = run_fixture(tag)
+            run["event"] = event
+            args = dict(repository=REPOSITORY, workflow_id=WORKFLOW_ID,
+                        run_id=str(RUN_ID), tag=tag, source_sha=SHA,
+                        now=dt.datetime(2029, 1, 1, tzinfo=dt.timezone.utc))
+            with self.subTest(event=event):
+                self.assertEqual(verify_run(run, artifacts, **args)["artifact_id"], 789)
+                with self.assertRaisesRegex(ReleaseArtifactError, "tag or preparation branch"):
+                    verify_run(dict(run, head_branch=f"release/{DMG_ONLY_VERSION}"), artifacts, **args)
+                with self.assertRaisesRegex(ReleaseArtifactError, "source SHA"):
+                    verify_run(dict(run, head_sha="d" * 40), artifacts, **args)
 
     def test_rejects_wrong_run_metadata_and_artifacts(self):
         mutations = {
@@ -320,10 +341,99 @@ class PreparedArchiveTests(unittest.TestCase):
             extract_archive(self.archive, self.destination, version=VERSION, max_expanded_size=1)
 
 
+class ReleaseNotesTests(unittest.TestCase):
+    def test_fallback_notes_only_advertise_distributed_installers(self):
+        for version in (VERSION, DMG_ONLY_VERSION, "0.19.10", "0.20.0", "1.0.0"):
+            with self.subTest(version=version):
+                notes = release_notes.render(version, ["- Example change."])
+                self.assertIn("`brew install --cask xinbetween/tap/flowlight`", notes)
+                self.assertIn("`Flowlight.dmg`", notes)
+                self.assertEqual(".pkg`" in notes, len(release_artifact.binary_assets(version)) == 2)
+                if version == VERSION:
+                    self.assertIn(f"`Flowlight-{version}.pkg`", notes)
+
+
+class DMGOnlyBundleTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = pathlib.Path(self.temporary.name)
+        self.bundle = self.root / "bundle"
+        self.bundle.mkdir()
+
+    def manifest_args(self, version=DMG_ONLY_VERSION):
+        path = self.bundle / "RELEASE-MANIFEST.json"
+        evidence = self.root / "review-evidence.json"
+        evidence.write_text(json.dumps(json.loads(path.read_text())["review_evidence"]))
+        path.unlink()
+        return types.SimpleNamespace(
+            bundle=str(self.bundle), repository=REPOSITORY, tag=f"v{version}", source_sha=SHA,
+            source_tree=TREE, version=version, build=BUILD, workflow_id=WORKFLOW_ID,
+            run_id=RUN_ID, run_attempt=1, evidence=str(evidence),
+        )
+
+    def zip_bundle(self):
+        archive_path = self.root / "prepared.zip"
+        with zipfile.ZipFile(archive_path, "w") as archive:
+            for file in self.bundle.iterdir():
+                archive.write(file, file.name)
+        return archive_path
+
+    def test_dmg_only_prepare_extract_and_public_round_trip(self):
+        write_bundle(self.bundle, version=DMG_ONLY_VERSION, include_pkg=False)
+        create_manifest(self.manifest_args())
+        manifest = verify(self.bundle, version=DMG_ONLY_VERSION)
+        self.assertEqual([record["name"] for record in manifest["assets"]], ["Flowlight.dmg", "SHA256SUMS.txt"])
+        self.assertEqual(len((self.bundle / "SHA256SUMS.txt").read_text().splitlines()), 1)
+        extracted = extract_archive(self.zip_bundle(), self.root / "extracted", version=DMG_ONLY_VERSION)
+        verify(extracted, version=DMG_ONLY_VERSION)
+        (extracted / "RELEASE-NOTES.md").unlink()
+        verify(extracted, public=True, version=DMG_ONLY_VERSION)
+
+    def test_rejects_self_consistent_pkg_for_modern_tag_everywhere(self):
+        write_bundle(self.bundle, version=DMG_ONLY_VERSION, include_pkg=True)
+        with self.assertRaisesRegex(ReleaseArtifactError, r"extra=\['Flowlight-0\.19\.4\.pkg'\]"):
+            verify(self.bundle, version=DMG_ONLY_VERSION)
+        with self.assertRaisesRegex(ReleaseArtifactError, "prepared archive paths differ"):
+            extract_archive(self.zip_bundle(), self.root / "extracted", version=DMG_ONLY_VERSION)
+        notes = self.bundle / "RELEASE-NOTES.md"
+        original = notes.read_bytes()
+        notes.unlink()
+        with self.assertRaisesRegex(ReleaseArtifactError, "bundle files differ"):
+            verify(self.bundle, public=True, version=DMG_ONLY_VERSION)
+        notes.write_bytes(original)
+        with self.assertRaisesRegex(ReleaseArtifactError, "bundle files differ"):
+            create_manifest(self.manifest_args())
+
+    def test_rejects_pkg_named_by_manifest_or_checksums_without_pkg_on_disk(self):
+        write_bundle(self.bundle, version=DMG_ONLY_VERSION, include_pkg=False)
+        path = self.bundle / "RELEASE-MANIFEST.json"
+        manifest = json.loads(path.read_text())
+        fake_pkg = {**manifest["assets"][0], "name": "Flowlight-0.19.4.pkg"}
+        path.write_text(json.dumps({**manifest, "assets": [*manifest["assets"], fake_pkg]}))
+        with self.assertRaisesRegex(ReleaseArtifactError, "manifest must describe exactly 2"):
+            verify(self.bundle, version=DMG_ONLY_VERSION)
+        sums = self.bundle / "SHA256SUMS.txt"
+        with sums.open("a") as stream:
+            stream.write(f"{fake_pkg['sha256']}  {fake_pkg['name']}\n")
+        manifest["assets"][1] = {"name": sums.name, "size": sums.stat().st_size, "sha256": digest(sums.read_bytes())}
+        path.write_text(json.dumps(manifest))
+        with self.assertRaisesRegex(ReleaseArtifactError, "exactly one line per binary asset"):
+            verify(self.bundle, version=DMG_ONLY_VERSION)
+
+    def test_historical_bundles_cannot_opt_into_dmg_only(self):
+        write_bundle(self.bundle, include_pkg=False)
+        with self.assertRaisesRegex(ReleaseArtifactError, "missing=.*0.19.3.pkg"):
+            verify(self.bundle)
+        with self.assertRaisesRegex(ReleaseArtifactError, "prepared archive paths differ"):
+            extract_archive(self.zip_bundle(), self.root / "extracted", version=VERSION)
+
+
 class PreparedBundleTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
-        self.root = pathlib.Path(self.temporary.name)
+        self.root = pathlib.Path(self.temporary.name) / "bundle"
+        self.root.mkdir()
         write_bundle(self.root)
 
     def tearDown(self):
@@ -331,7 +441,7 @@ class PreparedBundleTests(unittest.TestCase):
 
     def test_create_manifest_round_trip(self):
         manifest = json.loads((self.root / "RELEASE-MANIFEST.json").read_text())
-        evidence = self.root / "review-evidence.json"
+        evidence = self.root.parent / "review-evidence.json"
         evidence.write_text(json.dumps(manifest["review_evidence"]))
         (self.root / "RELEASE-MANIFEST.json").unlink()
         create_manifest(types.SimpleNamespace(

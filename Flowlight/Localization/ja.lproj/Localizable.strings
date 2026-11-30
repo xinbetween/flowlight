@@ -221,7 +221,6 @@
 "Version %@ of the filter is installed, but macOS is still holding the previous version. Reinstall the filter or restart your Mac to finish the update." = "フィルタのバージョン %@ はインストール済みですが、macOS は以前のバージョンを保持しています。フィルタを再インストールするか、Mac を再起動してアップデートを完了してください。";
 "A filter reinstall is already in progress." = "フィルタの再インストールはすでに進行中です。";
 "The installed filter extension is %@ and the bundled filter is %@. Restart or reinstall the filter to finish the update." = "インストール済みのフィルタ機能拡張は %@、同梱のフィルタは %@ です。再起動または再インストールしてアップデートを完了してください。";
-"The proxy and certificate are ready, but trusted app attribution is unavailable. Enable Flowlight under Content filter, then press Check Setup. App-scoped policies fail open until attribution is available." = "プロキシと証明書は準備できていますが、信頼できるアプリの識別情報を利用できません。「コンテンツフィルタ」で Flowlight を有効にしてから「設定を確認」を押してください。識別情報が利用可能になるまで、アプリ単位のポリシーはフェイルオープンになります。";
 "The app updated, but the selected Network Extension mode is not using the current filter." = "アプリはアップデートされましたが、選択したネットワーク機能拡張モードは現在のフィルタを使用していません。";
 "Running %@ · expected %@" = "実行中 %@ · 期待値 %@";
 "Expected filter %@" = "期待されるフィルタ %@";
@@ -331,7 +330,6 @@
 "Restart this Mac to finish replacing the filter" = "フィルタの置き換えを完了するには、この Mac を再起動してください";
 "Failed: %@" = "失敗: %@";
 "unknown" = "不明";
-"This build isn't signed with the Network Extension entitlement." = "このビルドにはネットワーク機能拡張の entitlement が署名されていません。";
 "This build isn't signed with the Network Extension entitlement. Build with scripts/build-signed.sh using a team that Apple has granted content-filter-provider-systemextension." = "このビルドにはネットワーク機能拡張の entitlement が署名されていません。Apple から content-filter-provider-systemextension を付与されたチームで scripts/build-signed.sh を使ってビルドしてください。";
 "Move Flowlight to /Applications. macOS only activates system extensions from there." = "Flowlight を /Applications に移動してください。macOS はそこからしかシステム機能拡張を有効にしません。";
 
@@ -648,11 +646,8 @@
 "Delete everything" = "すべて削除";
 "Couldn't reach the filter extension. Enable it under Content filter, then press Refresh." = "フィルター機能拡張に接続できませんでした。コンテンツフィルターで有効にしてから、更新を押してください。";
 "%@ — enable Flowlight under Content filter, then press Refresh." = "%@ — コンテンツフィルターで Flowlight を有効にしてから、更新を押してください。";
-"%@ — the content filter is unavailable" = "%@ — コンテンツフィルターを利用できません";
-"The content filter is unavailable" = "コンテンツフィルターを利用できません";
 "Flowlight couldn't reach the embedded content filter. Enable it in System Settings, then press Refresh." = "Flowlight は内蔵コンテンツフィルターに接続できませんでした。システム設定で有効にしてから、更新を押してください。";
 "Reconnect to the content filter" = "コンテンツフィルターに再接続";
-"If a VPN or security agent already has that slot — Palo Alto Networks GlobalProtect, CrowdStrike Falcon and similar all use it — Flowlight's filter cannot receive traffic until that filter is disabled." = "VPN やセキュリティエージェントがそのスロットを使用している場合（Palo Alto Networks GlobalProtect、CrowdStrike Falcon など）、そのフィルターを無効にするまで Flowlight のフィルターはトラフィックを受信できません。";
 "The filter isn't answering, so Flowlight is not receiving traffic. Enable it under Content filter, then press Refresh." = "フィルターが応答していないため、Flowlight はトラフィックを受信していません。コンテンツフィルターで有効にしてから、更新を押してください。";
 "Source" = "ソース";
 "Content filter" = "コンテンツフィルタ";
@@ -664,7 +659,6 @@
 "Flowlight couldn't reach the filter extension and is sampling with nettop so you still get data. Your chosen source is still the extension." = "Flowlight はフィルタ機能拡張に接続できなかったため、データが途切れないよう nettop でサンプリングしています。選択中のソースは機能拡張のままです。";
 "Install & Enable Filter" = "フィルタをインストールして有効にする";
 "Enable Filter" = "フィルタを有効にする";
-"The content filter (NEFilterDataProvider) attributes eligible TCP and UDP flows to their source apps via audit tokens, extracts TLS SNI, HTTP Host and DNS answers, and sends one-second summaries to this app over XPC. It is embedded in the App Store app and uses the Network Extension entitlement (content-filter-provider). It only refuses a connection where a rule says to; with no enforcing rule it reports and nothing else." = "コンテンツフィルタ（NEFilterDataProvider）は、対象となる TCP と UDP のフローを audit token でソースのアプリに結び付け、TLS の SNI、HTTP の Host、DNS の応答を取り出し、1 秒ごとの要約を XPC でこのアプリに送ります。App Store 版アプリに組み込まれ、ネットワーク機能拡張の entitlement（content-filter-provider）を使用します。接続を拒否するのはルールが指示した場合だけで、適用するルールがなければ報告だけを行います。";
 "The embedded filter remains active until you select Disable. While the Flowlight app is closed, summaries are buffered by the extension for later delivery, subject to its retention limit." = "組み込みフィルタは「無効にする」を選ぶまで有効なままです。Flowlight アプリが閉じている間、要約は保持上限の範囲で機能拡張に一時保存され、後で配信されます。";
 "Disable Filter" = "フィルタを無効にする";
 "Uninstall" = "アンインストール";
@@ -1871,12 +1865,8 @@
 /* 0.17.4 unified policies and sources */
 "Policies" = "ポリシー";
 "Activity" = "アクティビティ";
-"macOS is still using Flowlight's Developer proxy configuration. Turn off Automatic Proxy Configuration in System Settings › Network before routing an app to this Store build. Flowlight cannot change that setting from the App Store build." = "macOS は Flowlight の Developer 版のプロキシ設定をまだ使用しています。アプリをこの Store 版に接続する前に、システム設定 › ネットワークで自動プロキシ構成をオフにしてください。App Store 版の Flowlight からこの設定を変更することはできません。";
-"macOS is still routing through Flowlight's old proxy on port %lld. Remove that HTTP or HTTPS proxy in System Settings › Network before using %@." = "macOS はポート %lld の古い Flowlight プロキシをまだ使用しています。%@ を使用する前に、システム設定 › ネットワークでその HTTP または HTTPS プロキシを削除してください。";
-"The proxy is ready, but trusted app attribution is unavailable. Enable Flowlight under Content filter, then press Check Setup. App-scoped policies fail open until attribution is available." = "プロキシは準備できていますが、信頼できるアプリの関連付けを利用できません。コンテンツフィルタで Flowlight を有効にしてから「設定を確認」を押してください。関連付けを利用できるまで、アプリ固有のポリシーは通信を許可します。";
 "HTTP only" = "HTTP のみ";
 "In effect for plain HTTP. HTTPS waits until the Flowlight inspection certificate is trusted." = "プレーン HTTP には適用中です。HTTPS は Flowlight のインスペクション証明書が信頼されるまで待機します。";
-"Trusted app attribution" = "信頼できるアプリの関連付け";
 "Network rules" = "ネットワークルール";
 "Agent allowlists" = "エージェントの許可リスト";
 "Agent guardrails" = "エージェントのガードレール";
@@ -1915,7 +1905,6 @@
 "%1$lld policies · %2$lld currently effective" = "ポリシー %1$lld 件 · 現在 %2$lld 件が適用中";
 "Everything Flowlight can apply" = "Flowlight が適用できるすべての制御";
 "Network decisions, agent limits, managed destination lists, and inspection policies live here. Each policy still opens in the editor that owns its behavior and consent." = "ネットワークの判断、エージェントの制限、管理対象の接続先リスト、インスペクションポリシーをここにまとめます。各ポリシーを選ぶと、その動作と同意を管理する本来のエディタが開きます。";
-"Network decisions, agent limits, and managed destination lists live here. Each policy still opens in the editor that owns its behavior and consent." = "ネットワークの判断、エージェントの制限、管理対象の接続先リストをここにまとめます。各ポリシーを選ぶと、その動作と同意を管理する本来のエディタが開きます。";
 "%lld destinations · %@" = "接続先 %lld 件 · %@";
 "every app" = "すべてのアプリ";
 "Flowlight · signer %@" = "Flowlight · 署名者 %@";
@@ -1928,7 +1917,6 @@
 "Verified" = "検証済み";
 "Stale" = "古い";
 "Blocks, exceptions, allowlist violations, guardrails, mocks, and request or response changes appear here without changing their original records." = "ブロック、例外、許可リスト違反、ガードレール、モック、リクエストやレスポンスの変更を、元の記録を変えずにここへ表示します。";
-"Network blocks, exceptions, managed-pack matches, and allowlist violations appear here without changing their original records." = "ネットワークのブロック、例外、管理対象パックへの一致、許可リスト違反を、元の記録を変えずにここへ表示します。";
 "Blocked connection or request" = "ブロックされた接続またはリクエスト";
 "Blocked by a managed pack" = "管理対象パックによるブロック";
 "Outside an agent allowlist" = "エージェントの許可リスト外";
@@ -1968,7 +1956,6 @@
 "Its route through Flowlight was observed." = "Flowlight を経由する経路が観測されました。";
 "The saved Flowlight route was not observed in this window." = "保存された Flowlight の経路は、この期間に観測されませんでした。";
 "Flowlight could not establish the requested route." = "Flowlight は要求された経路を確立できませんでした。";
-"HTTPS inspection is unavailable in this build; only connection metadata is visible." = "このビルドでは HTTPS インスペクションを利用できません。接続のメタデータのみ表示できます。";
 "HTTPS inspection is off; request contents are not visible." = "HTTPS インスペクションがオフのため、リクエストの内容は表示できません。";
 "The HTTPS inspection certificate is not trusted." = "HTTPS インスペクション証明書が信頼されていません。";
 "HTTPS inspection is enabled, but its proxy is not ready." = "HTTPS インスペクションは有効ですが、プロキシの準備ができていません。";
@@ -2060,20 +2047,6 @@
 "Provider options" = "プロバイダオプション";
 "HTTPS inspection is waiting for the filter to commit the enabled managed policies." = "HTTPS インスペクションは、有効な管理ポリシーがフィルタに反映されるのを待っています。";
 "The filter acknowledged a different rule pack snapshot." = "フィルタが別のルールパックの状態を確認しました。";
-"The proxy is ready on 127.0.0.1:%lld. Trust the exported Flowlight certificate, then configure an app to use this HTTP proxy." = "プロキシは 127.0.0.1:%lld で準備できています。書き出した Flowlight 証明書を信頼し、この HTTP プロキシを使うようにアプリを設定してください。";
-"Ready on 127.0.0.1:%lld for %@. Configure an app to use this HTTP proxy." = "%@ 用に 127.0.0.1:%lld で準備できています。この HTTP プロキシを使うようにアプリを設定してください。";
-"Review Proxy Setup" = "プロキシ設定を確認";
-"%1$@ reached %2$@ directly, not through the explicit proxy, so there was nothing to read. Review Inspect setup and configure the app that launches %1$@ to use Flowlight's proxy." = "%1$@ は明示的プロキシを経由せず %2$@ に直接接続したため、読み取れるものがありませんでした。インスペクション設定を確認し、%1$@ を起動するアプリが Flowlight のプロキシを使うように設定してください。";
-"HTTPS inspection is on, but nothing of %@'s has gone through the explicit proxy in this window. Review Inspect setup and configure its launcher to use Flowlight's proxy." = "HTTPS インスペクションはオンですが、この期間に %@ の通信は明示的プロキシを通過していません。インスペクション設定を確認し、起動元が Flowlight のプロキシを使うように設定してください。";
-"Configure an app to use the HTTP proxy shown in Setup. Only that app's routed requests appear here; Flowlight never changes system proxy settings in the App Store build." = "設定に表示される HTTP プロキシを使うようにアプリを設定してください。ここにはそのアプリからルーティングされたリクエストだけが表示されます。App Store 版の Flowlight がシステムのプロキシ設定を変更することはありません。";
-"Creates a local certificate and starts an explicit proxy. You choose which apps use it; Flowlight never changes system proxy settings." = "ローカル証明書を作成して明示的プロキシを開始します。使用するアプリは自分で選択します。Flowlight がシステムのプロキシ設定を変更することはありません。";
-"Local proxy listening at %@" = "ローカルプロキシの待受先: %@";
-"In the app you want to inspect, set its HTTP and HTTPS proxy to %@. Trust the Flowlight certificate first for HTTPS." = "インスペクションするアプリで、HTTP および HTTPS プロキシを %@ に設定してください。HTTPS を使う前に Flowlight 証明書を信頼してください。";
-"Copy Proxy Address" = "プロキシアドレスをコピー";
-"Turn on HTTPS inspection?" = "HTTPS インスペクションをオンにしますか？";
-"Create Certificate and Proxy" = "証明書とプロキシを作成";
-"Flowlight creates a private local certificate authority and listens only on this Mac. You will trust the public certificate and choose which apps use the proxy in the next step." = "Flowlight は非公開のローカル認証局を作成し、この Mac 上だけで待ち受けます。次の手順で公開証明書を信頼し、プロキシを使うアプリを選択します。";
-"Turns inspection off, deletes Flowlight's private keys and recorded requests. If you trusted the public certificate in macOS, remove that certificate from Keychain Access separately." = "インスペクションをオフにし、Flowlight の秘密鍵と記録済みリクエストを削除します。macOS で公開証明書を信頼した場合は、キーチェーンアクセスから別途削除してください。";
 "In force" = "適用中";
 "Not in force" = "未適用";
 "Nothing is being refused until %@." = "%@ までは何も拒否されません。";
