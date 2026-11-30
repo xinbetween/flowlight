@@ -1,22 +1,37 @@
 WEBVTT
 
-00:00:00.160 --> 00:00:02.680
+00:00:00.200 --> 00:00:04.020
 [Soft music]
-See where AI agents and their tools connect.
+Meet Flowlight. See where your apps and AI agents connect.
 
-00:00:03.950 --> 00:00:06.240
-Replay recorded tool calls and results.
+00:00:04.180 --> 00:00:05.080
+What’s uploading?
 
-00:00:07.550 --> 00:00:11.090
-Flag unusual uploads.
-Block connections with your rules.
+00:00:05.720 --> 00:00:08.860
+See which apps and destinations are behind the spike.
 
-00:00:11.390 --> 00:00:15.500
-In this preview, one process opens a sensitive file,
+00:00:09.390 --> 00:00:13.041
+If it’s an AI agent, follow its tools and MCP servers.
+
+00:00:13.920 --> 00:00:15.590
+Replay recorded tool calls.
+
+00:00:16.020 --> 00:00:18.731
+Opt in to inspect HTTPS requests.
+
+00:00:19.480 --> 00:00:23.377
+Get unusual upload alerts.
+Block connections with rules you enable.
+
+00:00:24.150 --> 00:00:27.350
+Review advisories and block trackers with optional packs.
+
+00:00:28.250 --> 00:00:33.600
+Next: Local activity. One process opens a sensitive file,
 then sends bytes.
 
-00:00:15.500 --> 00:00:17.100
-Transfer contents are unknown.
+00:00:34.240 --> 00:00:35.728
+What it sent is unknown.
 
-00:00:17.230 --> 00:00:19.740
-Flowlight. Open source for Mac.
+00:00:36.030 --> 00:00:39.710
+Flowlight. Open source. No usage telemetry.
