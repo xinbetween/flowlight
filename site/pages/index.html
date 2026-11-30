@@ -61,6 +61,36 @@ nav: home
     </dl>
   </section>
 
+  <section class="product-tour" id="product-tour" aria-labelledby="product-tour-title">
+    <div class="wrap product-tour-layout">
+      <div class="product-tour-copy">
+        <p class="eyebrow">20-second product tour</p>
+        <h2 id="product-tour-title">Follow an agent’s trail</h2>
+        <p>See where AI agents connect, replay recorded tool calls, and use alerts and optional rules to control network traffic.</p>
+        <p id="product-tour-preview" class="product-tour-preview">Includes a Local activity preview with sample data. Live collection for the direct-download edition requires Apple approval.</p>
+      </div>
+      <div class="product-tour-media">
+        <video controls playsinline preload="none" width="1600" height="900"
+          poster="{{root}}assets/flowlight-product-tour.jpg"
+          aria-labelledby="product-tour-title" aria-describedby="product-tour-preview">
+          <source src="{{root}}assets/flowlight-product-tour.mp4" type="video/mp4">
+          <track kind="captions" src="{{root}}assets/flowlight-product-tour.en.vtt" srclang="en" label="English">
+          <a href="{{root}}assets/flowlight-product-tour.mp4">Download the Flowlight product tour</a>
+        </video>
+        <details class="product-tour-transcript">
+          <summary>Read the video transcript</summary>
+          <ol>
+            <li><strong>Connections.</strong> See where AI agents and their tools connect. The diagram follows an agent through an MCP tool to a destination. The app shows an example AI activity map.</li>
+            <li><strong>Session Replay.</strong> Replay recorded tool calls and results. The diagram links a prompt, a tool call, and its result before showing a sample session.</li>
+            <li><strong>Alerts &amp; Policies.</strong> Flag unusual uploads. Block connections with your rules. The diagram shows two outcomes. An unusual upload raises an alert, and an enabled block rule refuses a matching connection.</li>
+            <li><strong>Local activity preview.</strong> In this preview, one process opens a sensitive file, then sends bytes. Transfer contents are unknown. The illustration shows sample evidence. Live collection requires Apple approval.</li>
+            <li><strong>Flowlight.</strong> Open source for Mac. Runs locally.</li>
+          </ol>
+        </details>
+      </div>
+    </div>
+  </section>
+
   <section class="band" id="session-replay" aria-labelledby="session-replay-title">
     <div class="wrap">
       <div class="section-head">

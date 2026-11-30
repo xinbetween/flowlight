@@ -302,6 +302,21 @@
   .operating-modes dt span { padding: 3px 8px; border-radius: 6px; background: var(--surface-2);
                              font: 600 12px/1.4 var(--body); color: var(--muted); }
   .operating-modes dd { margin: 8px 0 0; color: var(--muted); font-size: 15px; }
+  .product-tour { padding-block: clamp(24px, 4vw, 52px) clamp(40px, 6vw, 76px); }
+  .product-tour-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.15fr);
+                         gap: clamp(20px, 4vw, 48px); align-items: center; }
+  .product-tour-copy { display: grid; gap: 14px; }
+  .product-tour-copy h2 { text-wrap: wrap; }
+  .product-tour-copy p:not(.eyebrow), .product-tour-transcript { color: var(--muted); }
+  .product-tour-preview, .product-tour-transcript { font-size: 14px; }
+  .product-tour-media video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9;
+                              border: 1px solid var(--line); border-radius: 14px;
+                              background: var(--log-bg); box-shadow: var(--shadow); }
+  .product-tour-media video:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .product-tour-transcript { margin-top: 10px; }
+  .product-tour-transcript summary { width: fit-content; padding-block: 5px; cursor: pointer; }
+  .product-tour-transcript ol { margin-block: 8px 0; padding-inline-start: 24px; }
+  .product-tour-transcript li + li { margin-top: 6px; }
   .showcase-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
   .showcase-tabs a { display: grid; align-content: center; min-height: 44px; box-sizing: border-box;
                      padding: 9px 12px; border: 1px solid transparent; border-radius: 8px;
@@ -325,6 +340,7 @@
   @media (max-width: 760px) {
     .operating-modes dl { grid-template-columns: minmax(0, 1fr); gap: 10px; }
     .operating-modes dl > div { padding: 14px 16px; }
+    .product-tour-layout { grid-template-columns: minmax(0, 1fr); }
   }
 
   /* Shot */
@@ -389,7 +405,7 @@
   .screens { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
   .screens figure { margin: 0; display: grid; gap: 10px; }
   .screens figcaption { color: var(--muted); font-size: 14px; }
-  #advisories { scroll-margin-top: calc(72px + env(safe-area-inset-top, 0px)); }
+  #advisories, #product-tour { scroll-margin-top: calc(72px + env(safe-area-inset-top, 0px)); }
   #advisories .screens figure { align-content: start; }
   .detail-shot { margin: 0; display: grid; gap: 12px; }
   .detail-shot figcaption { color: var(--muted); font-size: 15px; max-width: 132ch; }
@@ -424,7 +440,7 @@
     .hero .wrap, .agents, .install { grid-template-columns: minmax(0, 1fr); gap: 36px; }
     .pair, .screens { grid-template-columns: minmax(0, 1fr); }
     .privacy { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    #advisories { scroll-margin-top: calc(128px + env(safe-area-inset-top, 0px)); }
+    #advisories, #product-tour { scroll-margin-top: calc(128px + env(safe-area-inset-top, 0px)); }
 
     /* The links used to be hidden outright below this width, which left Docs, Releases, Privacy and About
        unreachable from a phone — the pages someone on a phone is most likely to want. They wrap onto a second
