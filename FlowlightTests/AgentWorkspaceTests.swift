@@ -61,18 +61,52 @@ final class AgentWorkspaceScannerTests: XCTestCase {
         try fm.linkItem(at: outside, to: hardLink.appendingPathComponent("mcp.json"))
         _ = try write("Projects/picked/oversized/.pi/mcp.json",
                       #"{"mcpServers":{"oversize":{"command":"must-not-read"}}}"# + String(repeating: " ", count: 256 * 1024))
-        func scan(_ roots: [URL] = []) -> [AgentWorkspace] {
-            AgentWorkspaceScanner.scan(home: home, extraRoots: roots).filter { $0.agent == AgentCatalog.pi.canonicalID }
+        func scan(_ roots: [URL] = []) throws -> [AgentWorkspace] {
+            let scopes = try roots.map { try XCTUnwrap(MCPConfigReader.PiProjectScope(root: $0)) }
+            return AgentWorkspaceScanner.scan(home: home, extraRoots: roots,
+                piProjectScopes: Dictionary(uniqueKeysWithValues: scopes.map { ($0.root.path, $0) }))
+                .filter { $0.agent == AgentCatalog.pi.canonicalID }
         }
-        XCTAssertEqual(scan().flatMap(\.mcpServers).map(\.name), ["personal"])
+        XCTAssertEqual(try scan().flatMap(\.mcpServers).map(\.name), ["personal"])
         XCTAssertEqual(MCPConfigReader.load(home: home).filter { $0.client == AgentCatalog.pi.name }.map(\.name), ["personal"])
-        let chosen = scan([selected, project.deletingLastPathComponent()])
+        let unapproved = AgentWorkspaceScanner.scan(home: home, extraRoots: [selected])
+        XCTAssertFalse(unapproved.contains { $0.isProject && $0.agent == AgentCatalog.pi.canonicalID })
+        let chosen = try scan([selected, project.deletingLastPathComponent()])
         let projects = chosen.filter(\.isProject)
         XCTAssertEqual(projects.map(\.root), ["~/Projects/picked/work/.pi"])
         XCTAssertEqual(projects.flatMap(\.mcpServers).map(\.name), ["docs"])
         let endpoint = projects.first?.mcpServers.first?.url
         XCTAssertEqual(endpoint?.absoluteString, "https://preview.example.test/mcp")
-        XCTAssertEqual(scan([project.deletingLastPathComponent()]).filter(\.isProject), projects)
+        XCTAssertEqual(try scan([project.deletingLastPathComponent()]).filter(\.isProject), projects)
+    }
+
+    func testSelectedPiProjectRequiresReselectionAfterDirectoryReplacement() throws {
+        let fm = FileManager.default
+        let selected = home.appendingPathComponent("Projects/picked")
+        let config = selected.appendingPathComponent(".pi/mcp.json")
+        func writeServer(_ name: String) throws {
+            try fm.createDirectory(at: config.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let declaration = ["mcpServers": [name: ["command": "example-mcp"]]]
+            try JSONSerialization.data(withJSONObject: declaration).write(to: config)
+        }
+        func scan(_ scope: MCPConfigReader.PiProjectScope) -> [String] {
+            AgentWorkspaceScanner.scan(home: home, extraRoots: [selected], piProjectScopes: [scope.root.path: scope])
+                .filter { $0.isProject && $0.agent == AgentCatalog.pi.canonicalID }
+                .flatMap(\.mcpServers)
+                .map(\.name)
+        }
+
+        try writeServer("original")
+        let scope = try XCTUnwrap(MCPConfigReader.PiProjectScope(root: selected))
+        let stored = try JSONEncoder().encode(scope)
+        let restored = try JSONDecoder().decode(MCPConfigReader.PiProjectScope.self, from: stored)
+        XCTAssertEqual(scan(restored), ["original"])
+
+        try fm.moveItem(at: selected, to: selected.deletingLastPathComponent().appendingPathComponent("archived"))
+        try writeServer("replacement")
+        XCTAssertTrue(scan(restored).isEmpty)
+        let reselected = try XCTUnwrap(MCPConfigReader.PiProjectScope(root: selected))
+        XCTAssertEqual(scan(reselected), ["replacement"])
     }
 
     func testReadsDocumentedGatewaySettingsWithoutKeepingSecretsOrPaths() throws {

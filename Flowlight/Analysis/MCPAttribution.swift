@@ -67,20 +67,37 @@ enum MCPConfigReader {
         loadPiFile(open(url.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK))
     }
 
-    /// A project declaration is local evidence, not global attribution. Open exactly the documented file
-    /// relative to an explicitly selected root; do not follow symlinks or cross mounted filesystems below it.
-    static func loadPiProjectFile(in scope: URL, directory components: [String]) -> [MCPServerConfig] {
-        guard scope.isFileURL, (components.last ?? scope.lastPathComponent) == ".pi" else { return [] }
-        let flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
-        var directory = open(scope.path, flags)
+    private static let directoryFlags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+
+    struct PiProjectScope: Codable, Sendable {
+        let root: URL
+        fileprivate let identity: CodexRolloutSource.Identity
+
+        init?(root: URL) {
+            guard root.isFileURL else { return nil }
+            self.root = root.standardizedFileURL
+            let descriptor = open(self.root.path, MCPConfigReader.directoryFlags)
+            guard descriptor >= 0 else { return nil }
+            defer { close(descriptor) }
+            var info = stat()
+            guard fstat(descriptor, &info) == 0 else { return nil }
+            identity = CodexRolloutSource.Identity(info)
+        }
+    }
+
+    /// A project declaration is local evidence, read from the directory the user selected.
+    /// Check the opened directory's identity before resolving the file relative to its descriptor.
+    static func loadPiProjectFile(in scope: PiProjectScope, directory components: [String]) -> [MCPServerConfig] {
+        guard scope.root.isFileURL, (components.last ?? scope.root.lastPathComponent) == ".pi" else { return [] }
+        var directory = open(scope.root.path, directoryFlags)
         guard directory >= 0 else { return [] }
         defer { close(directory) }
         var root = stat()
-        guard fstat(directory, &root) == 0 else { return [] }
+        guard fstat(directory, &root) == 0, CodexRolloutSource.Identity(root) == scope.identity else { return [] }
         for component in components {
             guard !component.isEmpty, component != ".", component != "..",
                   !component.utf8.contains(0), !component.utf8.contains(47) else { return [] }
-            let next = openat(directory, component, flags)
+            let next = openat(directory, component, directoryFlags)
             guard next >= 0 else { return [] }
             close(directory)
             directory = next
