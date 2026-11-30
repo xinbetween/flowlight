@@ -1033,27 +1033,15 @@ Open-source network intelligence · macOS 15+ · GPL-3.0 · No usage telemetry
 
  Inspect OptionalRoute selected apps through a local HTTPS proxy. Review supported requests and linked tool calls, and apply tool guardrails to compatible providers.
 
- 20-second product tour
+ 40-second product tour
 
- Follow an agent’s trail
+ From an upload spike to a decision
 
- See where AI agents connect, replay recorded tool calls, and use alerts and optional rules to control network traffic.
+ See what’s connecting on your Mac, trace activity back to apps and AI tools, and decide what to alert on or block.
 
  Includes a Local activity preview with sample data. Live collection for the direct-download edition requires Apple approval.
 
  Download the Flowlight product tour
-
- Read the video transcript
-
- Connections. See where AI agents and their tools connect. The diagram follows an agent through an MCP tool to a destination. The app shows an example AI activity map.
-
- Session Replay. Replay recorded tool calls and results. The diagram links a prompt, a tool call, and its result before showing a sample session.
-
- Alerts & Policies. Flag unusual uploads. Block connections with your rules. The diagram shows two outcomes. An unusual upload raises an alert, and an enabled block rule refuses a matching connection.
-
- Local activity preview. In this preview, one process opens a sensitive file, then sends bytes. Transfer contents are unknown. The illustration shows sample evidence. Live collection requires Apple approval.
-
- Flowlight. Open source for Mac. Runs locally.
 
  New in 0.19.0 · Session Replay
 

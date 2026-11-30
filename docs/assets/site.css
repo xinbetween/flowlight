@@ -307,16 +307,12 @@
                          gap: clamp(20px, 4vw, 48px); align-items: center; }
   .product-tour-copy { display: grid; gap: 14px; }
   .product-tour-copy h2 { text-wrap: wrap; }
-  .product-tour-copy p:not(.eyebrow), .product-tour-transcript { color: var(--muted); }
-  .product-tour-preview, .product-tour-transcript { font-size: 14px; }
+  .product-tour-copy p:not(.eyebrow) { color: var(--muted); }
+  .product-tour-preview { font-size: 14px; }
   .product-tour-media video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9;
                               border: 1px solid var(--line); border-radius: 14px;
                               background: var(--log-bg); box-shadow: var(--shadow); }
   .product-tour-media video:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-  .product-tour-transcript { margin-top: 10px; }
-  .product-tour-transcript summary { width: fit-content; padding-block: 5px; cursor: pointer; }
-  .product-tour-transcript ol { margin-block: 8px 0; padding-inline-start: 24px; }
-  .product-tour-transcript li + li { margin-top: 6px; }
   .showcase-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
   .showcase-tabs a { display: grid; align-content: center; min-height: 44px; box-sizing: border-box;
                      padding: 9px 12px; border: 1px solid transparent; border-radius: 8px;
