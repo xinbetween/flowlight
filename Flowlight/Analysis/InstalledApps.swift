@@ -59,13 +59,7 @@ enum InstalledApps {
     static func scan(refresh: Bool = false) -> ScanResult {
         cachedScan(refresh: refresh) {
             let result = scan(in: searchPaths)
-            #if APP_STORE
-            // Sandboxed Store builds cannot truthfully claim that standard roots are a complete inventory. A
-            // user-selected security-scoped location can be added later without changing the advisory matcher.
-            return ScanResult(apps: result.apps, complete: false)
-            #else
             return result
-            #endif
         }
     }
 

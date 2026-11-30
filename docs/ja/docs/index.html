@@ -76,7 +76,7 @@
   <section class="page-head"><div class="wrap">
     <p class="eyebrow">ドキュメント</p>
     <h1>Flowlight の使い方</h1>
-    <p class="lede">初回起動からエージェントのルールの調整まで、すべてここに。Flowlight 0.19.3、macOS 15 以降。</p>
+    <p class="lede">初回起動からエージェントのルールの調整まで、すべてここに。Flowlight 0.19.4、macOS 15 以降。</p>
   </div></section>
   <div class="wrap prose-wrap">
     <nav class="toc" aria-label="このページの内容">
@@ -84,7 +84,7 @@
         <summary>このページの内容</summary>
         <div class="toc-group">
           <strong>はじめに</strong>
-          <a href="#install">インストール</a><a href="#first-launch">初回起動</a>
+          <a href="#install">インストール</a><a href="#switching-from-store">旧バージョンから移行</a><a href="#first-launch">初回起動</a>
           <a href="#hostnames">ホスト名</a><a href="#language">言語</a>
         </div>
         <div class="toc-group">
@@ -124,13 +124,15 @@
         <li>Homebrew で。あとからのアップグレードも同じコマンドです。
           <p class="brew"><code>brew install --cask xinbetween/tap/flowlight</code><button type="button" class="copy" data-copy="brew install --cask xinbetween/tap/flowlight">コピー</button></p></li>
         <li>または <a href="https://github.com/xinbetween/flowlight/releases/latest/download/Flowlight.dmg">Flowlight.dmg</a> をダウンロードし、開いて Flowlight を「アプリケーション」にドラッグします。</li>
-        <li>インストーラがよいですか？どの<a href="https://github.com/xinbetween/flowlight/releases/latest">リリース</a>にも <code>.pkg</code> が付いています。</li>
         <li>ソースからビルドするには Xcode 16 以降と <code>xcodegen</code> が必要です。</li>
       </ol>
 <pre>brew install xcodegen
 git clone https://github.com/xinbetween/flowlight.git &amp;&amp; cd flowlight
 xcodegen generate &amp;&amp; scripts/build-local.sh
 open build/Build/Products/Release/Flowlight.app</pre>
+
+      <h2 id="switching-from-store">Mac App Store 版または TestFlight 版からの移行</h2>
+      <p>0.19.4 以降、署名・公証済みの Developer ID DMG が唯一のインストーラです。Homebrew でも同じ DMG を使用します。移行前に、旧アプリの<strong>設定 › データとプライバシー</strong>で通信履歴をエクスポートし、旧アプリのコンテナ外に保存してください。旧アプリでインスペクションをオフにして終了し、旧プロキシ（例：<code>127.0.0.1:8878</code>）への手動ルーティングを解除します。DMG からアプリをインストールし、アーカイブをインポートして履歴のデータセットを確認してください。引き続き使うフォルダへのアクセスを再度許可し、必要に応じて macOS の承認をやり直します。移行できるのは対応する通信履歴のみで、設定、ルール、権限、セッション、HTTPS の記録は含まれません。</p>
 
       <h2 id="first-launch">初回起動</h2>
       <p>0.1.6 以降のリリースは Developer ID 証明書で署名され、Apple の公証を受けているので、初回起動もそのまま通ります。自分で確かめることもできます。
@@ -171,7 +173,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
         <tr><td><a href="#policies">ポリシー</a></td><td>⌘8</td><td>設定されたすべてのポリシー、その実際の適用状況、そして統合された読み取り専用のアクティビティ履歴。</td></tr>
         <tr><td><a href="#sources">ソース</a></td><td>⌘9</td><td>コレクターの状態と復旧、任意で有効にするデバイスチャンネル、カバー範囲を、3 つの専用セグメントに表示。</td></tr>
       </table>
-      <p>ショートカットは表示中のサイドバー順で、Developer ID 版と Mac App Store 版で共通です。</p>
+      <p>ショートカットは表示中のサイドバー順です。</p>
       <figure><div class="frame"><img height="994" width="1600" src="../../assets/screenshots/live.png?v=ad537482" loading="lazy"
         alt="ライブビュー。アプリの一覧に、現在の送信と受信の速度、そして最も忙しい接続先が並んでいます。"></div>
         <figcaption class="caption">ライブ。Flowlight が最初に開く画面です。</figcaption></figure>
@@ -319,19 +321,13 @@ open build/Build/Products/Release/Flowlight.app</pre>
         プロバイダが自社サーバで実行するもの（Web 検索、コード実行）、そしてプロバイダがエージェントのために接続する MCP サーバ（Anthropic の
         <code>mcp_servers</code>、OpenAI の <code>mcp</code> ツール）が、その URL、トークン、承認の設定、許可されたツールとともに見えます。
         最後のものは、あなたのネットワークには決して現れません。その接続を行うのは、あなたの Mac ではなくプロバイダだからです。</p>
-      <p><strong>Developer ID 版は自動で設定できます。</strong><strong>インスペクト</strong>で HTTPS インスペクションをオンにすると、Flowlight は証明書を作成します。
+      <p><strong>HTTPS インスペクションの設定。</strong><strong>インスペクト</strong>で HTTPS インスペクションをオンにすると、Flowlight は証明書を作成します。
         <strong>インスペクト用のターミナルを開く</strong>では、適切なプロキシ変数と証明書環境を設定した状態でコマンドラインエージェントを起動できます。
         また、証明書を信頼し、デスクトップアプリ用のシステム PAC ファイルを Flowlight に設定させることもできます。このファイルは Flowlight が動いていないときには直接接続に戻ります。</p>
-      <p><strong>Mac App Store 版の設定は明示的な手順のままです。</strong>Store 版はサンドボックス内でループバックプロキシを動かし、インスペクトは鍵をキーチェーンに保存するネイティブな P-256 認証局を作成し、
-        <code>127.0.0.1</code> の正確なプロキシアドレスを表示して、公開証明書を Finder に表示します。その証明書の読み込みと信頼設定は自分で行い、
-        各アプリにも表示された HTTP/HTTPS プロキシを明示的に設定してください。Store 版がシステムのプロキシ設定や信頼設定を変更したり、ほかのアプリの設定を
-        書き換えたり、ほかのアプリを再起動または監視したりすることはありません。コンテンツフィルタ機能拡張は、正確な稼働中のループバックソケットについて macOS の
-        監査トークンの識別情報を使います。その識別情報が得られないか古い場合、アプリ単位の適用は推測せず、フェイルオープンになります。</p>
       <p>Flowlight は内蔵の一覧にある Apple のサービスとパスワード管理アプリを復号の対象から除外します（リストは「設定」で編集できます）。証明書をピン留めしているアプリは
         Flowlight の証明書を拒否することがあります。Flowlight はそれを検知し、暗号化されたまま通過させます。既定では、ヘッダの値が保持されるのは、そのヘッダを自分が許可したときだけで、
         それ以外はすべて、保存される前にその長さに置き換えられます。記録したリクエストの保持期間は自分で設定したとおりです。
-        <strong>証明書と記録データを削除</strong>すると、Flowlight が所有する鍵、生成した証明書、記録したすべてが削除されます。Store 版で自分が読み込んだ公開認証局は自分のものとして残るため、
-        インスペクトの案内に従ってキーチェーンアクセスから別途削除してください。インスペクションは HTTP/1.1 のみ（Flowlight が両側にそれを要求します）で、デモモードでは利用できません。</p>
+        <strong>証明書と記録データを削除</strong>すると、Flowlight が所有する鍵、生成した証明書、記録したすべてが削除されます。インスペクションは HTTP/1.1 のみ（Flowlight が両側にそれを要求します）で、デモモードでは利用できません。</p>
 
       <p><strong>インスペクションが保持できるもの。</strong>記録した本文は、Flowlight が保持する中で最も機密性の高いものです。0.9.3 までは、
         それを守っていたのは、どのヘッダが認証情報を運ぶかという推測だけでした。この用途に推測は形が合いません。誰かが思いついたヘッダしか
@@ -391,7 +387,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
       <h2 id="policies"><span id="rules"></span>ポリシー</h2>
       <p><strong>ポリシー</strong>は、Flowlight が適用できるすべての制御をまとめた一覧です。通常の許可・ブロックルール、エージェントの
         許可リスト、管理対象パック、さらに HTTPS インスペクションを利用できる場合は、ガードレール、モック、リクエストの書き換えも含まれます。
-        Developer ID 版にはレスポンス変換も含まれますが、Store 版ではレスポンス変換スクリプトとスクリプトプラグインを提供しません。各行では、
+        レスポンス変換とスクリプトプラグインにも対応します。各行では、
         設定された状態と実際の効果を区別し、適用中、報告のみ、監視中、待機中、スケジュール待ち、一時停止、使用済み、適用処理中、要確認、利用不可、
         互換性なし、失敗のいずれかを示します。行を選ぶと、そのポリシーを管理する本来のエディタが開きます。ポリシー画面が、それぞれ異なる同意や
         保存の仕組みを置き換えたり、曖昧にしたりすることはありません。</p>
@@ -421,8 +417,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
         一覧にそう表示されます。</p>
       <p>2 つめのビューは読み取り専用の<strong>アクティビティ</strong>です。通常のルールによる判断、許可リスト違反、管理対象パックのイベント、
         インスペクションポリシー固有の効果を、1 つの時系列にまとめます。すでにある正式な記録をそのまま参照し、履歴を汎用イベントへ
-        書き換えることはありません。Store 版でもガードレール、モック、リクエスト書き換えのアクティビティは保持されます。表示されないのは、
-        Store 製品が実行できないレスポンス変換とスクリプトプラグインの効果だけです。</p>
+        書き換えることはありません。</p>
 
       <p><strong>このルールが何をしていたか。</strong>ブロックのルールは、書くのは簡単でも、有効にするのは怖いものです。そのルールについて最初に分かるのは、
         ふつう何を壊したかであり、しかもそれが分かるのは後になってから、どこか別の場所で何かが失敗したときだからです。ルールのエディタは、そこに先に答えます。
@@ -590,8 +585,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
       <p>Flowlight は起動時と 1 日 1 回 GitHub で新しいリリースを確認し、<strong>アップデートを確認…</strong>はアプリとメニューバーのメニューにあります。
         <strong>ダウンロード</strong>はディスクイメージを「ダウンロード」フォルダに取得し、リリースが公開している SHA-256 と照合します。あなたが選ぶまで何も
         インストールされません。<strong>終了してインストール</strong>は Flowlight を閉じ、新しいバージョンに置き換えて開き直します。履歴と設定はそのままです。
-        <strong>あとでインストール</strong>なら作業を続けられます。<code>.pkg</code> でインストールしていた場合は、置き換えのために macOS が管理者パスワードを
-        尋ねます。この確認は<strong>設定 › 一般</strong>でオフにできます。</p>
+        <strong>あとでインストール</strong>なら作業を続けられます。この確認は<strong>設定 › 一般</strong>でオフにできます。</p>
       <p>手作業でアップデートしますか？まず Flowlight を終了し（メニューバーのアイコン › 終了）、それから新しいバージョンを「アプリケーション」にドラッグしてください。
         Finder は動作中のアプリを置き換えられず、項目は使用中だと言います。</p>
 
@@ -696,7 +690,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
     </div>
     <div class="legal">
       <span>© 2026 Flowlight コントリビューター。Flowlight は <a href="https://github.com/xinbetween/flowlight/blob/main/LICENSE">GNU General Public License v3.0</a> のもとで公開されている自由ソフトウェアです。</span>
-      <span>バージョン 0.19.3 · Apple および本サイトに挙げた AI プロバイダとは関係ありません。</span>
+      <span>バージョン 0.19.4 · Apple および本サイトに挙げた AI プロバイダとは関係ありません。</span>
     </div>
   </div>
 </footer>

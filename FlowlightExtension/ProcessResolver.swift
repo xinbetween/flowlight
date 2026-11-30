@@ -8,10 +8,6 @@ struct ProcessInfoRecord: Sendable {
     var name: String
     var path: String
     var teamID: String?
-    #if APP_STORE
-    /// The Store host cannot read another process's arguments, so retain Pi lineage at capture time.
-    var hasPiParent = false
-    #endif
 }
 
 /// Maps a flow's audit token to pid, bundle id, path and signing identity.
@@ -72,22 +68,7 @@ final class ProcessResolver: @unchecked Sendable {
         if path.isEmpty { path = launch?.path ?? "" }
         let (bundleID, name) = bundleInfo(path: path, fallbackIdentifier: identifier, pid: pid,
                                          arguments: { (launch ?? ProcessNaming.launchArguments(pid: pid))?.argv ?? [] })
-        var record = ProcessInfoRecord(pid: pid, bundleID: bundleID, name: name, path: path, teamID: teamID)
-        #if APP_STORE
-        if AgentCatalog.knownAgent(bundleID: bundleID, appName: name) == nil {
-            var current = pid
-            for _ in 0..<16 {
-                guard current > 1, let parent = BlockEnforcer.parent(of: current), parent > 1, parent != current,
-                      let identity = BlockEnforcer.identity(of: parent) else { break }
-                if let agent = AgentCatalog.knownAgent(bundleID: identity.bundleID, appName: identity.name) {
-                    record.hasPiParent = agent == AgentCatalog.pi
-                    break
-                }
-                current = parent
-            }
-        }
-        #endif
-        return record
+        return ProcessInfoRecord(pid: pid, bundleID: bundleID, name: name, path: path, teamID: teamID)
     }
 
     /// Prefer the enclosing .app bundle so helpers roll up under their app. A proved Pi script is its own CLI.

@@ -55,16 +55,6 @@ jobs:
           ref: ${{ inputs.prepare_tag || github.ref }}
           fetch-depth: 0
 
-      # A dispatch preparation intentionally runs the current workflow against an unchanged immutable tag. Keep the
-      # corrected release verifiers from the workflow branch after checking out the tag's exact product source.
-      - name: Use current release verifiers
-        if: ${{ github.event_name == 'workflow_dispatch' }}
-        run: |
-          set -euo pipefail
-          git show origin/main:scripts/check_release_checks.py > scripts/check_release_checks.py
-          git show origin/main:scripts/release_artifact.py > scripts/release_artifact.py
-          git show origin/main:scripts/check_filter_release.py > scripts/check_filter_release.py
-
       - name: Check who asked for this release
         env:
           ALLOWED: ${{ vars.RELEASE_ACTORS || 'blessdyb' }}
@@ -92,19 +82,39 @@ jobs:
           VERSION=$(sed -n 's/.*MARKETING_VERSION:[[:space:]]*"\(.*\)".*/\1/p' project.yml)
           BUILD=$(sed -n 's/.*CURRENT_PROJECT_VERSION:[[:space:]]*"\(.*\)".*/\1/p' project.yml)
           TAG="$EVENT_TAG"
+          RELEASE_SHA=$(git rev-parse HEAD)
           if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
             EVENT_SHA=$(git rev-parse "refs/tags/$TAG^{}")
           fi
-          [[ -n "$VERSION" && -n "$BUILD" ]] || { echo "::error::Missing version metadata in project.yml."; exit 1; }
-          [[ "$TAG" == "v$VERSION" ]] || { echo "::error::Tag $TAG doesn't match MARKETING_VERSION $VERSION."; exit 1; }
-          [[ "$(git rev-parse "refs/tags/$TAG^{}")" == "$EVENT_SHA" ]] || {
-            echo "::error::The tag does not peel to the workflow source SHA."
+          [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ && "$BUILD" =~ ^[1-9][0-9]*$ ]] || {
+            echo "::error::Invalid version metadata in project.yml."
             exit 1
           }
+          [[ "$TAG" == "v$VERSION" ]] || { echo "::error::Tag $TAG doesn't match MARKETING_VERSION $VERSION."; exit 1; }
+          [[ "$(git rev-parse "refs/tags/$TAG^{}")" == "$EVENT_SHA" && "$RELEASE_SHA" == "$EVENT_SHA" ]] || {
+            echo "::error::The checkout and tag must match the release source SHA."
+            exit 1
+          }
+          legacy=$(python3 -I -c 'import sys; print(str(tuple(map(int, sys.argv[1].split("."))) < (0, 19, 4)).lower())' "$VERSION")
+          if [[ "$legacy" == false && ( "$GITHUB_REF" != "refs/tags/$TAG" || "$GITHUB_WORKFLOW_SHA" != "$RELEASE_SHA" ) ]]; then
+            echo "::error::DMG-only preparation must run the reviewed workflow at the immutable release tag."
+            exit 1
+          fi
+          echo "legacy=$legacy" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "build=$BUILD" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "source-sha=$EVENT_SHA" >> "$GITHUB_OUTPUT"
+          echo "source-sha=$RELEASE_SHA" >> "$GITHUB_OUTPUT"
+
+      # Historical dispatches use the corrected verifiers from main with unchanged tagged product source.
+      # Never overlay these over the DMG-only tag, including when main still expects an installer.
+      - name: Use historical dispatch verifiers
+        if: github.event_name == 'workflow_dispatch' && steps.version.outputs.legacy == 'true'
+        run: |
+          set -euo pipefail
+          git show origin/main:scripts/check_release_checks.py > scripts/check_release_checks.py
+          git show origin/main:scripts/release_artifact.py > scripts/release_artifact.py
+          git show origin/main:scripts/check_filter_release.py > scripts/check_filter_release.py
 
       - name: Require reviewed checks for the exact release commit
         env:
@@ -214,7 +224,8 @@ jobs:
       - name: Import the signing certificates
         env:
           APP_CERTIFICATE_P12: ${{ secrets.APP_CERTIFICATE_P12 }}
-          INSTALLER_CERTIFICATE_P12: ${{ secrets.INSTALLER_CERTIFICATE_P12 }}
+          INSTALLER_CERTIFICATE_P12: ${{ steps.version.outputs.legacy == 'true' && secrets.INSTALLER_CERTIFICATE_P12 || '' }}
+          LEGACY: ${{ steps.version.outputs.legacy }}
           CERTIFICATE_PASSWORD: ${{ secrets.CERTIFICATE_PASSWORD }}
         run: |
           set -euo pipefail
@@ -223,15 +234,17 @@ jobs:
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
           security set-keychain-settings -lut 7200 "$KEYCHAIN"
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          for pair in "APP_CERTIFICATE_P12:app" "INSTALLER_CERTIFICATE_P12:installer"; do
-            var="${pair%%:*}"; name="${pair##*:}"
-            value="${!var:-}"
-            [[ -n "$value" ]] || { echo "::error::Secret $var is not set."; exit 1; }
-            printf '%s' "$value" | base64 --decode > "$RUNNER_TEMP/$name.p12"
-            security import "$RUNNER_TEMP/$name.p12" -k "$KEYCHAIN" -P "$CERTIFICATE_PASSWORD" \
-              -T /usr/bin/codesign -T /usr/bin/productsign -T /usr/bin/productbuild
-            rm -f "$RUNNER_TEMP/$name.p12"
-          done
+          [[ -n "$APP_CERTIFICATE_P12" ]] || { echo "::error::Secret APP_CERTIFICATE_P12 is not set."; exit 1; }
+          printf '%s' "$APP_CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/app.p12"
+          security import "$RUNNER_TEMP/app.p12" -k "$KEYCHAIN" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/app.p12"
+          if [[ "$LEGACY" == true ]]; then
+            [[ -n "$INSTALLER_CERTIFICATE_P12" ]] || { echo "::error::Historical installer signing certificate is not set."; exit 1; }
+            printf '%s' "$INSTALLER_CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/installer.p12"
+            security import "$RUNNER_TEMP/installer.p12" -k "$KEYCHAIN" -P "$CERTIFICATE_PASSWORD" \
+              -T /usr/bin/productsign -T /usr/bin/productbuild
+            rm -f "$RUNNER_TEMP/installer.p12"
+          fi
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
           security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
           security find-identity -v -p codesigning "$KEYCHAIN"
@@ -253,7 +266,8 @@ jobs:
       - name: Build, sign and notarize exactly once
         env:
           DMG_SIGN_IDENTITY: ${{ secrets.DMG_SIGN_IDENTITY }}
-          INSTALLER_IDENTITY: ${{ secrets.INSTALLER_IDENTITY }}
+          INSTALLER_IDENTITY: ${{ steps.version.outputs.legacy == 'true' && secrets.INSTALLER_IDENTITY || '' }}
+          LEGACY: ${{ steps.version.outputs.legacy }}
           NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
           NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
           NOTARY_KEY_P8: ${{ secrets.NOTARY_KEY_P8 }}
@@ -262,7 +276,7 @@ jobs:
           NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
         run: |
           set -euo pipefail
-          for name in TEAM_ID DMG_SIGN_IDENTITY INSTALLER_IDENTITY; do
+          for name in TEAM_ID DMG_SIGN_IDENTITY; do
             [[ -n "${!name:-}" ]] || { echo "::error::Secret $name is not set."; exit 1; }
           done
           if [[ -n "${NOTARY_KEY_P8:-}" && -n "${NOTARY_KEY_ID:-}" && -n "${NOTARY_ISSUER:-}" ]]; then
@@ -275,40 +289,58 @@ jobs:
             echo "::error::Set an App Store Connect notarization key or the complete Apple ID credential set."
             exit 1
           fi
+          if [[ "$LEGACY" == true && -z "$INSTALLER_IDENTITY" ]]; then
+            echo "::error::Historical installer signing identity is not set."
+            exit 1
+          fi
           scripts/build-dmg.sh
-          REUSE_EXPORT=1 scripts/build-pkg.sh
+          if [[ "$LEGACY" == true ]]; then
+            # Old tags retain the installer builder in their immutable product source.
+            REUSE_EXPORT=1 scripts/build-pkg.sh
+          fi
           rm -f "${NOTARY_KEY:-}"
 
       - name: Verify the final signed products
         env:
           RELEASE_VERSION: ${{ steps.version.outputs.version }}
           RELEASE_BUILD: ${{ steps.version.outputs.build }}
+          LEGACY: ${{ steps.version.outputs.legacy }}
         run: |
           set -euo pipefail
+          shopt -s nullglob
           VERSION="$RELEASE_VERSION"
-          PKG="build/Flowlight-$VERSION.pkg"
-          [[ -f build/Flowlight.dmg && -f "$PKG" ]] || { echo "::error::Expected DMG or PKG is missing."; exit 1; }
-          [[ "$(find build -maxdepth 1 -type f -name 'Flowlight*.dmg' | wc -l | tr -d ' ')" == 1 ]] || {
-            echo "::error::Expected exactly one Flowlight DMG."
+          dmgs=(build/*.dmg)
+          pkgs=(build/*.pkg)
+          [[ "${#dmgs[@]}" == 1 && "${dmgs[0]}" == build/Flowlight.dmg && -f "${dmgs[0]}" && ! -L "${dmgs[0]}" ]] || {
+            echo "::error::Expected exactly the regular Flowlight DMG."
             exit 1
           }
-          [[ "$(find build -maxdepth 1 -type f -name 'Flowlight*.pkg' | wc -l | tr -d ' ')" == 1 ]] || {
-            echo "::error::Expected exactly one Flowlight PKG."
+          if [[ "$LEGACY" == true ]]; then
+            PKG="build/Flowlight-$VERSION.pkg"
+            [[ "${#pkgs[@]}" == 1 && "${pkgs[0]}" == "$PKG" && -f "$PKG" && ! -L "$PKG" ]] || {
+              echo "::error::Expected exactly the historical regular Flowlight PKG."
+              exit 1
+            }
+          elif [[ "${#pkgs[@]}" != 0 ]]; then
+            echo "::error::A DMG-only release must not contain a PKG."
             exit 1
-          }
+          fi
           spctl -a -vvv -t open --context context:primary-signature build/Flowlight.dmg
-          spctl -a -vvv -t install "$PKG"
           xcrun stapler validate build/Flowlight.dmg
-          xcrun stapler validate "$PKG"
           MOUNT="$RUNNER_TEMP/flowlight-release-mount"
           mkdir "$MOUNT"
           hdiutil attach -nobrowse -readonly -mountpoint "$MOUNT" build/Flowlight.dmg
           trap 'hdiutil detach "$MOUNT" -quiet' EXIT
           DMG_APP="$MOUNT/Flowlight.app"
-          EXPANDED_PKG="$RUNNER_TEMP/flowlight-release-pkg"
-          pkgutil --expand-full "$PKG" "$EXPANDED_PKG"
-          PKG_APP="$EXPANDED_PKG/Flowlight-component.pkg/Payload/Flowlight.app"
-          for app in "$DMG_APP" "$PKG_APP"; do
+          apps=("$DMG_APP")
+          if [[ "$LEGACY" == true ]]; then
+            spctl -a -vvv -t install "$PKG"
+            xcrun stapler validate "$PKG"
+            EXPANDED_PKG="$RUNNER_TEMP/flowlight-release-pkg"
+            pkgutil --expand-full "$PKG" "$EXPANDED_PKG"
+            apps+=("$EXPANDED_PKG/Flowlight-component.pkg/Payload/Flowlight.app")
+          fi
+          for app in "${apps[@]}"; do
             python3 -I scripts/check_filter_release.py bundle "$app" \
               --app-version "$VERSION" --app-build "$RELEASE_BUILD"
             codesign --verify --deep --strict --verbose=2 "$app"
@@ -320,7 +352,9 @@ jobs:
           trap - EXIT
           (
             cd build
-            shasum -a 256 Flowlight.dmg "Flowlight-$VERSION.pkg" > SHA256SUMS.txt
+            binaries=(Flowlight.dmg)
+            if [[ "$LEGACY" == true ]]; then binaries+=("Flowlight-$VERSION.pkg"); fi
+            shasum -a 256 "${binaries[@]}" > SHA256SUMS.txt
           )
 
       - name: Prepare release notes and provenance manifest
@@ -330,18 +364,21 @@ jobs:
           RELEASE_BUILD: ${{ steps.version.outputs.build }}
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
           RELEASE_SOURCE_SHA: ${{ steps.version.outputs.source-sha }}
+          LEGACY: ${{ steps.version.outputs.legacy }}
         run: |
           set -euo pipefail
           VERSION="$RELEASE_VERSION"
           BUNDLE="$RUNNER_TEMP/prepared-release"
           mkdir "$BUNDLE"
-          for source in build/Flowlight.dmg "build/Flowlight-$VERSION.pkg" build/SHA256SUMS.txt; do
+          sources=(build/Flowlight.dmg build/SHA256SUMS.txt)
+          if [[ "$LEGACY" == true ]]; then sources+=("build/Flowlight-$VERSION.pkg"); fi
+          for source in "${sources[@]}"; do
             [[ -f "$source" && ! -L "$source" ]] || {
               echo "::error::Missing regular release file: $source"
               exit 1
             }
           done
-          cp build/Flowlight.dmg "build/Flowlight-$VERSION.pkg" build/SHA256SUMS.txt "$BUNDLE/"
+          cp "${sources[@]}" "$BUNDLE/"
           NOTES="packaging/release-notes/$VERSION.md"
           if [[ -f "$NOTES" ]]; then
             cp "$NOTES" "$RUNNER_TEMP/base-notes.md"
@@ -384,27 +421,18 @@ jobs:
             --run-id "$GITHUB_RUN_ID" \
             --run-attempt "$GITHUB_RUN_ATTEMPT"
 
+      # The preceding bundle verification rejects any extra or missing file before globbing the exact set.
       - name: Attest the prepared files
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.0.0
         with:
-          subject-path: |
-            ${{ runner.temp }}/prepared-release/Flowlight.dmg
-            ${{ runner.temp }}/prepared-release/Flowlight-${{ steps.version.outputs.version }}.pkg
-            ${{ runner.temp }}/prepared-release/SHA256SUMS.txt
-            ${{ runner.temp }}/prepared-release/RELEASE-NOTES.md
-            ${{ runner.temp }}/prepared-release/RELEASE-MANIFEST.json
+          subject-path: ${{ runner.temp }}/prepared-release/*
 
       - name: Preserve the immutable prepared release
         id: artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: flowlight-release-${{ steps.version.outputs.tag }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/prepared-release/Flowlight.dmg
-            ${{ runner.temp }}/prepared-release/Flowlight-${{ steps.version.outputs.version }}.pkg
-            ${{ runner.temp }}/prepared-release/SHA256SUMS.txt
-            ${{ runner.temp }}/prepared-release/RELEASE-NOTES.md
-            ${{ runner.temp }}/prepared-release/RELEASE-MANIFEST.json
+          path: ${{ runner.temp }}/prepared-release/*
           if-no-files-found: error
           retention-days: 90
           compression-level: 0
@@ -450,12 +478,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # Publication runs from the immutable tag, so overlay the current verifier before checking a retained artifact.
-      - name: Use current release artifact verifier
-        run: |
-          set -euo pipefail
-          git show origin/main:scripts/release_artifact.py > scripts/release_artifact.py
-
       - name: Check publication identity and exact tag
         id: version
         env:
@@ -488,10 +510,26 @@ jobs:
           [[ "$TAG" == "v$VERSION" ]] || { echo "::error::Tag $TAG doesn't match MARKETING_VERSION $VERSION."; exit 1; }
           [[ "$RELEASE_SHA" == "$EVENT_SHA" ]] || { echo "::error::Checkout SHA differs from the immutable tag SHA."; exit 1; }
           [[ "$(git rev-parse "refs/tags/$TAG^{}")" == "$RELEASE_SHA" ]] || { echo "::error::The tag does not peel to the dispatch SHA."; exit 1; }
+          [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ && "$BUILD" =~ ^[1-9][0-9]*$ ]] || {
+            echo "::error::Invalid version metadata in project.yml."
+            exit 1
+          }
+          legacy=$(python3 -I -c 'import sys; print(str(tuple(map(int, sys.argv[1].split("."))) < (0, 19, 4)).lower())' "$VERSION")
+          if [[ "$legacy" == false && ( "$GITHUB_REF" != "refs/tags/$TAG" || "$GITHUB_WORKFLOW_SHA" != "$RELEASE_SHA" ) ]]; then
+            echo "::error::DMG-only publication must run the reviewed workflow at the immutable release tag."
+            exit 1
+          fi
+          echo "legacy=$legacy" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "build=$BUILD" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "sha=$RELEASE_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Use historical dispatch artifact verifier
+        if: steps.version.outputs.legacy == 'true'
+        run: |
+          set -euo pipefail
+          git show origin/main:scripts/release_artifact.py > scripts/release_artifact.py
 
       - name: Verify the selected preparation run
         id: prepared
@@ -500,6 +538,7 @@ jobs:
           PREPARE_RUN_ID: ${{ inputs.prepare_run_id }}
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
           RELEASE_SHA: ${{ steps.version.outputs.sha }}
+          LEGACY: ${{ steps.version.outputs.legacy }}
         run: |
           set -euo pipefail
           RUN_ID="$PREPARE_RUN_ID"
@@ -522,7 +561,7 @@ jobs:
           echo "artifact_digest=$(jq -r .artifact_digest "$RESULT_JSON")" >> "$GITHUB_OUTPUT"
           echo "run_attempt=$(jq -r .run_attempt "$RESULT_JSON")" >> "$GITHUB_OUTPUT"
           echo "source_digest=$(jq -r .head_sha "$RUN_JSON")" >> "$GITHUB_OUTPUT"
-          if [[ "$(jq -r .event "$RUN_JSON")" == workflow_dispatch ]]; then
+          if [[ "$LEGACY" == true && "$(jq -r .event "$RUN_JSON")" == workflow_dispatch ]]; then
             echo "source_ref=refs/heads/$(jq -r .head_branch "$RUN_JSON")" >> "$GITHUB_OUTPUT"
           else
             echo "source_ref=refs/tags/$RELEASE_TAG" >> "$GITHUB_OUTPUT"
@@ -586,20 +625,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
           RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          LEGACY: ${{ steps.version.outputs.legacy }}
         run: |
           set -euo pipefail
           TAG="$RELEASE_TAG"
           VERSION="$RELEASE_VERSION"
           PREPARED="$RUNNER_TEMP/prepared-release"
+          assets=("$PREPARED/Flowlight.dmg" "$PREPARED/SHA256SUMS.txt" "$PREPARED/RELEASE-MANIFEST.json")
+          if [[ "$LEGACY" == true ]]; then assets+=("$PREPARED/Flowlight-$VERSION.pkg"); fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             if [[ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" == true ]]; then
               echo "Resuming the existing draft for $TAG."
               gh release edit "$TAG" --title "Flowlight $VERSION" --notes-file "$PREPARED/RELEASE-NOTES.md"
-              gh release upload "$TAG" --clobber \
-                "$PREPARED/Flowlight.dmg" \
-                "$PREPARED/Flowlight-$VERSION.pkg" \
-                "$PREPARED/SHA256SUMS.txt" \
-                "$PREPARED/RELEASE-MANIFEST.json"
+              gh release upload "$TAG" --clobber "${assets[@]}"
             else
               echo "A public release already exists for $TAG; it will be verified without mutation."
             fi
@@ -610,10 +648,7 @@ jobs:
               --latest \
               --title "Flowlight $VERSION" \
               --notes-file "$PREPARED/RELEASE-NOTES.md" \
-              "$PREPARED/Flowlight.dmg" \
-              "$PREPARED/Flowlight-$VERSION.pkg" \
-              "$PREPARED/SHA256SUMS.txt" \
-              "$PREPARED/RELEASE-MANIFEST.json"
+              "${assets[@]}"
           fi
 
       - name: Re-download and verify every release asset
@@ -626,6 +661,7 @@ jobs:
           WORKFLOW_ID: ${{ steps.prepared.outputs.workflow_id }}
           PREPARE_RUN_ID: ${{ inputs.prepare_run_id }}
           PREPARE_RUN_ATTEMPT: ${{ steps.prepared.outputs.run_attempt }}
+          LEGACY: ${{ steps.version.outputs.legacy }}
         run: |
           set -euo pipefail
           TAG="$RELEASE_TAG"
@@ -636,7 +672,7 @@ jobs:
           gh release view "$TAG" --json assets -q '.assets[].name' > "$RUNNER_TEMP/candidate-assets.txt"
           sort "$RUNNER_TEMP/candidate-assets.txt" > "$RUNNER_TEMP/candidate-assets-sorted.txt"
           {
-            echo "Flowlight-$VERSION.pkg"
+            if [[ "$LEGACY" == true ]]; then echo "Flowlight-$VERSION.pkg"; fi
             echo "Flowlight.dmg"
             echo "RELEASE-MANIFEST.json"
             echo "SHA256SUMS.txt"
@@ -655,7 +691,7 @@ jobs:
             --run-id "$PREPARE_RUN_ID" \
             --run-attempt "$PREPARE_RUN_ATTEMPT"
           cmp "$PREPARED/Flowlight.dmg" "$CANDIDATE/Flowlight.dmg"
-          cmp "$PREPARED/Flowlight-$VERSION.pkg" "$CANDIDATE/Flowlight-$VERSION.pkg"
+          if [[ "$LEGACY" == true ]]; then cmp "$PREPARED/Flowlight-$VERSION.pkg" "$CANDIDATE/Flowlight-$VERSION.pkg"; fi
           cmp "$PREPARED/SHA256SUMS.txt" "$CANDIDATE/SHA256SUMS.txt"
           cmp "$PREPARED/RELEASE-MANIFEST.json" "$CANDIDATE/RELEASE-MANIFEST.json"
           gh release view "$TAG" --json body --jq .body > "$RUNNER_TEMP/candidate-body.md"

@@ -431,7 +431,6 @@ final class TrafficDatabase: @unchecked Sendable {
     /// Receipt cleanup is maintenance, not part of every one-second delivery. An indexed hourly pass keeps the
     /// two-day exact-retry window bounded without repeatedly scanning or rewriting the receipt table.
     private var nextTrafficReceiptPrune: Int64 = 0
-    private var nextCollectorSecondPrune: Int64 = 0
     /// App-lifetime, credential-free provider settings. The writer queue replaces this whole value atomically.
     private var runtimeProviderProfiles: [ProviderRuntimeProfile] = []
     private var runtimeProviderEndpointScopes: [String: Set<ProviderInspectionEndpoint>] = [:]
@@ -442,14 +441,8 @@ final class TrafficDatabase: @unchecked Sendable {
     static func defaultURL() -> URL {
         let fm = FileManager.default
         // Touching an un-entitled group container can trigger a "would like to access data from other apps" prompt.
-        #if APP_STORE
-        // A Store build's Application Support is inside its sandbox. Do not silently move a direct build's live
-        // database—or an old App Group WAL—across channels; a future import must be explicit and transactional.
-        let groupURL: URL? = nil
-        #else
         let groupURL = hasAppGroupEntitlement
             ? fm.containerURL(forSecurityApplicationGroupIdentifier: FlowlightConstants.appGroupIdentifier) : nil
-        #endif
         return resolveURL(appSupport: fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0], group: groupURL, fm: fm)
     }
 
@@ -886,9 +879,6 @@ final class TrafficDatabase: @unchecked Sendable {
         CREATE TABLE IF NOT EXISTS traffic_delivery_receipts (
             delivery_id TEXT PRIMARY KEY, received INTEGER NOT NULL);
         CREATE INDEX IF NOT EXISTS traffic_delivery_receipts_received ON traffic_delivery_receipts(received);
-        -- Store collector ownership covers the extension's buffered replay window, including app restarts.
-        CREATE TABLE IF NOT EXISTS traffic_collector_seconds (
-            ts INTEGER PRIMARY KEY, sampled INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS allowlist_events (id INTEGER PRIMARY KEY AUTOINCREMENT,
             event_id TEXT NOT NULL UNIQUE, ts INTEGER NOT NULL, bundle_id TEXT NOT NULL, app_name TEXT NOT NULL,
             agent TEXT NOT NULL, agent_name TEXT NOT NULL, host TEXT NOT NULL, ip TEXT NOT NULL,
@@ -1028,71 +1018,27 @@ final class TrafficDatabase: @unchecked Sendable {
     /// Commits one additive extension delivery exactly once. Sequence ranges arrive newest-first, so the opaque range
     /// identity—not a highest-sequence watermark—is the durable deduplication boundary.
     func insert(_ delivery: TrafficDeliveryEnvelope) throws -> Bool {
-        try insertDelivery(delivery) { $0 } != nil
-    }
-
-    /// The first collector to commit a populated second owns it. Filter deliveries can have several fragments for
-    /// one second, so later filter fragments are still accepted if the filter owns that second.
-    func insertStoreFilter(_ delivery: TrafficDeliveryEnvelope) throws -> [TrafficBatch]? {
-        try insertDelivery(delivery) { try self.claimCollectorSeconds($0, sampled: false) }
-    }
-
-    func insertStoreSampler(_ batches: [TrafficBatch]) throws -> [TrafficBatch] {
-        var accepted: [TrafficBatch] = []
-        try conn.transaction {
-            accepted = try claimCollectorSeconds(batches, sampled: true)
-            try insertTrafficRows(accepted)
-        }
-        return accepted
-    }
-
-    private func claimCollectorSeconds(_ batches: [TrafficBatch], sampled: Bool) throws -> [TrafficBatch] {
-        let now = Int64(Date().timeIntervalSince1970)
-        let oldest = now - 2 * 24 * 60 * 60 // exceeds the filter's one-hour replay window
-        // Keep the table bounded even during a long outage where only the sampler is writing.
-        if now >= nextCollectorSecondPrune {
-            try conn.run("DELETE FROM traffic_collector_seconds WHERE ts < ?", [.int(oldest)])
-            nextCollectorSecondPrune = now + 60 * 60
-        }
-        return try batches.filter { batch in
-            guard !batch.records.isEmpty else { return false }
-            guard batch.timestamp >= oldest else { return true }
-            // Some consecutive calls may carry fragments for the same second from the filter; a one-shot sampler
-            // contributes at most once. SQLite reports zero changes when the conflict predicate fails.
-            try conn.run("""
-                INSERT INTO traffic_collector_seconds (ts, sampled) VALUES (?, ?)
-                ON CONFLICT(ts) DO UPDATE SET sampled = excluded.sampled WHERE sampled = 0 AND excluded.sampled = 0
-                """, [.int(batch.timestamp), .int(sampled ? 1 : 0)])
-            return conn.changes == 1
-        }
-    }
-
-    private func insertDelivery(_ delivery: TrafficDeliveryEnvelope,
-                                select: ([TrafficBatch]) throws -> [TrafficBatch]) throws -> [TrafficBatch]? {
-        guard delivery.isValid else { return nil }
+        guard delivery.isValid else { return false }
         let now = Int64(Date().timeIntervalSince1970)
         let shouldPrune = now >= nextTrafficReceiptPrune
-        var accepted: [TrafficBatch]?
-        var pruned = false
+        var inserted = false
         try conn.transaction {
             try conn.run(
                 "INSERT OR IGNORE INTO traffic_delivery_receipts (delivery_id, received) VALUES (?, ?)",
                 [.text(delivery.id), .int(now)]
             )
             guard conn.changes == 1 else { return }
-            let selected = try select(delivery.batches)
-            try insertTrafficRows(selected)
+            try insertTrafficRows(delivery.batches)
             if shouldPrune {
                 try conn.run(
                     "DELETE FROM traffic_delivery_receipts WHERE received < ?",
                     [.int(now - 2 * 24 * 60 * 60)]
                 )
-                pruned = true
             }
-            accepted = selected
+            inserted = true
         }
-        if pruned { nextTrafficReceiptPrune = now + 60 * 60 }
-        return accepted
+        if inserted && shouldPrune { nextTrafficReceiptPrune = now + 60 * 60 }
+        return inserted
     }
 
     private func insertTrafficRows(_ batches: [TrafficBatch]) throws {
@@ -3032,9 +2978,7 @@ final class TrafficDatabase: @unchecked Sendable {
     /// Replaces one immutable runtime generation. Callers enqueue this on `queue`, alongside inserts and backfills.
     func replaceProviderProfiles(_ profiles: [ProviderRuntimeProfile]) {
         runtimeProviderEndpointScopes = PluginEngine.endpointScopes(profiles)
-        #if !APP_STORE
         runtimeProviderProfiles = profiles
-        #endif
     }
 
     func loadPluginManifests() throws -> [PluginManifest] {
@@ -3083,7 +3027,7 @@ final class TrafficDatabase: @unchecked Sendable {
         let manifests = PluginEngine.mergedManifests(try loadPluginManifests())
         let active = pluginID.map { id in manifests.filter { $0.id == id } } ?? manifests
         let evaluable = active.filter {
-            $0.source == .builtIn || (ProductCapabilities.current.scriptPlugins && $0.source == .installed && !$0.script.isEmpty)
+            $0.source == .builtIn || ($0.source == .installed && !$0.script.isEmpty)
         }
         guard !evaluable.isEmpty else { return 0 }
         let exchanges = try exchanges(since: since, limit: limit)

@@ -78,11 +78,6 @@ final class ExtensionManager: NSObject, ObservableObject {
 
         mutating func applyPreferences(_ state: State, startedAt revision: Int) {
             guard acceptsRead(startedAt: revision) else { return }
-            #if APP_STORE
-            // A failed preferences read says nothing about whether the filter is running. Publishing it over
-            // a known state would stop capture and cancel recovery. Explicit change failures still use finish().
-            if case .failed = state, self.state != .unknown { return }
-            #endif
             self.state = state
         }
     }
@@ -115,17 +110,8 @@ final class ExtensionManager: NSObject, ObservableObject {
         }
     }
 
-    @Published private var lifecycle = Lifecycle() {
-        didSet {
-            #if APP_STORE
-            if oldValue.state != lifecycle.state { onStoreStateChanged?(lifecycle.state) }
-            #endif
-        }
-    }
+    @Published private var lifecycle = Lifecycle()
     var state: State { lifecycle.state }
-    #if APP_STORE
-    var onStoreStateChanged: ((State) -> Void)?
-    #endif
     var onRebootDeferred: (() -> Void)?
     var onFilterEnabled: (() -> Void)?
     var canChangeFilter: Bool { blocker == nil && state.allowsFilterChanges }
@@ -191,17 +177,13 @@ final class ExtensionManager: NSObject, ObservableObject {
     static let isEntitled: Bool = {
         guard let task = SecTaskCreateFromSelf(nil) else { return false }
         let value = SecTaskCopyValueForEntitlement(task, "com.apple.developer.networking.networkextension" as CFString, nil)
-        #if APP_STORE
-        let required = "content-filter-provider"
-        #else
         let required = "content-filter-provider-systemextension"
-        #endif
         return (value as? [String])?.contains(required) == true
     }()
 
     var hasEntitlement: Bool { Self.isEntitled }
 
-    /// Both distribution channels install their system extension from /Applications.
+    /// Flowlight installs its system extension from /Applications.
     var isInApplications: Bool {
         Bundle.main.bundlePath.hasPrefix("/Applications/")
     }
@@ -209,18 +191,13 @@ final class ExtensionManager: NSObject, ObservableObject {
     /// Why activation cannot work right now, if anything.
     var blocker: String? {
         if !hasEntitlement {
-            #if APP_STORE
-            return L("This build isn't signed with the Network Extension entitlement.")
-            #else
             return L("This build isn't signed with the Network Extension entitlement. Build with scripts/build-signed.sh using a team that Apple has granted content-filter-provider-systemextension.")
-            #endif
         }
         if !isInApplications { return L("Move Flowlight to /Applications. macOS only activates system extensions from there.") }
         return nil
     }
 
-    /// Ask macOS which filter is installed. Developer ID can request a replacement after a mismatch; Store
-    /// uses the reply as recovery evidence and leaves reinstall to the user.
+    /// Ask macOS which filter is installed and request a replacement when its identity differs.
     func matchExtensionToApp(completion: ((VersionCheck) -> Void)? = nil) {
         guard canChangeFilter else { completion?(VersionCheck()); return }
         // One request at a time. Startup, Refresh, and the retry ladder can converge here; every caller waits for
@@ -244,9 +221,6 @@ final class ExtensionManager: NSObject, ObservableObject {
 
     private func completeVersionCheck(_ request: OSSystemExtensionRequest, check: VersionCheck) {
         let revision = versionCheckRevision
-        #if APP_STORE
-        finishVersionCheck(lifecycle.acceptsRead(startedAt: revision) ? check : VersionCheck())
-        #else
         Task { @MainActor in
             var check = check
             if !check.expectedVersion.isEmpty {
@@ -264,7 +238,6 @@ final class ExtensionManager: NSObject, ObservableObject {
             }
             self.finishVersionCheck(check)
         }
-        #endif
     }
 
     func refresh() {
@@ -282,14 +255,11 @@ final class ExtensionManager: NSObject, ObservableObject {
                 let state: State = manager.providerConfiguration == nil ? .notInstalled
                     : manager.isEnabled ? .enabled : .disabled
                 self.lifecycle.applyPreferences(state, startedAt: revision)
-                #if !APP_STORE
                 if state == .enabled { self.updateHeldCopiesEvidence(startedAt: revision) }
-                #endif
             }
         }
     }
 
-    #if !APP_STORE
     private func updateHeldCopiesEvidence(startedAt revision: Int) {
         Task { @MainActor in
             let extensions = await SystemExtensionScan.read()
@@ -303,7 +273,6 @@ final class ExtensionManager: NSObject, ObservableObject {
             }
         }
     }
-    #endif
 
     /// Whether the scan shows *our* previous copies holding the slot until a restart: the current build enabled and
     /// at least one earlier copy "waiting to uninstall on reboot". This is the reliable signal — read from what

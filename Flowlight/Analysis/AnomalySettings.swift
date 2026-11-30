@@ -35,12 +35,7 @@ struct AnomalySettings: Sendable {
         static let ignoreAppleApps = "alerts.ignoreAppleApps"
         static let notifications = "alerts.notifications"
         static let retentionHours = "storage.secondRetentionHours"
-        #if APP_STORE
-        // The Store previously ignored the Developer edition's capture preference.
-        static let captureMode = "capture.storeMode"
-        #else
         static let captureMode = "capture.mode"
-        #endif
         static let agentSensitive = "agents.sensitiveChannels"
         static let agentUnnamed = "agents.unnamedHosts"
         static let agentEgressMB = "agents.egressMBPerHour"

@@ -15,7 +15,7 @@ nav: docs
         <summary>Nesta página</summary>
         <div class="toc-group">
           <strong>Primeiros passos</strong>
-          <a href="#install">Instalação</a><a href="#first-launch">Primeira abertura</a>
+          <a href="#install">Instalação</a><a href="#switching-from-store">Mudar de versão</a><a href="#first-launch">Primeira abertura</a>
           <a href="#hostnames">Nomes de anfitrião</a><a href="#language">Idioma</a>
         </div>
         <div class="toc-group">
@@ -55,13 +55,15 @@ nav: docs
         <li>Com o Homebrew — o mesmo comando atualiza-o mais tarde:
           <p class="brew"><code>brew install --cask xinbetween/tap/flowlight</code><button type="button" class="copy" data-copy="brew install --cask xinbetween/tap/flowlight">Copiar</button></p></li>
         <li>Ou transfira o <a href="{{dmg}}">Flowlight.dmg</a>, abra-o e arraste o Flowlight para a pasta Aplicações.</li>
-        <li>Prefere um instalador? Cada <a href="https://github.com/{{repo}}/releases/latest">versão</a> traz também um <code>.pkg</code>.</li>
         <li>Compilar a partir do código-fonte exige o Xcode 16 ou posterior e o <code>xcodegen</code>:</li>
       </ol>
 <pre>brew install xcodegen
 git clone https://github.com/{{repo}}.git &amp;&amp; cd flowlight
 xcodegen generate &amp;&amp; scripts/build-local.sh
 open build/Build/Products/Release/Flowlight.app</pre>
+
+      <h2 id="switching-from-store">Mudar de uma versão da Mac App Store ou do TestFlight</h2>
+      <p>A partir da versão 0.19.4, o DMG Developer ID assinado e validado pela Apple é o único instalador. O Homebrew usa o mesmo DMG. Antes de mudar, exporte o histórico de tráfego em <strong>Definições › Dados e privacidade</strong> e guarde o arquivo fora do contentor da app antiga. Desative a inspeção, feche a app e remova os encaminhamentos manuais para o proxy antigo (por exemplo, <code>127.0.0.1:8878</code>). Instale a app do DMG, importe o arquivo, confirme o conjunto de dados em Histórico e volte a autorizar as pastas e permissões do macOS necessárias. O arquivo só transfere o histórico de tráfego suportado, não definições, regras, permissões, sessões ou gravações HTTPS.</p>
 
       <h2 id="first-launch">Primeira abertura</h2>
       <p>As versões a partir da 0.1.6 são assinadas com um certificado Developer ID e notarizadas pela Apple, por isso a primeira abertura funciona sem mais nada. Pode
@@ -104,7 +106,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
         <tr><td><a href="#policies">Políticas</a></td><td>⌘8</td><td>Todas as políticas configuradas, se estão realmente em vigor e um histórico unificado de atividade só de leitura.</td></tr>
         <tr><td><a href="#sources">Origens</a></td><td>⌘9</td><td>Estado e recuperação do Coletor, canais opcionais de dispositivos e cobertura em três segmentos dedicados.</td></tr>
       </table>
-      <p>Os atalhos seguem a ordem visível da barra lateral e são iguais nas versões Developer ID e Mac App Store.</p>
+      <p>Os atalhos seguem a ordem visível da barra lateral.</p>
       <figure><div class="frame"><img src="{{root}}assets/screenshots/live.png" loading="lazy"
         alt="A vista Em direto: uma lista de aplicações com as suas taxas de envio e receção atuais e o destino mais ativo."></div>
         <figcaption class="caption">Em direto, a vista com que o Flowlight abre.</figcaption></figure>
@@ -263,20 +265,14 @@ open build/Build/Products/Release/Flowlight.app</pre>
         as que o fornecedor executa nos seus próprios servidores (pesquisa na web, execução de código) e os servidores MCP a que o fornecedor se liga em nome do agente
         (o <code>mcp_servers</code> da Anthropic, a ferramenta <code>mcp</code> da OpenAI), com o seu URL, token, definição de aprovação e ferramentas permitidas. Esse
         último grupo nunca aparece na sua rede, porque quem faz essas ligações é o fornecedor e não o seu Mac.</p>
-      <p><strong>A configuração Developer ID pode ser automática.</strong> Ative a inspeção HTTPS em <strong>Inspecionar</strong> e o Flowlight cria o seu
+      <p><strong>Configure a inspeção HTTPS.</strong> Ative a inspeção HTTPS em <strong>Inspecionar</strong> e o Flowlight cria o seu
         certificado. <strong>Abrir Terminal inspecionado</strong> inicia agentes de linha de comandos com as variáveis de proxy e o ambiente de certificados corretos;
         também pode confiar no certificado e deixar o Flowlight configurar um ficheiro PAC do sistema para as apps de secretária. Esse ficheiro volta a uma ligação
         direta sempre que o Flowlight não estiver a correr.</p>
-      <p><strong>A configuração Mac App Store mantém-se explícita.</strong> A app Store executa o seu proxy de loopback dentro da sandbox; Inspecionar cria uma autoridade P-256 nativa, com a chave guardada no porta-chaves,
-        mostra o endereço exato do proxy em <code>127.0.0.1</code> e revela o certificado público no Finder. Importe e torne esse certificado fidedigno manualmente,
-        e depois configure cada app para usar o proxy HTTP/HTTPS apresentado. A app Store nunca altera as definições de proxy ou de confiança do sistema, não reescreve a
-        configuração de outra app e não reinicia nem supervisiona outra app. A extensão de filtro de conteúdos usa a identidade do token de auditoria do macOS para o socket de
-        loopback ativo exato; se essa identidade não estiver disponível ou estiver obsoleta, a aplicação por app falha em aberto em vez de adivinhar.</p>
       <p>O Flowlight exclui da desencriptação a sua lista integrada de serviços da Apple e de gestores de palavras-passe (edite a lista em Configurar). As apps que fixam os seus certificados podem rejeitar o
         certificado do Flowlight; o Flowlight deteta-o e deixa-as passar encriptadas. Por predefinição, os valores dos cabeçalhos só são guardados quando o cabeçalho é um dos que permite,
         e todos os outros são substituídos pelo respetivo comprimento antes de algo ser guardado; os pedidos registados são mantidos durante o tempo que definir. <strong>Remover o certificado e os dados registados</strong> elimina
-        as chaves pertencentes ao Flowlight, os certificados gerados e tudo o que foi registado. Na versão Store, a autoridade pública que importou continua a ser sua;
-        Inspecionar indica que deve removê-la separadamente no Acesso às Chaves. A inspeção é apenas HTTP/1.1 (o Flowlight pede-o a ambos os lados) e não está disponível no modo de demonstração.</p>
+        as chaves pertencentes ao Flowlight, os certificados gerados e tudo o que foi registado. A inspeção é apenas HTTP/1.1 (o Flowlight pede-o a ambos os lados) e não está disponível no modo de demonstração.</p>
 
       <p><strong>O que a inspeção pode guardar.</strong> Os corpos registados são o que o Flowlight guarda de mais sensível e, até à 0.9.3,
         a única coisa que os protegia era um palpite sobre que cabeçalhos transportam credenciais. Um palpite tem a forma errada para isto: só
@@ -346,8 +342,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
 
       <h2 id="policies"><span id="rules"></span>Políticas</h2>
       <p><strong>Políticas</strong> reúne num só inventário todos os controlos que o Flowlight pode aplicar: regras comuns de permissão ou bloqueio, listas de
-        permissões dos agentes, pacotes geridos e, quando a inspeção HTTPS está disponível, proteções, simulações e reescritas de pedidos. As versões Developer ID
-        também incluem transformações de respostas; o produto Store não oferece scripts de transformação de respostas nem plugins de scripts. Cada linha distingue
+        permissões dos agentes, pacotes geridos e, quando a inspeção HTTPS está disponível, proteções, simulações e reescritas de pedidos. O Flowlight também suporta transformações de respostas e plugins de scripts. Cada linha distingue
         o estado configurado do efeito real: em aplicação, apenas a comunicar, a vigiar, à espera, agendada, em pausa, esgotada, a ser aplicada, a precisar de revisão,
         indisponível, incompatível ou com falha. Selecionar uma linha abre o editor contextual responsável por essa política; Políticas não substitui nem confunde os
         diferentes modelos de consentimento e persistência.</p>
@@ -381,8 +376,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
         recusar nada. Uma regra que a configuração atual não consegue aplicar di-lo na lista, em vez de ficar ali com ar de estar em vigor.</p>
       <p>A segunda vista é a <strong>Atividade</strong>, só de leitura: reúne numa única cronologia as decisões das regras comuns, as violações das listas de permissões,
         os eventos dos pacotes geridos e os efeitos distintos das políticas de inspeção. Baseia-se nos registos originais fidedignos em vez de reescrever o
-        histórico num único modelo genérico de eventos. As versões Store mantêm a atividade de proteções, simulações e reescritas de pedidos, omitindo apenas as
-        transformações de respostas e os efeitos dos plugins de scripts que o produto Store não consegue executar.</p>
+        histórico num único modelo genérico de eventos.</p>
 
       <p><strong>O que teria feito.</strong> Uma regra de bloqueio é fácil de escrever e assustadora de ligar, porque a primeira coisa
         que normalmente se aprende sobre uma delas é o que estragou — e aprende-se mais tarde, a partir de algo que falha noutro sítio.
@@ -567,8 +561,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
       <p>O Flowlight pergunta ao GitHub por uma nova versão na abertura e uma vez por dia, e <strong>Procurar atualizações…</strong> está nos menus da app
         e da barra de menus. <strong>Transferir</strong> obtém a imagem de disco para a pasta Transferências e verifica-a com o SHA-256 publicado da versão. Nada é instalado
         até que escolha: <strong>Sair e instalar</strong> fecha o Flowlight, substitui-o pela versão nova e volta a abri-lo, mantendo o seu histórico e as suas
-        definições. <strong>Instalar mais tarde</strong> deixa-o continuar a trabalhar. Se o Flowlight foi instalado com o <code>.pkg</code>, o macOS pede uma palavra-passe
-        de administrador para o substituir. Desative a procura nas <strong>Definições › Geral</strong>.</p>
+        definições. <strong>Instalar mais tarde</strong> deixa-o continuar a trabalhar. Desative a procura nas <strong>Definições › Geral</strong>.</p>
       <p>A atualizar à mão? Saia primeiro do Flowlight (ícone na barra de menus › Sair) e depois arraste a versão nova para a pasta Aplicações. O Finder não consegue substituir uma
         app que ainda está a correr e diz que o item está em uso.</p>
 

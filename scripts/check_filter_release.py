@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify Developer filter version continuity and both editions' release identities."""
+"""Verify Developer filter version continuity and the app and filter release identities."""
 
 import argparse
 from collections import defaultdict
@@ -20,6 +20,8 @@ SCHEME_FILE = f'{PROJECT}/xcshareddata/xcschemes/Flowlight.xcscheme'
 BOOTSTRAP_TAG = 'v0.18.12'
 BOOTSTRAP_COMMIT = '64c2d0a646369b41b7866f1891b4516f11fa79a6'
 BOOTSTRAP_PAIR = ('0.18.12', '96')
+DMG_ONLY_SINCE = (0, 19, 4)
+LAST_TESTFLIGHT_FILTER_BUILD = 105
 APP_ID = 'com.flowlight.app'
 FILTER_ID = f'{APP_ID}.filter'
 APP_KEYS = ('MARKETING_VERSION', 'CURRENT_PROJECT_VERSION')
@@ -32,8 +34,6 @@ BUILD = re.compile(r'[1-9][0-9]*')
 TARGETS = (
     ('Flowlight', 'Release', APP_ID),
     ('FlowlightExtension', 'Release', FILTER_ID),
-    ('FlowlightAppStore', 'AppStore', APP_ID),
-    ('FlowlightStoreExtension', 'AppStore', FILTER_ID),
 )
 
 
@@ -97,15 +97,24 @@ def release_baseline(pages, candidate, *, pr=False):
                 name = asset['name']
                 require(name not in names, f'{tag}: duplicate release asset {name!r}')
                 names[name] = asset
-            if 'Flowlight.dmg' not in names and not any(n.startswith('Flowlight-') and n.endswith('.pkg') for n in names):
+            # Historical releases could target a different distribution. Stable version tags from the
+            # DMG-only era are Developer releases; malformed assets must not select a stale baseline.
+            has_installers = 'Flowlight.dmg' in names or any(
+                n.startswith('Flowlight-') and n.endswith('.pkg') for n in names)
+            if not has_installers and not (tag.startswith('v') and VERSION.fullmatch(tag[1:])):
                 continue
             require(tag.startswith('v'), f'{tag!r}: invalid Developer release tag')
             number = version_number(tag[1:])
             if number < minimum or number > candidate_version or (number == candidate_version and not pr):
                 continue
-            expected = ('Flowlight.dmg', f'Flowlight-{tag[1:]}.pkg')
-            if any(name not in names for name in expected):
-                continue
+            if number >= DMG_ONLY_SINCE:
+                # These are the exact public assets produced by the verified release workflow.
+                expected = ('Flowlight.dmg', 'SHA256SUMS.txt', 'RELEASE-MANIFEST.json')
+                require(set(expected) == names.keys(), f'{tag}: unexpected DMG-only public asset set')
+            else:
+                expected = ('Flowlight.dmg', f'Flowlight-{tag[1:]}.pkg')
+                if any(name not in names for name in expected):
+                    continue
             for name in expected:
                 asset = names[name]
                 require(asset.get('state') == 'uploaded' and type(asset.get('size')) is int and asset['size'] > 0,
@@ -481,6 +490,10 @@ def compare(root, head, candidate, releases, *, pr=False, allow_historical=False
     new_pair, new_path, new_info = candidate.filter_identity()
     outcome = verify_transition(old_pair, new_pair, previous.projection(old_path, old_info),
                                 candidate.projection(new_path, new_info))
+    if version_number(tag[1:]) < DMG_ONLY_SINCE <= version_number(app[0]):
+        require(int(new_pair[1]) > LAST_TESTFLIGHT_FILTER_BUILD,
+                f'DMG-only Developer filter build {new_pair[1]} must exceed the last TestFlight filter build '
+                f'{LAST_TESTFLIGHT_FILTER_BUILD}')
     return f'{tag} {display(old_pair)} -> v{app[0]} {display(new_pair)}: {outcome}'
 
 
@@ -522,7 +535,7 @@ def check_settings(root, app, filter_pair, filter_keys):
         info = load_plist(path.read_bytes(), path)
         require(tuple(info.get(key) for key in PLIST_KEYS) == plist_refs(keys),
                 f'{target} ({configuration}) Info.plist does not use {" and ".join(keys)}')
-    return f'Effective Developer and Store settings match app {display(app)}, Developer filter {display(filter_pair)}'
+    return f'Effective Developer settings match app {display(app)}, Developer filter {display(filter_pair)}'
 
 
 def check_bundle(path, app, filter_pair):

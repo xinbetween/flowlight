@@ -2,7 +2,6 @@ name: Flowlight
 configs:
   Debug: debug
   Release: release
-  AppStore: release
 options:
   bundleIdPrefix: com.flowlight
   deploymentTarget:
@@ -15,19 +14,14 @@ settings:
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic
     ENABLE_HARDENED_RUNTIME: YES
-    MARKETING_VERSION: "0.19.3"
-    CURRENT_PROJECT_VERSION: "101"
-  configs:
-    AppStore:
-      DEVELOPMENT_TEAM: 38RJUJHKZS
+    MARKETING_VERSION: "0.19.4"
+    CURRENT_PROJECT_VERSION: "106"
 targets:
   Flowlight:
     type: application
     platform: macOS
     sources:
       - path: Flowlight
-        excludes:
-          - Info-AppStore.plist
       - Shared
     settings:
       base:
@@ -73,9 +67,6 @@ targets:
     platform: macOS
     sources:
       - path: FlowlightExtension
-        excludes:
-          - Info-AppStore.plist
-          - StoreFilterMain.swift
       - Shared
     settings:
       base:
@@ -87,78 +78,10 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         SKIP_INSTALL: YES
         # Advance this pair only when the shipped Developer filter inputs change.
-        FL_FILTER_SHORT_VERSION: "0.19.3"
-        FL_FILTER_BUILD: "101"
+        FL_FILTER_SHORT_VERSION: "0.19.4"
+        FL_FILTER_BUILD: "106"
     dependencies:
       - sdk: NetworkExtension.framework
-  FlowlightStoreExtension:
-    type: system-extension
-    platform: macOS
-    sources:
-      - path: FlowlightExtension
-        excludes:
-          - Info.plist
-          - main.swift
-      - Shared
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.flowlight.app.filter
-        PRODUCT_NAME: com.flowlight.app.filter
-        INFOPLIST_FILE: FlowlightExtension/Info-AppStore.plist
-        CODE_SIGN_ENTITLEMENTS: FlowlightExtension/FlowlightExtension-AppStore.entitlements
-        GENERATE_INFOPLIST_FILE: NO
-        SKIP_INSTALL: YES
-        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) APP_STORE"
-        SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
-    dependencies:
-      - sdk: NetworkExtension.framework
-  FlowlightAppStore:
-    type: application
-    platform: macOS
-    sources:
-      - path: Flowlight
-        excludes:
-          - Info.plist
-          - Resources/bpf-access.sh
-      - Shared
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.flowlight.app
-        PRODUCT_NAME: Flowlight
-        SWIFT_MODULE_NAME: Flowlight
-        INFOPLIST_FILE: Flowlight/Info-AppStore.plist
-        CODE_SIGN_ENTITLEMENTS: Flowlight/Flowlight-AppStore.entitlements
-        GENERATE_INFOPLIST_FILE: NO
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) APP_STORE"
-        SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
-    dependencies:
-      - target: FlowlightStoreExtension
-        embed: true
-        codeSign: true
-        copy:
-          destination: plugins
-          subpath: ../Library/SystemExtensions
-      - sdk: libsqlite3.tbd
-      - sdk: NetworkExtension.framework
-      - sdk: CoreMediaIO.framework
-      - sdk: SystemExtensions.framework
-  FlowlightStoreTests:
-    type: bundle.unit-test
-    platform: macOS
-    sources:
-      - FlowlightStoreTests
-      - FlowlightTests/HistoryArchiveTests.swift
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.flowlight.app.store-tests
-        GENERATE_INFOPLIST_FILE: YES
-        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Flowlight.app/Contents/MacOS/Flowlight"
-        BUNDLE_LOADER: "$(TEST_HOST)"
-        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) APP_STORE"
-        SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
-    dependencies:
-      - target: FlowlightAppStore
   FlowlightTests:
     type: bundle.unit-test
     platform: macOS
@@ -209,14 +132,3 @@ schemes:
     test:
       targets:
         - FlowlightUITests
-  Flowlight App Store:
-    build:
-      targets:
-        FlowlightAppStore: all
-        FlowlightStoreTests: [test]
-    test:
-      config: Debug
-      targets:
-        - FlowlightStoreTests
-    archive:
-      config: AppStore

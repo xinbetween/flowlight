@@ -76,7 +76,7 @@
   <section class="page-head"><div class="wrap">
     <p class="eyebrow">문서</p>
     <h1>Flowlight 사용하기</h1>
-    <p class="lede">첫 실행부터 에이전트 규칙 조정까지 전부. Flowlight 0.19.3, macOS 15 이상.</p>
+    <p class="lede">첫 실행부터 에이전트 규칙 조정까지 전부. Flowlight 0.19.4, macOS 15 이상.</p>
   </div></section>
   <div class="wrap prose-wrap">
     <nav class="toc" aria-label="이 페이지 안에서">
@@ -84,7 +84,7 @@
         <summary>이 페이지 안에서</summary>
         <div class="toc-group">
           <strong>시작하기</strong>
-          <a href="#install">설치</a><a href="#first-launch">첫 실행</a>
+          <a href="#install">설치</a><a href="#switching-from-store">이전 빌드에서 전환</a><a href="#first-launch">첫 실행</a>
           <a href="#hostnames">호스트 이름</a><a href="#language">언어</a>
         </div>
         <div class="toc-group">
@@ -124,13 +124,15 @@
         <li>Homebrew로. 나중에 업그레이드할 때도 같은 명령을 씁니다:
           <p class="brew"><code>brew install --cask xinbetween/tap/flowlight</code><button type="button" class="copy" data-copy="brew install --cask xinbetween/tap/flowlight">복사</button></p></li>
         <li>또는 <a href="https://github.com/xinbetween/flowlight/releases/latest/download/Flowlight.dmg">Flowlight.dmg</a>를 내려받아 열고 Flowlight를 응용 프로그램으로 드래그하세요.</li>
-        <li>설치 프로그램이 편하다면, 모든 <a href="https://github.com/xinbetween/flowlight/releases/latest">릴리스</a>에 <code>.pkg</code>도 함께 있습니다.</li>
         <li>소스에서 빌드하려면 Xcode 16 이상과 <code>xcodegen</code>이 필요합니다:</li>
       </ol>
 <pre>brew install xcodegen
 git clone https://github.com/xinbetween/flowlight.git &amp;&amp; cd flowlight
 xcodegen generate &amp;&amp; scripts/build-local.sh
 open build/Build/Products/Release/Flowlight.app</pre>
+
+      <h2 id="switching-from-store">Mac App Store 또는 TestFlight 빌드에서 전환</h2>
+      <p>0.19.4부터 서명과 공증을 받은 Developer ID DMG가 유일한 설치 프로그램입니다. Homebrew도 같은 DMG를 사용합니다. 전환하기 전에 기존 앱의 <strong>설정 › 데이터 및 개인 정보 보호</strong>에서 트래픽 기록을 내보내고 기존 앱의 컨테이너 밖에 저장하세요. 기존 앱에서 검사를 끄고 종료한 뒤 이전 프록시(예: <code>127.0.0.1:8878</code>)를 가리키는 수동 경로를 제거하세요. DMG에서 앱을 설치하고 아카이브를 가져온 뒤 기록에서 데이터 세트를 확인하세요. 계속 사용할 폴더와 필요한 macOS 권한을 다시 승인하세요. 아카이브에는 지원되는 트래픽 기록만 포함되며 설정, 규칙, 권한, 세션 또는 HTTPS 기록은 포함되지 않습니다.</p>
 
       <h2 id="first-launch">첫 실행</h2>
       <p>0.1.6부터의 릴리스는 Developer ID 인증서로 서명되고 Apple의 공증을 받으므로 첫 실행이 그냥 됩니다. 직접 확인할 수도
@@ -172,7 +174,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
         <tr><td><a href="#policies">정책</a></td><td>⌘8</td><td>설정된 모든 정책과 실제 적용 상태, 그리고 하나로 모은 읽기 전용 활동 기록.</td></tr>
         <tr><td><a href="#sources">소스</a></td><td>⌘9</td><td>컬렉터 상태와 복구, 선택형 기기 채널, 포착 범위를 세 개의 집중된 구역에서 봅니다.</td></tr>
       </table>
-      <p>단축키는 보이는 사이드바 순서를 따르며 Developer ID 빌드와 Mac App Store 빌드에서 같습니다.</p>
+      <p>단축키는 보이는 사이드바 순서를 따릅니다.</p>
       <figure><div class="frame"><img height="994" width="1600" src="../../assets/screenshots/live.png?v=ad537482" loading="lazy"
         alt="실시간 뷰: 앱 목록에 각각의 현재 보내기·받기 속도와 가장 바쁜 목적지가 함께 나열되어 있습니다."></div>
         <figcaption class="caption">실시간, Flowlight가 처음 여는 화면.</figcaption></figure>
@@ -327,19 +329,13 @@ open build/Build/Products/Release/Flowlight.app</pre>
         자기 서버에서 돌리는 도구(웹 검색, 코드 실행), 그리고 제공업체가 에이전트를 대신해 연결하는 MCP 서버
         (Anthropic의 <code>mcp_servers</code>, OpenAI의 <code>mcp</code> 도구)의 URL과 토큰, 승인 설정, 허용된 도구까지요. 마지막
         묶음은 내 네트워크에 전혀 나타나지 않습니다. 그 연결을 만드는 것은 내 Mac이 아니라 제공업체이기 때문입니다.</p>
-      <p><strong>Developer ID 설정은 자동으로 할 수 있습니다.</strong> <strong>검사</strong>에서 HTTPS 검사를 켜면 Flowlight가 인증서를 만듭니다.
+      <p><strong>HTTPS 검사 설정.</strong> <strong>검사</strong>에서 HTTPS 검사를 켜면 Flowlight가 인증서를 만듭니다.
         <strong>검사 터미널 열기</strong>는 올바른 프록시 변수와 인증서 환경을 적용해 명령줄 에이전트를 시작합니다. 인증서를 신뢰하도록 설정하고,
         데스크톱 앱을 위한 시스템 PAC 파일을 Flowlight가 구성하게 할 수도 있습니다. 이 파일은 Flowlight가 실행되지 않을 때 직접 연결로 되돌아갑니다.</p>
-      <p><strong>Mac App Store 설정은 사용자가 명시적으로 진행합니다.</strong> Store 앱은 샌드박스 안에서 루프백 프록시를 실행하고, 검사는 키체인에 키를 보관하는 네이티브 P-256 인증 기관을 만들고,
-        정확한 <code>127.0.0.1</code> 프록시 주소를 표시하며 Finder에서 공개 인증서를 보여 줍니다. 사용자가 직접 인증서를 가져와 신뢰하도록 설정한 뒤,
-        각 앱에 표시된 HTTP/HTTPS 프록시를 명시적으로 구성해야 합니다. Store 앱은 시스템 프록시나 신뢰 설정을 바꾸거나, 다른 앱의 설정을 다시 쓰거나,
-        다른 앱을 재시작하거나 감독하지 않습니다. 콘텐츠 필터 확장은 정확한 현재 루프백 소켓에 macOS가 붙인 감사 토큰 신원을 사용합니다.
-        신원을 얻을 수 없거나 오래된 경우 앱별 적용은 추측하지 않고 페일 오픈됩니다.</p>
       <p>Flowlight는 내장된 Apple 서비스와 암호 관리자 목록을 복호화에서 제외합니다(목록은 설정 화면에서 수정할 수 있습니다). 인증서를
         고정하는 앱은 Flowlight 인증서를 거부할 수 있는데, Flowlight가 이를 알아채고 암호화된 채로 통과시킵니다. 기본값에서는 헤더 값이 그 헤더를
         직접 허용했을 때만 보관되고, 그 밖의 값은 모두 저장되기 전에 그 길이 값으로 대체됩니다. 기록된 요청은 직접 정한 기간만큼 보관합니다.
-        <strong>인증서 및 기록된 데이터 제거</strong>는 Flowlight 소유 키와 생성된 인증서, 기록된 모든 것을 삭제합니다. Store 버전에서 사용자가 가져온 공개 인증 기관은 사용자 소유로 남으므로,
-        검사의 안내에 따라 키체인 접근에서 별도로 제거해야 합니다. 검사는 HTTP/1.1만 지원하며(Flowlight가 양쪽에 그것을 요청합니다) 데모 모드에서는 쓸 수 없습니다.</p>
+        <strong>인증서 및 기록된 데이터 제거</strong>는 Flowlight 소유 키와 생성된 인증서, 기록된 모든 것을 삭제합니다. 검사는 HTTP/1.1만 지원하며(Flowlight가 양쪽에 그것을 요청합니다) 데모 모드에서는 쓸 수 없습니다.</p>
 
       <p><strong>검사가 보관할 수 있는 것.</strong> 기록된 본문은 Flowlight가 보관하는 가장 민감한 데이터이고, 0.9.3까지 그것을
         지키는 것은 어떤 헤더가 자격 증명을 실어 나르는지에 대한 추측뿐이었습니다. 이 일에 추측은 애초에 모양이 맞지 않습니다.
@@ -409,8 +405,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
 
       <h2 id="policies"><span id="rules"></span>정책</h2>
       <p><strong>정책</strong>은 Flowlight가 적용할 수 있는 모든 제어를 한데 모은 목록입니다. 일반 허용·차단 규칙, 에이전트 허용 목록,
-        관리형 팩, 그리고 HTTPS 검사를 사용할 수 있을 때는 가드레일, 모의 응답, 요청 다시 쓰기까지 포함합니다. Developer ID 빌드에는 응답 변환도
-        들어가지만 Store 제품은 응답 변환 스크립트와 스크립트 플러그인을 제공하지 않습니다. 각 행은 설정된 상태와 실제 효력을 구분해 적용 중,
+        관리형 팩, 그리고 HTTPS 검사를 사용할 수 있을 때는 가드레일, 모의 응답, 요청 다시 쓰기까지 포함합니다. 응답 변환과 스크립트 플러그인도 지원합니다. 각 행은 설정된 상태와 실제 효력을 구분해 적용 중,
         보고만 함, 감시 중, 대기 중, 예약됨, 일시 중지, 사용 완료, 적용 중, 검토 필요, 사용 불가, 호환되지 않음, 실패를 표시합니다. 행을 선택하면
         그 정책을 관리하는 원래 편집기가 열립니다. 정책 화면이 서로 다른 동의 방식과 저장 방식을 대신하거나 뒤섞지는 않습니다.</p>
       <p>허용 목록은 에이전트 하나가 어디까지 갈 수 있는지에 대한 이야기입니다. 일반 <strong>규칙</strong>은 그것의 일반형입니다.
@@ -442,8 +437,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
         소켓 대신 에이전트가 읽을 수 있는 상태 코드로 답할 수 있습니다. nettop 샘플러는 아무것도 거부하지 못합니다. 현재 설정으로
         실행할 수 없는 규칙은 적용된 척 앉아 있지 않고 목록에서 그렇다고 밝힙니다.</p>
       <p>두 번째 뷰는 읽기 전용 <strong>활동</strong>입니다. 일반 규칙 판정, 허용 목록 위반, 관리형 팩 이벤트, 검사 정책 고유의 효과를
-        하나의 시간순 기록으로 모읍니다. 기존의 원본 기록을 그대로 연결해 보여 줄 뿐, 기록을 하나의 일반 이벤트 형식으로 다시 쓰지 않습니다.
-        Store 빌드도 가드레일, 모의 응답, 요청 다시 쓰기 활동은 유지합니다. Store 제품이 실행할 수 없는 응답 변환과 스크립트 플러그인 효과만 빠집니다.</p>
+        하나의 시간순 기록으로 모읍니다. 기존의 원본 기록을 그대로 연결해 보여 줄 뿐, 기록을 하나의 일반 이벤트 형식으로 다시 쓰지 않습니다.</p>
 
       <p><strong>이 규칙이 했을 일.</strong> 차단 규칙은 쓰기는 쉽고 켜기는 무섭습니다. 어떤 규칙에 대해 보통 가장 먼저 알게 되는 것은
         그것이 무엇을 망가뜨렸는지이고, 그것도 나중에 다른 어딘가에서 무언가가 실패할 때 알게 되기 때문입니다. 규칙 편집기는 그 질문에
@@ -625,8 +619,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
       <p>Flowlight는 실행할 때와 하루에 한 번 GitHub에 새 릴리스가 있는지 확인하고, 앱 메뉴와 메뉴 막대 메뉴에
         <strong>업데이트 확인…</strong>이 있습니다. <strong>다운로드</strong>는 디스크 이미지를 다운로드 폴더로 받아 릴리스에 공개된
         SHA-256과 맞춰 봅니다. 사용자가 고르기 전까지는 아무것도 설치되지 않습니다. <strong>종료 후 설치</strong>는 Flowlight를 닫고
-        새 버전으로 바꾼 뒤 다시 열며, 기록과 설정은 그대로 유지합니다. <strong>나중에 설치</strong>를 고르면 계속 작업할 수 있습니다.
-        Flowlight를 <code>.pkg</code>로 설치했다면 macOS가 교체를 위해 관리자 암호를 묻습니다. 이 확인은
+        새 버전으로 바꾼 뒤 다시 열며, 기록과 설정은 그대로 유지합니다. <strong>나중에 설치</strong>를 고르면 계속 작업할 수 있습니다. 이 확인은
         <strong>설정 › 일반</strong>에서 끌 수 있습니다.</p>
       <p>직접 업데이트하시겠습니까? 먼저 Flowlight를 종료하고(메뉴 막대 아이콘 › 종료) 새 버전을 응용 프로그램으로 드래그하세요.
         Finder는 아직 실행 중인 앱을 교체할 수 없고, 항목이 사용 중이라고 알려줍니다.</p>
@@ -733,7 +726,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
     </div>
     <div class="legal">
       <span>© 2026 Flowlight 기여자들. Flowlight는 <a href="https://github.com/xinbetween/flowlight/blob/main/LICENSE">GNU General Public License v3.0</a> 아래 배포되는 자유 소프트웨어입니다.</span>
-      <span>버전 0.19.3 · Apple 및 이 사이트에 언급된 어떤 AI 제공업체와도 무관합니다.</span>
+      <span>버전 0.19.4 · Apple 및 이 사이트에 언급된 어떤 AI 제공업체와도 무관합니다.</span>
     </div>
   </div>
 </footer>

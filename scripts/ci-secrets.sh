@@ -1,19 +1,27 @@
 #!/bin/zsh
 # Puts the signing inputs .github/workflows/release.yml's preparation job needs into GitHub Actions secrets.
 #
-#   scripts/ci-secrets.sh
+#   scripts/ci-secrets.sh                       # current DMG distribution
+#   scripts/ci-secrets.sh --legacy-installer    # also refresh pre-0.19.4 PKG signing inputs
 #
-# It reads the two .p12 certificate exports, the two provisioning profiles and the App Store Connect key you point
-# it at, and uploads each with `gh secret set`. File contents are piped straight to gh and never printed.
+# It reads the Developer ID Application .p12 certificate export, the two provisioning profiles and your chosen
+# notarization credentials, then uploads them with `gh secret set`. File contents are never printed.
 #
-# They go into the `release` preparation environment, not the repository, so only the tag-push preparation job can
-# read them. RELEASE_ACTORS, the authenticated RELEASE_REVIEWERS comment receipt, and the environment's v* tag policy
+# They go into the `release` preparation environment, not the repository. RELEASE_ACTORS, the authenticated RELEASE_REVIEWERS comment receipt, and the environment's v* tag policy
 # gate that job; the environment currently has no human reviewer. Anyone who can change those controls can sign software
 # as you. Revoke the identities in Apple's developer
 # portal if that stops being acceptable. Publication uses a separate `release-publish` environment with no signing input;
 # the post-publication Homebrew job returns to `release` only for its separately referenced TAP_TOKEN.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+legacy_installer=false
+if [[ ${1:-} == --legacy-installer && $# == 1 ]]; then
+  legacy_installer=true
+elif (( $# )); then
+  echo "Usage: scripts/ci-secrets.sh [--legacy-installer]" >&2
+  exit 2
+fi
 
 REPO="${REPO:-xinbetween/flowlight}"
 ENVIRONMENT="${ENVIRONMENT:-release}"
@@ -31,28 +39,36 @@ gh api "repos/$REPO/environments/$ENVIRONMENT" >/dev/null 2>&1 || {
 echo
 
 APP_ID=$(security find-identity -v -p codesigning | grep "Developer ID Application" | head -1 | sed 's/.*"\(.*\)"/\1/')
-INSTALLER_ID=$(security find-identity -v | grep "Developer ID Installer" | head -1 | sed 's/.*"\(.*\)"/\1/')
 [[ -n "$APP_ID" ]] || { echo "No Developer ID Application identity in the keychain." >&2; exit 1; }
-[[ -n "$INSTALLER_ID" ]] || { echo "No Developer ID Installer identity in the keychain." >&2; exit 1; }
+if $legacy_installer; then
+  INSTALLER_ID=$(security find-identity -v | grep "Developer ID Installer" | head -1 | sed 's/.*"\(.*\)"/\1/')
+  [[ -n "$INSTALLER_ID" ]] || { echo "No Developer ID Installer identity in the keychain." >&2; exit 1; }
+fi
 TEAM_ID=$(print -r -- "$APP_ID" | sed 's/.*(\(.*\))/\1/')
 echo "Signing identity: $APP_ID"
-echo "Installer identity: $INSTALLER_ID"
+if $legacy_installer; then echo "Historical installer identity: $INSTALLER_ID"; fi
 echo "Team: $TEAM_ID"
 echo
 
 # Keychain Access is the only reliable way to get one identity out: `security export` takes every identity at
 # once and can't be told which, and exporting the lot would put more key material in CI than the release needs.
-echo "Export both certificates from Keychain Access, giving them the same password:"
+echo "Export the Developer ID certificate from Keychain Access:"
 echo "  1. Open Keychain Access and click the My Certificates tab — not All Items. Export is only offered there,"
 echo "     because only that view pairs a certificate with its private key."
 echo "  2. Select \"Developer ID Application: …\", then File › Export Items… and save a .p12."
-echo "  3. Do the same for \"Developer ID Installer: …\"."
 APP_P12=$(ask "  Path to the Developer ID Application .p12: ")
-INSTALLER_P12=$(ask "  Path to the Developer ID Installer .p12: ")
-printf '  Password you gave them: ' >&2
+certificates=("$APP_P12")
+if $legacy_installer; then
+  echo "Export the Developer ID Installer certificate with the same password for historical PKG preparation."
+  INSTALLER_P12=$(ask "  Path to the Developer ID Installer .p12: ")
+  certificates+=("$INSTALLER_P12")
+else
+  echo "If you still prepare historical PKGs and are changing the shared certificate password, use --legacy-installer."
+fi
+printf '  Certificate export password: ' >&2
 read -rs P12_PASSWORD; echo >&2
 # Not `path`: in zsh that name is tied to PATH, and assigning it empties the command search path.
-for file in "$APP_P12" "$INSTALLER_P12"; do
+for file in "${certificates[@]}"; do
   expanded="${file/#\~/$HOME}"
   [[ -s "$expanded" ]] || { echo "No file at $expanded" >&2; exit 1; }
 done
@@ -75,9 +91,9 @@ check_password() {
   return $result
 }
 
-if ! check_password "$APP_P12" "$INSTALLER_P12"; then
+if ! check_password "${certificates[@]}"; then
   echo >&2
-  echo "That password didn't open one of them. If you're sure it's right, this check may simply be wrong about" >&2
+  echo "That password did not open a certificate export. If you're sure it's right, this check may be wrong about" >&2
   echo "your files — the upload itself doesn't depend on it." >&2
   CONTINUE=$(ask "  Upload anyway? [y/N]: ")
   [[ "$CONTINUE" == [yY]* ]] || exit 1
@@ -163,7 +179,6 @@ set_file()   { base64 < "${2/#\~/$HOME}" | tr -d '\n' | gh secret set "$1" --rep
 echo
 echo "Uploading:"
 set_file   APP_CERTIFICATE_P12       "$APP_P12"
-set_file   INSTALLER_CERTIFICATE_P12 "$INSTALLER_P12"
 set_secret CERTIFICATE_PASSWORD      "$P12_PASSWORD"
 set_file   APP_PROVISIONING_PROFILE  "$APP_PROFILE_PATH"
 set_file   EXT_PROVISIONING_PROFILE  "$EXT_PROFILE_PATH"
@@ -178,7 +193,10 @@ else
 fi
 set_secret TEAM_ID                   "$TEAM_ID"
 set_secret DMG_SIGN_IDENTITY         "$APP_ID"
-set_secret INSTALLER_IDENTITY        "$INSTALLER_ID"
+if $legacy_installer; then
+  set_file   INSTALLER_CERTIFICATE_P12 "$INSTALLER_P12"
+  set_secret INSTALLER_IDENTITY        "$INSTALLER_ID"
+fi
 
 echo
 echo "TAP_TOKEN completes the automated release: use a fine-grained token with Contents: write on"

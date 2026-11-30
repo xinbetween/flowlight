@@ -39,7 +39,6 @@ class PathPolicyTests(unittest.TestCase):
             "FlowlightTests/HelpTests.swift",
             "Shared/RulePack.swift",
             "project.yml",
-            "packaging/app-store/screenshots/macos/01-connections.png",
             "rule-packs/official-source.json",
             "site/packs/v1/official.json",
             "docs/packs/v1/official.json",
@@ -105,7 +104,7 @@ class RepositoryTests(unittest.TestCase):
         self.assertFalse(result.app)
         self.assertFalse(result.python)
         self.assertFalse(result.actions)
-        self.assertEqual(result.schema, "flowlight-review-v3")
+        self.assertEqual(result.schema, "flowlight-review-v4")
         self.assertEqual(result.app_fingerprint, before)
 
     def test_site_python_change_routes_python_without_app_or_actions(self):

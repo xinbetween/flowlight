@@ -43,12 +43,6 @@ struct CaptureEnforcementAvailability {
 final class LiveAgentPolicies: @unchecked Sendable {
     private let lock = NSLock()
     private var policies: [AgentPolicy] = []
-    #if APP_STORE
-    private var suspended = false
-
-    func setSuspended(_ value: Bool) { lock.withLock { suspended = value } }
-    var isSuspended: Bool { lock.withLock { suspended } }
-    #endif
 
     func replace(_ values: [AgentPolicy]) {
         lock.lock()
@@ -58,9 +52,6 @@ final class LiveAgentPolicies: @unchecked Sendable {
 
     func resolve(identities: [String]) -> AgentPolicy? {
         lock.lock(); defer { lock.unlock() }
-        #if APP_STORE
-        guard !suspended else { return nil }
-        #endif
         return AgentPolicy.resolve(policies, identities: identities.filter { !$0.isEmpty })
     }
 }
@@ -134,7 +125,7 @@ final class TrafficMonitor: ObservableObject {
     /// Set when the chosen capture source cannot work on this Mac, with an explanation. Nil when it's fine.
     @Published private(set) var captureWarning: String?
     /// The selected extension exhausted its recovery ladder or hit an update barrier. This never changes the
-    /// saved source selection. The Store sampler runs only when the outage qualifies for automatic fallback.
+    /// saved source selection.
     @Published private(set) var extensionFellBack = false
     /// Ground-truth held-copy evidence can arrive before or after the reconnect ladder's version probe.
     private var heldCopiesExpectedVersion: String?
@@ -213,14 +204,6 @@ final class TrafficMonitor: ObservableObject {
     private let catalogTransportInjected: Bool
     private var source: TrafficSource?
     private var sourceRun: UUID?
-    #if APP_STORE
-    private var storeFallback = ExtensionRecovery.StoreFallback()
-    /// Keep sampling during a reconnect probe. Only exact registration and provider health end the handoff.
-    @Published private(set) var storeSamplerActive = false
-    private var storeSampler: (source: TrafficSource, run: UUID)?
-    private var storeVersionProbe: UUID?
-    private var storeRetryLadderExhausted = false
-    #endif
     private var timers: [Timer] = []
 
     private var windows = WindowVisibility()
@@ -266,11 +249,7 @@ final class TrafficMonitor: ObservableObject {
         LocalRiskSettings.registerDefaults()
         InspectionBudget.registerDefaults()
         DemoData.prepareUITestDefaults()
-        #if APP_STORE
-        let defaultMode = CaptureMode.networkExtension
-        #else
         let defaultMode = CaptureMode.nettop
-        #endif
         mode = captureDefaults.string(forKey: AnomalySettings.Keys.captureMode).flatMap(CaptureMode.init(rawValue:)) ?? defaultMode
         self.captureDefaults = captureDefaults
         self.trafficSourceFactory = trafficSourceFactory
@@ -356,7 +335,7 @@ final class TrafficMonitor: ObservableObject {
             store: advisories,
             bundledCatalog: {
                 // Xcode may flatten a resource-group folder into Resources. Accept both layouts so the
-                // signed bundled snapshot is available in local/demo and App Store products alike.
+                // signed bundled snapshot is also available in local and demo builds.
                 guard let url = Bundle.main.url(forResource: "advisories", withExtension: "json", subdirectory: "Advisories")
                     ?? Bundle.main.url(forResource: "advisories", withExtension: "json") else {
                     throw AdvisoryCatalogPersistenceError.invalidCatalogID
@@ -495,17 +474,11 @@ final class TrafficMonitor: ObservableObject {
         // The proxy reads one lock-backed publication for rules and one for the extension-committed pack generation.
         inspection.requestRules = { [live = rules.live] in live.requestRules() }
         inspection.requestRuleGeneration = { [live = rules.live] in live.currentGeneration }
-        inspection.flowRuleDecision = { [live = rules.live, liveAgentPolicies] facts in
-            #if APP_STORE
-            if liveAgentPolicies.isSuspended { return .init(paused: true, decision: .none, externalClaim: nil) }
-            #endif
-            return live.flowDecision(facts)
+        inspection.flowRuleDecision = { [live = rules.live] facts in
+            live.flowDecision(facts)
         }
-        inspection.previewFlowRuleDecision = { [live = rules.live, liveAgentPolicies] facts in
-            #if APP_STORE
-            if liveAgentPolicies.isSuspended { return .init(paused: true, decision: .none, externalClaim: nil) }
-            #endif
-            return live.previewFlowDecision(facts)
+        inspection.previewFlowRuleDecision = { [live = rules.live] facts in
+            live.previewFlowDecision(facts)
         }
         inspection.claimFlowRule = { [liveRuleClaims] claim, completion in
             liveRuleClaims.claim(claim, completion: completion)
@@ -520,27 +493,6 @@ final class TrafficMonitor: ObservableObject {
                 rules?.retireBoundedClaim(claim, completion: completion) ?? completion(false)
             }
         }
-        #if APP_STORE
-        inspection.trustedProxyOwner = { [weak self] clientAddress, clientPort, proxyPort, completion in
-            Task { @MainActor in
-                guard let source = self?.source as? ExtensionTrafficSource else {
-                    completion(nil)
-                    return
-                }
-                source.resolveInspectionProxyClient(
-                    clientAddress: clientAddress,
-                    clientPort: clientPort,
-                    proxyPort: proxyPort,
-                    completion: completion
-                )
-            }
-        }
-        inspection.publishProxyPort = { [weak self] port in
-            Task { @MainActor in
-                (self?.source as? ExtensionTrafficSource)?.setInspectionProxyPort(port)
-            }
-        }
-        #endif
         inspection.rulePackMatch = { [liveRulePacks] host, bundleID in
             liveRulePacks.match(host: host, bundleID: bundleID)
         }
@@ -581,12 +533,8 @@ final class TrafficMonitor: ObservableObject {
         Notifier.configure()
         // Either kind of notification needs permission: anomaly alerts, or "a new version is available".
         let defaults = UserDefaults.standard
-        #if APP_STORE
-        let wantsNotifications = defaults.bool(forKey: AnomalySettings.Keys.notifications)
-        #else
         let wantsNotifications = defaults.bool(forKey: AnomalySettings.Keys.notifications)
             || defaults.bool(forKey: UpdateChecker.Keys.automatic)
-        #endif
         if wantsNotifications { Notifier.requestAuthorization() }
         // Establish the signed catalog before loading saved consent and exceptions. Starting capture waits for both,
         // so a corrupt higher cache can never briefly enforce bundled content, and enabled packs never omit exceptions.
@@ -605,7 +553,6 @@ final class TrafficMonitor: ObservableObject {
                 self.schedulePostStartDatabaseWork()
             }
         }
-        #if !APP_STORE
         updatePacketCapture()
         // Not yet: the first thing someone sees should be their own traffic, not a request for a password.
         // Hostnames are a refinement, and the offer explains itself better once there are rows on screen to
@@ -613,7 +560,6 @@ final class TrafficMonitor: ObservableObject {
         timers.append(Timer.scheduledTimer(withTimeInterval: Self.onboardingDelay, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.offerCaptureSetupIfNeeded() }
         })
-        #endif
         timers.append(Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tickLive() }
         })
@@ -623,10 +569,8 @@ final class TrafficMonitor: ObservableObject {
         timers.append(Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                #if !APP_STORE
                 self.sniffer.refreshInterface()
                 if self.captureState == .noPermission { self.updatePacketCapture() }
-                #endif
             }
         })
     }
@@ -656,10 +600,6 @@ final class TrafficMonitor: ObservableObject {
     /// and says so as it goes; this is for when someone has just fixed something and doesn't want to wait for it,
     /// and for starting over after it has given up and handed capture to the sampler.
     func reconnectSource() {
-        #if APP_STORE
-        // Refresh and filter lifecycle callbacks must leave a selected sampler running.
-        guard mode == .networkExtension else { return }
-        #endif
         if let manager = ExtensionManager.current, mode == .networkExtension, !manager.state.allowsFilterChanges {
             return
         }
@@ -667,15 +607,9 @@ final class TrafficMonitor: ObservableObject {
         // again even if it had given up earlier in this session.
         extensionRetry?.cancel()
         extensionRetryAttempt = 0
-        #if !APP_STORE
         extensionFellBack = false
-        #endif
         extensionOutageObserved = false
-        #if APP_STORE
-        if !storeSamplerActive { status = L("Reconnecting…") }
-        #else
         status = L("Reconnecting…")
-        #endif
         startSource()
     }
 
@@ -684,37 +618,16 @@ final class TrafficMonitor: ObservableObject {
 
     private func scheduleExtensionRetry() {
         extensionRetry?.cancel()
-        #if APP_STORE
-        guard storeRetryDecision != .stop else { return }
-        #endif
         let delay = ExtensionRecovery.outerRetryDelay(attempt: extensionRetryAttempt)
         extensionRetryAttempt += 1
         extensionRetry = Task { [weak self] in
             try? await Task.sleep(for: .seconds(delay))
             guard !Task.isCancelled, let self, self.mode == .networkExtension, self.extensionFellBack else { return }
-            #if APP_STORE
-            switch self.storeRetryDecision {
-            case .stop: return
-            case .wait: self.scheduleExtensionRetry(); return
-            case .reconnect: break
-            }
-            #else
             self.extensionFellBack = false
-            #endif
             self.startSource()
         }
     }
 
-    #if APP_STORE
-    private var storeRetryDecision: ExtensionRecovery.StoreRetry {
-        guard let manager = ExtensionManager.current else { return .stop }
-        let decision = ExtensionRecovery.StoreRetry.afterOutage(
-            state: manager.state, blocked: manager.blocker != nil,
-            hasUpdateIncident: extensionUpdateIncident != nil
-        )
-        return decision == .reconnect && storeVersionProbe != nil ? .wait : decision
-    }
-    #endif
 
     func setMode(_ newMode: CaptureMode) {
         captureDefaults.set(newMode.rawValue, forKey: AnomalySettings.Keys.captureMode)
@@ -724,13 +637,6 @@ final class TrafficMonitor: ObservableObject {
         extensionRetryAttempt = 0
         extensionFellBack = false
         extensionOutageObserved = false
-        #if APP_STORE
-        storeFallback.revoke()
-        storeVersionProbe = nil
-        storeRetryLadderExhausted = false
-        stopStoreSampler()
-        liveAgentPolicies.setSuspended(false)
-        #endif
         if newMode != .networkExtension { clearExtensionUpdateIncident() }
         startSource()
     }
@@ -740,9 +646,6 @@ final class TrafficMonitor: ObservableObject {
     /// A fallback counts as not being on the extension, or the Rules screen would promise enforcement that the
     /// sampler running in its place cannot carry out.
     var canBlock: Bool {
-        #if APP_STORE
-        guard extensionProviderHealthy, !liveAgentPolicies.isSuspended else { return false }
-        #endif
         return CaptureEnforcementAvailability.canBlock(
             mode: mode,
             extensionFellBack: extensionFellBack,
@@ -756,24 +659,12 @@ final class TrafficMonitor: ObservableObject {
     /// Coverage describes the collector that's active now, independently of the recorded time range.
     var coverageCapture: AppCoverage.Capture {
         if DemoData.isEnabled { return .demo }
-        #if APP_STORE
-        return ExtensionRecovery.StoreFallback.coverage(
-            mode: mode, filterHealthy: extensionProviderHealthy, fallbackActive: storeSamplerActive,
-            isReceiving: isReceiving
-        )
-        #else
         if mode == .nettop { return .sampler }
         return extensionFellBack || !ExtensionManager.isEntitled ? .fellBack : .filter
-        #endif
     }
 
     /// Passive hostname capture is only needed for the nettop source; the extension sees payloads itself.
     func updatePacketCapture() {
-        #if APP_STORE
-        sniffer.stop()
-        captureState = .stopped
-        return
-        #else
         let onSampler = mode == .nettop || extensionFellBack
         let wanted = !DemoData.isEnabled && onSampler && UserDefaults.standard.bool(forKey: AnomalySettings.Keys.packetCapture)
         if wanted {
@@ -783,7 +674,6 @@ final class TrafficMonitor: ObservableObject {
             sniffer.stop()
         }
         captureState = sniffer.state
-        #endif
     }
 
     /// How long the first run is left alone before hostname setup is offered.
@@ -834,21 +724,12 @@ final class TrafficMonitor: ObservableObject {
             inspectionRulePacksReady = false
             attachInspectionWhenPolicyStateIsReady()
         }
-        #if APP_STORE
-        if mode == .networkExtension && extensionProviderHealthy { suspendStoreFilter() }
-        liveRuleClaims.replace(nil)
-        if !storeSamplerActive { resetStoreCaptureHealth() }
-        #endif
         source?.stop()
         extensionProviderHealthy = false
         let sourceRun = UUID()
         self.sourceRun = sourceRun
         let newSource: TrafficSource
-        #if APP_STORE
-        let canUseExtension = ExtensionManager.isEntitled
-        #else
         let canUseExtension = ExtensionManager.isEntitled && !extensionFellBack
-        #endif
         var fallbackNote: String?
         if let trafficSourceFactory {
             newSource = trafficSourceFactory()
@@ -859,16 +740,10 @@ final class TrafficMonitor: ObservableObject {
         } else if canUseExtension {
             newSource = ExtensionTrafficSource()
         } else {
-            #if APP_STORE
-            let message = L("This build isn't signed with the Network Extension entitlement.")
-            fallbackNote = message
-            newSource = UnavailableTrafficSource(message: message)
-            #else
             fallbackNote = extensionFellBack
                 ? L("Couldn't reach the filter extension — sampling with nettop instead. Press Try the Extension Again under Content filter.")
                 : L("This build isn't signed for the Network Extension — sampling with nettop instead.")
             newSource = NettopTrafficSource()
-            #endif
         }
         // Same idea as FLForceCaptureOnboarding: a way to see this state on a Mac where the filter works.
         if extensionUpdateIncident == nil {
@@ -877,40 +752,6 @@ final class TrafficMonitor: ObservableObject {
                 : nil
         }
         if let extensionSource = newSource as? ExtensionTrafficSource {
-            #if APP_STORE
-            extensionSource.retryWhenProviderUnhealthy = storeFallback.wasHealthy
-            extensionSource.onAttributionReadinessChanged = { [weak self] ready in
-                MainActor.assumeIsolated {
-                    guard let self, self.sourceRun == sourceRun else { return }
-                    self.inspection.setAttributionReady(ready && self.extensionProviderHealthy)
-                }
-            }
-            extensionSource.onFilterAvailabilityChanged = { [weak self] running, message in
-                MainActor.assumeIsolated {
-                    guard let self, self.sourceRun == sourceRun,
-                          !UserDefaults.standard.bool(forKey: "FLForceFilterWarning") else { return }
-                    if running {
-                        let state = ExtensionManager.current?.state
-                        guard state == .enabled || state == .unknown else { return }
-                        self.storeFallback.verifiedHealthy()
-                        guard !self.extensionProviderHealthy else { return }
-                        self.stopStoreSampler()
-                        self.extensionProviderHealthy = true
-                        self.liveAgentPolicies.setSuspended(false)
-                        self.liveRuleClaims.replace(self.source as? ExtensionTrafficSource)
-                        self.captureWarning = nil
-                        self.extensionOutageObserved = false
-                        self.extensionRecovered()
-                    } else {
-                        self.suspendStoreFilter()
-                        if let message {
-                            self.captureWarning = message
-                            if !self.extensionOutageObserved { self.repairExtensionVersion() }
-                        }
-                    }
-                }
-            }
-            #else
             extensionSource.onFilterAvailabilityChanged = { [weak self, weak extensionSource] running, message in
                 Task { @MainActor in
                     guard let self, let extensionSource, self.source === extensionSource,
@@ -925,19 +766,11 @@ final class TrafficMonitor: ObservableObject {
                     }
                 }
             }
-            #endif
             extensionSource.onIdentityMismatch = { [weak self, weak extensionSource] mismatch in
-                #if APP_STORE
-                MainActor.assumeIsolated {
-                    guard let self, self.sourceRun == sourceRun else { return }
-                    self.extensionIdentityMismatch(mismatch)
-                }
-                #else
                 Task { @MainActor in
                     guard let self, let extensionSource, self.source === extensionSource else { return }
                     self.extensionIdentityMismatch(mismatch)
                 }
-                #endif
             }
             extensionSource.onTrafficDelivery = { [weak self] delivery, reply in
                 guard let self else { reply(false); return }
@@ -955,56 +788,30 @@ final class TrafficMonitor: ObservableObject {
                 self?.recordRulePackEvents(batch, completion: completion) ?? completion(false)
             }
             extensionSource.onRulePackStatus = { [weak self, weak extensionSource] result in
-                #if APP_STORE
-                MainActor.assumeIsolated {
-                    guard let self, self.sourceRun == sourceRun, !self.liveAgentPolicies.isSuspended else { return }
-                    self.updateRulePackStatus(result)
-                }
-                #else
                 Task { @MainActor in
                     guard let self, let extensionSource, self.source === extensionSource,
                           self.sourceRun == sourceRun else { return }
                     self.updateRulePackStatus(result)
                 }
-                #endif
             }
             extensionSource.onVersionProbeRequested = { [weak self, weak extensionSource] in
-                #if APP_STORE
-                MainActor.assumeIsolated {
-                    guard let self, self.sourceRun == sourceRun else { return }
-                    self.repairExtensionVersion()
-                }
-                #else
                 Task { @MainActor in
                     guard let self, let extensionSource, self.source === extensionSource else { return }
                     self.extensionProviderHealthy = false
                     self.repairExtensionVersion()
                 }
-                #endif
             }
             extensionSource.onGaveUp = { [weak self, weak extensionSource] message in
-                #if APP_STORE
-                MainActor.assumeIsolated {
-                    guard let self, self.sourceRun == sourceRun else { return }
-                    self.filterBecameUnavailable(message, exhausted: true)
-                }
-                #else
                 Task { @MainActor in
                     guard let self, let extensionSource, self.source === extensionSource else { return }
                     self.fallBackToSampler()
                 }
-                #endif
             }
         }
         source = newSource
         latestRulePackApplyResult = nil
         let extensionSource = newSource as? ExtensionTrafficSource
-        #if APP_STORE
-        extensionSource?.setInspectionProxyPort(inspection.port)
-        #endif
-        #if !APP_STORE
         liveRuleClaims.replace(extensionSource)
-        #endif
         let sourceRuleSet: RuleSet
         if extensionSource != nil {
             sourceRuleSet = rules.live.beginExternalClaimAuthority(with: rules.ruleSet)
@@ -1013,20 +820,13 @@ final class TrafficMonitor: ObservableObject {
             // disconnect grace and may still hold an undelivered spend; resuming a local counter would permit reuse.
             sourceRuleSet = rules.ruleSet
         }
-        #if APP_STORE
-        if !storeSamplerActive { status = fallbackNote ?? L("Starting %@…", newSource.displayName) }
-        #else
         status = fallbackNote ?? L("Starting %@…", newSource.displayName)
-        #endif
         if started { updatePacketCapture() }
         newSource.start(sink: { [weak self] batches in
             self?.ingest(batches, sourceRun: sourceRun)
         }, status: { [weak self, weak newSource] message in
             Task { @MainActor in
                 guard let self, let newSource, self.source === newSource, self.sourceRun == sourceRun else { return }
-                #if APP_STORE
-                guard !self.storeSamplerActive else { return }
-                #endif
                 self.status = fallbackNote ?? message
             }
         })
@@ -1145,10 +945,6 @@ final class TrafficMonitor: ObservableObject {
         extensionOutageObserved = true
         let incident = ExtensionUpdateIncident(kind: .identityMismatch, actual: mismatch.actual, expected: mismatch.expected)
         publishExtensionUpdateIncident(incident)
-        #if APP_STORE
-        storeFallback.revoke()
-        filterBecameUnavailable(incident.diagnosis)
-        #endif
     }
 
     /// Refresh scans and reconnect probes are separate asynchronous sources. Retain the scan's held-copy evidence so
@@ -1164,11 +960,7 @@ final class TrafficMonitor: ObservableObject {
               !extensionReinstallState.isInProgress else { return }
         let incident = ExtensionUpdateIncident(kind: .heldCopies, actual: nil, expected: expectedVersion)
         publishExtensionUpdateIncident(incident)
-        #if !APP_STORE
         fallBackToSampler()
-        #else
-        filterBecameUnavailable(incident.diagnosis)
-        #endif
     }
 
     private func publishExtensionUpdateIncident(_ incident: ExtensionUpdateIncident) {
@@ -1183,13 +975,6 @@ final class TrafficMonitor: ObservableObject {
     }
 
     private func extensionRecovered() {
-        #if APP_STORE
-        storeVersionProbe = nil
-        storeRetryLadderExhausted = false
-        extensionFellBack = false
-        extensionRetry?.cancel()
-        extensionRetryAttempt = 0
-        #endif
         if !extensionReinstallState.isInProgress { clearExtensionUpdateIncident() }
     }
 
@@ -1197,11 +982,6 @@ final class TrafficMonitor: ObservableObject {
         extensionRetry?.cancel()
         guard mode == .networkExtension else { return }
         clearExtensionUpdateIncident()
-        #if APP_STORE
-        storeFallback.revoke()
-        storeVersionProbe = nil
-        filterBecameUnavailable(ExtensionManager.State.needsReboot.label, retry: false)
-        #endif
     }
 
     func canReinstallExtension(using manager: ExtensionManager) -> Bool {
@@ -1236,8 +1016,7 @@ final class TrafficMonitor: ObservableObject {
                 case .started:
                     self.extensionReinstallState = .started
                     (self.source as? ExtensionTrafficSource)?.versionRepairStarted()
-                    // Developer recovery may already be sampling after the mismatch; Store recovery may be on its
-                    // unavailable source. Both products need a fresh exact registration immediately.
+                    // Recovery may already be sampling after the mismatch. Ask for a fresh exact registration.
                     self.reconnectSource()
                 case .rebootRequired:
                     self.extensionReinstallState = .rebootRequired
@@ -1279,24 +1058,12 @@ final class TrafficMonitor: ObservableObject {
     /// update evidence and an observed outage.
     func extensionVersionCheckCompleted(_ check: ExtensionManager.VersionCheck, outageProven: Bool = false) {
         guard mode == .networkExtension, ExtensionManager.current?.state != .needsReboot else { return }
-        #if APP_STORE
-        guard !extensionProviderHealthy, (outageProven || extensionOutageObserved),
-              let incident = check.recoveryIncident else { return }
-        storeFallback.revoke()
-        if incident.kind == .heldCopies {
-            publishHeldCopiesIncident(incident.expected)
-        } else {
-            publishExtensionUpdateIncident(incident)
-            filterBecameUnavailable(incident.diagnosis)
-        }
-        #else
         if check.hasHeldCopies || heldCopiesExpectedVersion == check.expectedVersion {
             guard !extensionProviderHealthy, outageProven || extensionOutageObserved else { return }
             publishHeldCopiesIncident(check.expectedVersion)
         } else if check.repairing {
             extensionVersionRepairing(check)
         }
-        #endif
     }
 
     /// macOS found the installed extension differs from the bundled filter. Replacement can outlast the
@@ -1309,9 +1076,7 @@ final class TrafficMonitor: ObservableObject {
             // Replacing a system extension is macOS's business and takes as long as it takes. Sampling in the
             // meantime is the difference between a minute of history and a minute of nothing; the scheduled outer
             // retry brings the extension back once the replacement lands. Duplicate coalesced answers stay idempotent.
-            #if !APP_STORE
             fallBackToSampler()
-            #endif
         }
     }
 
@@ -1321,124 +1086,13 @@ final class TrafficMonitor: ObservableObject {
         extensionOutageObserved = true
         if let expected = heldCopiesExpectedVersion { publishHeldCopiesIncident(expected) }
         guard let manager = ExtensionManager.current else { return }
-        #if APP_STORE
-        if manager.state == .needsReboot {
-            filterBecameUnavailable(manager.state.label)
-            return
-        }
-        guard storeVersionProbe == nil else { return }
-        let probe = UUID()
-        storeVersionProbe = probe
-        manager.matchExtensionToApp { [weak self] check in
-            guard let self, self.storeVersionProbe == probe else { return }
-            self.storeVersionProbe = nil
-            self.extensionVersionCheckCompleted(check, outageProven: true)
-            self.updateStoreSampler()
-        }
-        #else
         let requestingSource = source
         manager.matchExtensionToApp { [weak self, weak requestingSource] check in
             guard let self, let requestingSource, self.source === requestingSource else { return }
             self.extensionVersionCheckCompleted(check, outageProven: true)
         }
-        #endif
     }
 
-    #if APP_STORE
-    private func resetStoreCaptureHealth() {
-        lastDataAt = nil
-        var next = liveState.snapshot
-        next.isReceiving = false
-        liveState.publish(next)
-        inspection.setAttributionReady(false)
-    }
-
-    private func suspendStoreFilter() {
-        extensionProviderHealthy = false
-        liveAgentPolicies.setSuspended(true)
-        if !storeSamplerActive { resetStoreCaptureHealth() }
-        else { inspection.setAttributionReady(false) }
-        liveRuleClaims.replace(nil)
-        latestRulePackApplyResult = nil
-        liveRulePacks.replace(snapshot: nil)
-        if rulePacks.hasEnabledPacks {
-            inspectionRulePacksReady = false
-            attachInspectionWhenPolicyStateIsReady()
-            rulePacks.updateStatus(.watchingOnly)
-        }
-        refreshRulePackRuntimeDiagnostics()
-    }
-
-    private func startStoreSampler() {
-        guard storeSampler == nil else { return }
-        let sampler = NettopTrafficSource()
-        sampler.requiresAdjacentSamples = true
-        let run = UUID()
-        storeSampler = (sampler, run)
-        storeSamplerActive = true
-        status = L("Starting %@…", sampler.displayName)
-        sampler.start(sink: { [weak self] batches in
-            self?.ingest(batches, sourceRun: run)
-        }, status: { [weak self] message in
-            Task { @MainActor in
-                guard let self, self.storeSampler?.run == run else { return }
-                self.status = message
-            }
-        })
-    }
-
-    private func stopStoreSampler() {
-        guard let sampler = storeSampler else { return }
-        storeSampler = nil
-        storeSamplerActive = false
-        sampler.source.stop()
-        resetStoreCaptureHealth()
-    }
-
-    private func filterBecameUnavailable(_ message: String, exhausted: Bool = false, retry: Bool = true) {
-        guard mode == .networkExtension else { return }
-        extensionFellBack = true
-        extensionOutageObserved = true
-        sourceRun = nil
-        source?.stop()
-        source = UnavailableTrafficSource(message: message)
-        suspendStoreFilter()
-
-        storeRetryLadderExhausted = exhausted
-        status = message
-        updateStoreSampler()
-        if retry { scheduleExtensionRetry() }
-    }
-
-    private func updateStoreSampler() {
-        let manager = ExtensionManager.current
-        if storeFallback.allowsSampler(
-            mode: mode, state: manager?.state, entitled: ExtensionManager.isEntitled,
-            blocked: manager?.blocker != nil, hasUpdateBarrier: extensionUpdateIncident != nil
-                || heldCopiesExpectedVersion != nil || extensionReinstallState.isInProgress || storeVersionProbe != nil,
-            exhausted: storeRetryLadderExhausted
-        ) {
-            startStoreSampler()
-        } else {
-            stopStoreSampler()
-        }
-        refreshRulePackRuntimeDiagnostics()
-    }
-
-    func storeFilterManagerStateChanged(_ state: ExtensionManager.State) {
-        guard mode == .networkExtension else { return }
-        switch state {
-        case .enabled:
-            if source is UnavailableTrafficSource, extensionUpdateIncident == nil { reconnectSource() }
-        case .unknown:
-            break
-        case .installing, .awaitingApproval, .disabled, .notInstalled, .failed, .needsReboot:
-            storeFallback.revoke()
-            extensionRetry?.cancel()
-            filterBecameUnavailable(state.label, retry: false)
-        }
-    }
-    #else
     /// The extension has stopped answering for good. Rather than leave someone with an orange dot and no data,
     /// capture with the sampler and say plainly that this is what happened — their chosen source is still the
     /// extension, and the status line says how to go back to it.
@@ -1448,7 +1102,6 @@ final class TrafficMonitor: ObservableObject {
         startSource()
         scheduleExtensionRetry()
     }
-    #endif
 
     /// Hands the capture source the allowlists it should refuse connections against. Only the ones the user has
     /// switched to blocking travel: everything else stays a matter for alerts, and a source that can't block
@@ -1525,30 +1178,6 @@ final class TrafficMonitor: ObservableObject {
     nonisolated private func ingest(_ incoming: [TrafficBatch], sourceRun: UUID) {
         // An empty delivery is a real quiet sample, or the healthy filter's heartbeat.
         let batches = preparedTraffic(incoming)
-        #if APP_STORE
-        Task { @MainActor [weak self] in
-            guard let self, self.acceptsLiveCapture(from: sourceRun) else { return }
-            if batches.isEmpty {
-                self.updateLive(with: [], sourceRun: sourceRun)
-                return
-            }
-            let sampled = self.mode == .nettop || self.storeSampler?.run == sourceRun
-            // Durable envelopes are the only Store extension data path. An older filter's legacy delivery must
-            // not bypass the handshake, receipt or handoff. Demo and injected sources can use the legacy sink.
-            guard sampled || !(self.source is ExtensionTrafficSource) else { return }
-            self.db.async { [weak self, engine = self.engine] db in
-                let accepted: [TrafficBatch]
-                if sampled {
-                    accepted = try db.insertStoreSampler(batches)
-                } else {
-                    try db.insert(batches)
-                    accepted = batches
-                }
-                Task { @MainActor in self?.updateLive(with: accepted, sourceRun: sourceRun) }
-                try engine.observe(accepted)
-            }
-        }
-        #else
         if !batches.isEmpty {
             db.async { [engine] db in
                 try db.insert(batches)
@@ -1556,7 +1185,6 @@ final class TrafficMonitor: ObservableObject {
             }
         }
         Task { @MainActor in self.updateLive(with: batches, sourceRun: sourceRun) }
-        #endif
     }
 
     nonisolated private func ingest(
@@ -1573,11 +1201,7 @@ final class TrafficMonitor: ObservableObject {
         )
         db.async { [weak self, engine] db in
             do {
-                #if APP_STORE
-                let accepted = try db.insertStoreFilter(committed)
-                #else
                 let accepted = try db.insert(committed) ? batches : nil
-                #endif
                 if let accepted, !accepted.isEmpty {
                     // Flow rows and their receipt are the exact-once boundary. Alert observation remains best-effort,
                     // as it was for legacy delivery, and must never make additive traffic retry after its commit.
@@ -1628,22 +1252,10 @@ final class TrafficMonitor: ObservableObject {
         refreshAlertCount()
     }
 
-    #if APP_STORE
-    private func acceptsLiveCapture(from run: UUID) -> Bool {
-        ExtensionRecovery.StoreFallback.acceptsLiveCapture(
-            from: run, samplerRun: storeSampler?.run, sourceRun: sourceRun,
-            selectedSourceReady: mode == .nettop || !(source is ExtensionTrafficSource) || extensionProviderHealthy
-        )
-    }
-    #endif
 
     private func updateLive(with batches: [TrafficBatch], sourceRun: UUID) {
         // Durable in-flight deliveries can still reach History. Only the active collector can report live health.
-        #if APP_STORE
-        guard acceptsLiveCapture(from: sourceRun) else { return }
-        #else
         guard self.sourceRun == sourceRun else { return }
-        #endif
         lastDataAt = Date()
         // Anything older than the live window is history: it is already on its way to the database, and feeding
         // it through here only to have tickLive drop it again wastes the work.
@@ -1872,12 +1484,7 @@ final class TrafficMonitor: ObservableObject {
     }
 
     private var askCaptureSource: String {
-        #if APP_STORE
-        if mode == .nettop || coverageCapture == .fellBack { return "nettop sampler" }
-        return extensionFellBack ? "Network Extension unavailable" : "Network Extension"
-        #else
         return mode == .networkExtension && !extensionFellBack ? "Network Extension" : "nettop sampler"
-        #endif
     }
 
     /// Snapshot settings on the main actor so Ask queries can run without reading live state or credentials.
@@ -1889,11 +1496,7 @@ final class TrafficMonitor: ObservableObject {
             receiving: isReceiving,
             extensionState: ExtensionManager.current?.state.label ?? "unknown",
             fellBackToSampler: {
-                #if APP_STORE
-                false
-                #else
                 extensionFellBack
-                #endif
             }(),
             canBlock: canBlock,
             inspecting: inspection.enabled && inspection.running,

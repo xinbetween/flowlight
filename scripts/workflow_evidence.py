@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from typing import Any, Iterable, NoReturn
 
 
-REVIEW_SCHEMA = "flowlight-review-v3"
+REVIEW_SCHEMA = "flowlight-review-v4"
 PAGES_SCHEMA = "flowlight-pages-v1"
 CI_WORKFLOW = ".github/workflows/ci.yml"
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -31,7 +31,6 @@ REQUIRED_CONCLUSIONS = {
     "project_drift": "success",
     "unit_oldest": "success",
     "unit_newest": "success",
-    "store": "success",
     "merge_compatibility": "success",
 }
 

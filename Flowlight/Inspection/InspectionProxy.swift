@@ -174,7 +174,7 @@ final class InspectionProxy: @unchecked Sendable {
     }
 
     func isInspectionAvailable(host: String, owner: InspectionRecorder.Owner) -> Bool {
-        // Unknown Store owners share the empty identity key. Attribution failure must not make a repeatedly rejecting
+        // Unknown owners share the empty identity key. Attribution failure must not make a repeatedly rejecting
         // client retry the same TLS interception on every connection.
         let key = PinnedClientHost(host: host.lowercased(), bundleID: owner.bundleID)
         guard let until = pinned[key] else { return true }
@@ -506,7 +506,7 @@ final class InspectionProxy: @unchecked Sendable {
         gate?.intervene = intervene
         let responseTransform = responseInterventions(flow)
         let responseGate = responseTransform.map {
-            ResponseGate(transform: $0.transform, shouldTransform: $0.shouldTransform, acceptsResponseHead: $0.acceptsResponseHead)
+            ResponseGate(transform: $0.transform, shouldTransform: $0.shouldTransform)
         }
         var ended = false
         let finish: (String?) -> Void = { [weak self] note in

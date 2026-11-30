@@ -132,7 +132,7 @@ final class PerformanceBudgetTests: XCTestCase {
                                                      focus: .none, cancellation: cancellation)
                 return try AgentsModel.derive(evidence, input: .init(installedApps: [], scanInstalledApps: false,
                                                                    workspaces: [], monitoredAgentNames: [],
-                                                                   inspection: .unavailable, guardrailAgentIDs: []),
+                                                                   inspection: .off, guardrailAgentIDs: []),
                                               stress: false, cancellation: cancellation)
             }
             let hours: Int64 = window == .hour ? 1 : 6
@@ -246,7 +246,7 @@ final class PerformanceBudgetTests: XCTestCase {
             traffic: traffic,
             routes: routes,
             inspection: AgentInspectionDiagnostics(
-                available: true, enabled: true, running: true, certificateTrusted: true, setupFailed: false
+                enabled: true, running: true, certificateTrusted: true, setupFailed: false
             ),
             policies: policies,
             alerts: alerts

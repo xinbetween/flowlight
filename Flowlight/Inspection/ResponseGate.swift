@@ -8,7 +8,6 @@ final class ResponseGate {
     struct Intervention {
         var transform: (Context, HTTPHead, Data) -> Replacement?
         var shouldTransform: (Context) -> Bool
-        var acceptsResponseHead: (Context, HTTPHead) -> Bool = { _, _ in true }
     }
 
     static let holdLimit = 4 * 1024 * 1024
@@ -16,7 +15,6 @@ final class ResponseGate {
     /// Evaluated as soon as a final response is paired to its request, so unrelated fixed responses preserve their
     /// streaming behaviour instead of being buffered merely because another endpoint on this host has a rule.
     var shouldTransform: (Context) -> Bool
-    private let acceptsResponseHead: (Context, HTTPHead) -> Bool
 
     private let request = HTTPStreamParser(direction: .request, limit: 64 * 1024)
     private var requests: [Context] = []
@@ -28,11 +26,10 @@ final class ResponseGate {
 
     private enum State { case head, fixed(Int), passthroughFixed(Int), opaque }
 
-    init(transform: @escaping (Context, HTTPHead, Data) -> Replacement?, shouldTransform: @escaping (Context) -> Bool = { _ in true },
-         acceptsResponseHead: @escaping (Context, HTTPHead) -> Bool = { _, _ in true }) {
+    init(transform: @escaping (Context, HTTPHead, Data) -> Replacement?,
+         shouldTransform: @escaping (Context) -> Bool = { _ in true }) {
         self.transform = transform
         self.shouldTransform = shouldTransform
-        self.acceptsResponseHead = acceptsResponseHead
         request.onHead = { [weak self] in self?.requests.append(Context(head: $0)) }
     }
 
@@ -78,7 +75,7 @@ final class ResponseGate {
                 out.append((rawHead, nil)); state = .opaque; return true
             }
             guard length <= Self.holdLimit, Self.hasIdentityEncoding(headers: head.headers),
-                  shouldTransform(context), acceptsResponseHead(context, head) else {
+                  shouldTransform(context) else {
                 // A known fixed-size response can still be skipped without losing later keep-alive responses.
                 out.append((rawHead, nil)); state = .passthroughFixed(length); return true
             }

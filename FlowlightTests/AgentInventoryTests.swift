@@ -3,7 +3,7 @@ import XCTest
 
 final class AgentInventoryTests: XCTestCase {
     private let healthyInspection = AgentInspectionDiagnostics(
-        available: true, enabled: true, running: true, certificateTrusted: true, setupFailed: false
+        enabled: true, running: true, certificateTrusted: true, setupFailed: false
     )
 
     private func summary(
@@ -242,7 +242,7 @@ final class AgentInventoryTests: XCTestCase {
         let script = summary(id: "python3", name: "Research worker", known: false, provider: "OpenAI")
 
         let item = try XCTUnwrap(AgentInventoryBuilder.build(AgentInventoryInput(
-            traffic: [script], inspection: .unavailable
+            traffic: [script], inspection: .off
         )).first)
 
         XCTAssertEqual(item.id, "python3")
@@ -320,7 +320,7 @@ final class AgentInventoryTests: XCTestCase {
 
     func testMissingCertificateTrustNeedsSetup() throws {
         let inspection = AgentInspectionDiagnostics(
-            available: true, enabled: true, running: true, certificateTrusted: false, setupFailed: false
+            enabled: true, running: true, certificateTrusted: false, setupFailed: false
         )
         let item = try XCTUnwrap(AgentInventoryBuilder.build(AgentInventoryInput(
             traffic: [summary(id: "claude", name: "Claude Code")],

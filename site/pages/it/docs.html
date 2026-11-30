@@ -15,7 +15,7 @@ nav: docs
         <summary>In questa pagina</summary>
         <div class="toc-group">
           <strong>Per iniziare</strong>
-          <a href="#install">Installazione</a><a href="#first-launch">Primo avvio</a>
+          <a href="#install">Installazione</a><a href="#switching-from-store">Cambiare versione</a><a href="#first-launch">Primo avvio</a>
           <a href="#hostnames">Nomi host</a><a href="#language">Lingua</a>
         </div>
         <div class="toc-group">
@@ -55,13 +55,15 @@ nav: docs
         <li>Con Homebrew: lo stesso comando lo aggiorna anche in seguito.
           <p class="brew"><code>brew install --cask xinbetween/tap/flowlight</code><button type="button" class="copy" data-copy="brew install --cask xinbetween/tap/flowlight">Copia</button></p></li>
         <li>Oppure scarica <a href="{{dmg}}">Flowlight.dmg</a>, aprilo e trascina Flowlight in Applicazioni.</li>
-        <li>Preferisci un installer? Ogni <a href="https://github.com/{{repo}}/releases/latest">versione</a> include anche un <code>.pkg</code>.</li>
         <li>Per compilare dal codice sorgente servono Xcode 16 o successivo e <code>xcodegen</code>:</li>
       </ol>
 <pre>brew install xcodegen
 git clone https://github.com/{{repo}}.git &amp;&amp; cd flowlight
 xcodegen generate &amp;&amp; scripts/build-local.sh
 open build/Build/Products/Release/Flowlight.app</pre>
+
+      <h2 id="switching-from-store">Passare da una versione di Mac App Store o TestFlight</h2>
+      <p>A partire dalla versione 0.19.4, il DMG Developer ID firmato e autenticato da Apple è l’unico installer. Homebrew usa lo stesso DMG. Prima di passare alla nuova app, esporta la cronologia del traffico da <strong>Impostazioni › Dati e privacy</strong> e salva l’archivio fuori dal contenitore della vecchia app. Disattiva l’ispezione nella vecchia app, chiudila e rimuovi le route manuali verso il vecchio proxy (ad esempio <code>127.0.0.1:8878</code>). Installa l’app dal DMG, importa l’archivio e verifica il set di dati in Cronologia. Autorizza di nuovo le cartelle in uso e concedi le autorizzazioni macOS necessarie. L’archivio trasferisce solo la cronologia del traffico supportata, non impostazioni, regole, autorizzazioni, sessioni o registrazioni HTTPS.</p>
 
       <h2 id="first-launch">Primo avvio</h2>
       <p>Le versioni dalla 0.1.6 sono firmate con un certificato Developer ID e autenticate da Apple, quindi il primo avvio funziona subito. Puoi
@@ -104,7 +106,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
         <tr><td><a href="#policies">Criteri</a></td><td>⌘8</td><td>Ogni criterio configurato, se è davvero effettivo e una cronologia unificata delle attività in sola lettura.</td></tr>
         <tr><td><a href="#sources">Origini</a></td><td>⌘9</td><td>Stato e ripristino del Collector, canali facoltativi dei dispositivi e copertura in tre segmenti dedicati.</td></tr>
       </table>
-      <p>Le scorciatoie seguono l'ordine visibile della barra laterale e sono uguali nelle versioni Developer ID e Mac App Store.</p>
+      <p>Le scorciatoie seguono l'ordine visibile della barra laterale.</p>
       <figure><div class="frame"><img src="{{root}}assets/screenshots/live.png" loading="lazy"
         alt="La schermata In diretta: un elenco di applicazioni con le loro velocità attuali di invio e ricezione e la destinazione più trafficata."></div>
         <figcaption class="caption">In diretta, la schermata con cui Flowlight si apre.</figcaption></figure>
@@ -262,20 +264,14 @@ open build/Build/Products/Release/Flowlight.app</pre>
         quelli che il provider esegue sui propri server (ricerca web, esecuzione di codice) e i server MCP a cui il provider si collega per l'agente
         (<code>mcp_servers</code> di Anthropic, lo strumento <code>mcp</code> di OpenAI) con il loro URL, token, impostazione di approvazione e strumenti consentiti.
         Quest'ultimo gruppo non compare mai sulla tua rete, perché quelle connessioni le fa il provider, non il tuo Mac.</p>
-      <p><strong>La configurazione Developer ID può essere automatica.</strong> Attiva l'ispezione HTTPS in <strong>Ispeziona</strong> e Flowlight crea il proprio
+      <p><strong>Configura l’ispezione HTTPS.</strong> Attiva l'ispezione HTTPS in <strong>Ispeziona</strong> e Flowlight crea il proprio
         certificato. <strong>Apri Terminale ispezionato</strong> avvia gli agenti a riga di comando con le variabili proxy e l'ambiente dei certificati corretti;
         puoi anche considerare attendibile il certificato e lasciare che Flowlight configuri un file PAC di sistema per le app desktop. Quel file ripiega su una connessione
         diretta ogni volta che Flowlight non è in esecuzione.</p>
-      <p><strong>La configurazione Mac App Store resta esplicita.</strong> L'app Store esegue il proxy di loopback nella sandbox; Ispeziona crea un'autorità P-256 nativa con chiave conservata nel portachiavi,
-        mostra l'indirizzo proxy esatto su <code>127.0.0.1</code> e rende visibile nel Finder il certificato pubblico. Importa e considera attendibile il certificato in prima persona,
-        poi configura ogni app perché usi il proxy HTTP/HTTPS mostrato. L'app Store non modifica mai le impostazioni proxy o di attendibilità del sistema, non riscrive la configurazione
-        di un'altra app e non riavvia né supervisiona un'altra app. La sua estensione del filtro dei contenuti usa l'identità del token di audit di macOS per l'esatto socket di
-        loopback attivo; se l'identità non è disponibile o è obsoleta, l'applicazione per app fallisce in modalità aperta invece di tirare a indovinare.</p>
       <p>Flowlight esclude dalla decifrazione il proprio elenco integrato di servizi Apple e gestori di password (modifica l'elenco in Configura). Le app che applicano il pinning dei certificati possono rifiutare il
         certificato di Flowlight; Flowlight lo rileva e le inoltra cifrate. Per impostazione predefinita, i valori delle intestazioni vengono conservati solo quando
         l'intestazione è una che consenti, e tutto il resto viene sostituito dalla sua lunghezza prima che qualsiasi cosa venga memorizzata; le richieste registrate vengono conservate per il tempo che imposti. <strong>Rimuovi certificato e dati registrati</strong> elimina
-        le chiavi di proprietà di Flowlight, i certificati generati e tutto ciò che è stato registrato. Nella versione Store, l'autorità pubblica che hai importato resta di tua proprietà;
-        Ispeziona indica di rimuoverla separatamente in Accesso Portachiavi. L'ispezione è solo HTTP/1.1 (Flowlight lo richiede a entrambe le parti) e non è disponibile in modalità demo.</p>
+        le chiavi di proprietà di Flowlight, i certificati generati e tutto ciò che è stato registrato. L'ispezione è solo HTTP/1.1 (Flowlight lo richiede a entrambe le parti) e non è disponibile in modalità demo.</p>
 
       <p><strong>Cosa può conservare l'ispezione.</strong> I corpi registrati sono la cosa più delicata che Flowlight conserva e, fino alla 0.9.3,
         l'unica cosa che li proteggeva era una supposizione su quali intestazioni portino credenziali. Una supposizione ha la forma sbagliata per
@@ -345,8 +341,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
 
       <h2 id="policies"><span id="rules"></span>Criteri</h2>
       <p><strong>Criteri</strong> riunisce in un solo inventario tutti i controlli che Flowlight può applicare: normali regole di consenso o blocco, elenchi consentiti
-        degli agenti, pacchetti gestiti e, dove è disponibile l'ispezione HTTPS, protezioni, simulazioni e riscritture delle richieste. Le versioni Developer ID
-        includono anche le trasformazioni delle risposte; il prodotto Store non offre script di trasformazione delle risposte né plugin di script. Ogni riga distingue
+        degli agenti, pacchetti gestiti e, dove è disponibile l'ispezione HTTPS, protezioni, simulazioni e riscritture delle richieste. Flowlight supporta anche le trasformazioni delle risposte e i plugin di script. Ogni riga distingue
         lo stato configurato dall'effetto reale: applicazione attiva, sola segnalazione, monitoraggio, attesa, pianificato, in pausa, esaurito, in corso di applicazione,
         revisione necessaria, non disponibile, incompatibile o non riuscito. Selezionando una riga si apre l'editor contestuale responsabile di quel criterio;
         Criteri non sostituisce né confonde i distinti modelli di consenso e persistenza.</p>
@@ -380,8 +375,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
         rifiutare nulla. Una regola che la configurazione attuale non può applicare lo dice nell'elenco, invece di starsene lì con l'aria di essere in vigore.</p>
       <p>La seconda vista è <strong>Attività</strong>, in sola lettura: riunisce in un'unica cronologia le decisioni delle regole comuni, le violazioni degli elenchi consentiti,
         gli eventi dei pacchetti gestiti e gli effetti distinti dei criteri di ispezione. Usa i record originali, ciascuno autorevole nel proprio ambito, invece di
-        riscrivere la cronologia in un unico modello generico di evento. Le versioni Store conservano le attività di protezioni, simulazioni e riscritture delle richieste,
-        omettendo solo le trasformazioni delle risposte e gli effetti dei plugin di script che il prodotto Store non può eseguire.</p>
+        riscrivere la cronologia in un unico modello generico di evento.</p>
 
       <p><strong>Cosa avrebbe fatto.</strong> Una regola di blocco è facile da scrivere e spaventosa da attivare, perché la prima cosa
         che normalmente scopri di una regola così è che cosa ha rotto — e lo scopri dopo, da qualcosa che smette di funzionare altrove.
@@ -568,8 +562,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
       <p>Flowlight controlla su GitHub se c'è una nuova versione all'avvio e una volta al giorno, e <strong>Cerca aggiornamenti…</strong> è nei menu dell'app
         e della barra dei menu. <strong>Download</strong> scarica l'immagine disco in Download e la verifica con lo SHA-256 pubblicato della versione. Nulla viene installato
         finché non scegli tu: <strong>Esci e installa</strong> chiude Flowlight, lo sostituisce con la nuova versione e lo riapre, conservando cronologia e
-        impostazioni. <strong>Installa più tardi</strong> ti lascia lavorare. Se Flowlight è stato installato con il <code>.pkg</code>, macOS chiede una password
-        di amministratore per sostituirlo. Disattiva il controllo in <strong>Impostazioni › Generali</strong>.</p>
+        impostazioni. <strong>Installa più tardi</strong> ti lascia lavorare. Disattiva il controllo in <strong>Impostazioni › Generali</strong>.</p>
       <p>Aggiorni a mano? Chiudi prima Flowlight (icona nella barra dei menu › Esci), poi trascina la nuova versione in Applicazioni. Il Finder non può sostituire
         un'app ancora in esecuzione e dice che l'elemento è in uso.</p>
 

@@ -221,7 +221,6 @@
 "Version %@ of the filter is installed, but macOS is still holding the previous version. Reinstall the filter or restart your Mac to finish the update." = "過濾器 %@ 版已安裝，但 macOS 仍保留著上一個版本。請重新安裝過濾器或重新啟動 Mac 以完成更新。";
 "A filter reinstall is already in progress." = "過濾器重新安裝已在進行中。";
 "The installed filter extension is %@ and the bundled filter is %@. Restart or reinstall the filter to finish the update." = "已安裝的過濾器延伸功能是 %@，而隨附的過濾器是 %@。請重新啟動或重新安裝過濾器以完成更新。";
-"The proxy and certificate are ready, but trusted app attribution is unavailable. Enable Flowlight under Content filter, then press Check Setup. App-scoped policies fail open until attribution is available." = "代理伺服器和憑證已就緒，但可信任的 App 歸屬資訊無法使用。請在「內容過濾器」下啟用 Flowlight，然後按下「檢查設定」。在歸屬資訊可用之前，App 範圍的政策將維持放行。";
 "The app updated, but the selected Network Extension mode is not using the current filter." = "App 已更新，但所選的網路延伸功能模式並未使用目前的過濾器。";
 "Running %@ · expected %@" = "正在執行 %@ · 預期 %@";
 "Expected filter %@" = "預期過濾器 %@";
@@ -331,7 +330,6 @@
 "Restart this Mac to finish replacing the filter" = "重新啟動這台 Mac 以完成過濾器替換";
 "Failed: %@" = "失敗：%@";
 "unknown" = "未知";
-"This build isn't signed with the Network Extension entitlement." = "這個版本沒有以網路延伸功能的權利簽署。";
 "This build isn't signed with the Network Extension entitlement. Build with scripts/build-signed.sh using a team that Apple has granted content-filter-provider-systemextension." = "這個版本沒有以網路延伸功能的權利簽署。請使用已取得 Apple 授予 content-filter-provider-systemextension 的團隊，透過 scripts/build-signed.sh 建置。";
 "Move Flowlight to /Applications. macOS only activates system extensions from there." = "請把 Flowlight 移到 /Applications。macOS 只會從那裡啟用系統延伸功能。";
 
@@ -651,11 +649,8 @@
 "Delete everything" = "全部刪除";
 "Couldn't reach the filter extension. Enable it under Content filter, then press Refresh." = "無法連接過濾器延伸功能。請在「內容過濾器」中啟用，然後按一下「重新整理」。";
 "%@ — enable Flowlight under Content filter, then press Refresh." = "%@ — 請在「內容過濾器」中啟用 Flowlight，然後按一下「重新整理」。";
-"%@ — the content filter is unavailable" = "%@ — 內容過濾器無法使用";
-"The content filter is unavailable" = "內容過濾器無法使用";
 "Flowlight couldn't reach the embedded content filter. Enable it in System Settings, then press Refresh." = "Flowlight 無法連接內嵌內容過濾器。請在「系統設定」中啟用，然後按一下「重新整理」。";
 "Reconnect to the content filter" = "重新連接內容過濾器";
-"If a VPN or security agent already has that slot — Palo Alto Networks GlobalProtect, CrowdStrike Falcon and similar all use it — Flowlight's filter cannot receive traffic until that filter is disabled." = "如果 VPN 或安全代理程式已佔用該位置（Palo Alto Networks GlobalProtect、CrowdStrike Falcon 等都會使用），則停用該過濾器之前，Flowlight 的過濾器無法接收流量。";
 "The filter isn't answering, so Flowlight is not receiving traffic. Enable it under Content filter, then press Refresh." = "過濾器沒有回應，因此 Flowlight 未收到流量。請在「內容過濾器」中啟用，然後按一下「重新整理」。";
 "Source" = "來源";
 "Content filter" = "內容過濾器";
@@ -667,7 +662,6 @@
 "Flowlight couldn't reach the filter extension and is sampling with nettop so you still get data. Your chosen source is still the extension." = "Flowlight 無法連接過濾器延伸功能，因此改用 nettop 取樣，讓你仍然有資料可看。你選擇的來源仍然是延伸功能。";
 "Install & Enable Filter" = "安裝並啟用過濾器";
 "Enable Filter" = "啟用過濾器";
-"The content filter (NEFilterDataProvider) attributes eligible TCP and UDP flows to their source apps via audit tokens, extracts TLS SNI, HTTP Host and DNS answers, and sends one-second summaries to this app over XPC. It is embedded in the App Store app and uses the Network Extension entitlement (content-filter-provider). It only refuses a connection where a rule says to; with no enforcing rule it reports and nothing else." = "內容過濾器（NEFilterDataProvider）會透過 audit token 把符合條件的 TCP 和 UDP 流量歸給來源 App，取出 TLS SNI、HTTP Host 和 DNS 回應，並透過 XPC 把每秒的摘要送給這個 App。它內嵌在 App Store 版 App 中，並使用網路延伸功能權利（content-filter-provider）。只有在規則要求時才會拒絕連線；沒有要執行的規則時只做記錄。";
 "The embedded filter remains active until you select Disable. While the Flowlight app is closed, summaries are buffered by the extension for later delivery, subject to its retention limit." = "內嵌過濾器會保持啟用，直到你選擇「停用」。Flowlight App 關閉期間，延伸功能會在保留上限內暫存摘要，以供稍後傳送。";
 "Disable Filter" = "停用過濾器";
 "Uninstall" = "解除安裝";
@@ -1870,12 +1864,8 @@
 /* 0.17.4 政策與整合後的來源 */
 "Policies" = "政策";
 "Activity" = "活動";
-"macOS is still using Flowlight's Developer proxy configuration. Turn off Automatic Proxy Configuration in System Settings › Network before routing an app to this Store build. Flowlight cannot change that setting from the App Store build." = "macOS 仍在使用 Flowlight Developer 版的代理伺服器設定。將 App 路由到此 Store 版本之前，請在「系統設定 › 網路」中關閉自動代理伺服器設定。App Store 版 Flowlight 無法更改這項設定。";
-"macOS is still routing through Flowlight's old proxy on port %lld. Remove that HTTP or HTTPS proxy in System Settings › Network before using %@." = "macOS 仍在透過連接埠 %lld 上的舊 Flowlight 代理伺服器路由。使用 %@ 之前，請在「系統設定 › 網路」中移除該 HTTP 或 HTTPS 代理伺服器。";
-"The proxy is ready, but trusted app attribution is unavailable. Enable Flowlight under Content filter, then press Check Setup. App-scoped policies fail open until attribution is available." = "代理伺服器已就緒，但可信的 App 歸屬功能無法使用。請在「內容過濾器」中啟用 Flowlight，然後按下「檢查設定」。在歸屬功能可用之前，App 範圍政策會允許流量。";
 "HTTP only" = "僅 HTTP";
 "In effect for plain HTTP. HTTPS waits until the Flowlight inspection certificate is trusted." = "對明文 HTTP 生效。HTTPS 會等待 Flowlight 檢查憑證受信任。";
-"Trusted app attribution" = "可信的 App 歸屬";
 "Network rules" = "網路規則";
 "Agent allowlists" = "代理允許清單";
 "Agent guardrails" = "代理防護機制";
@@ -1914,7 +1904,6 @@
 "%1$lld policies · %2$lld currently effective" = "%1$lld 項政策 · 目前 %2$lld 項生效";
 "Everything Flowlight can apply" = "Flowlight 可以套用的所有政策";
 "Network decisions, agent limits, managed destination lists, and inspection policies live here. Each policy still opens in the editor that owns its behavior and consent." = "網路判定、代理限制、受管理目標清單和檢查政策都集中在這裡。每項政策仍會在負責其行為與授權的編輯器中開啟。";
-"Network decisions, agent limits, and managed destination lists live here. Each policy still opens in the editor that owns its behavior and consent." = "網路判定、代理限制和受管理目標清單都集中在這裡。每項政策仍會在負責其行為與授權的編輯器中開啟。";
 "%lld destinations · %@" = "%lld 個目標 · %@";
 "every app" = "所有 App";
 "Flowlight · signer %@" = "Flowlight · 簽署者 %@";
@@ -1927,7 +1916,6 @@
 "Verified" = "已驗證";
 "Stale" = "已過期";
 "Blocks, exceptions, allowlist violations, guardrails, mocks, and request or response changes appear here without changing their original records." = "封鎖、例外、允許清單違規、防護機制、模擬回應，以及請求或回應變更都會顯示在這裡，而不會改動原始記錄。";
-"Network blocks, exceptions, managed-pack matches, and allowlist violations appear here without changing their original records." = "網路封鎖、例外、受管理套件比對和允許清單違規都會顯示在這裡，而不會改動原始記錄。";
 "Blocked connection or request" = "連線或請求已被封鎖";
 "Blocked by a managed pack" = "被受管理套件封鎖";
 "Outside an agent allowlist" = "不在代理的允許清單中";
@@ -1967,7 +1955,6 @@
 "Its route through Flowlight was observed." = "觀察到其流量經過 Flowlight 的路由。";
 "The saved Flowlight route was not observed in this window." = "在此時間範圍內未觀察到已儲存的 Flowlight 路由。";
 "Flowlight could not establish the requested route." = "Flowlight 無法建立要求的路由。";
-"HTTPS inspection is unavailable in this build; only connection metadata is visible." = "此版本無法使用 HTTPS 檢查；只能看到連線中繼資料。";
 "HTTPS inspection is off; request contents are not visible." = "HTTPS 檢查已關閉；無法看到請求內容。";
 "The HTTPS inspection certificate is not trusted." = "HTTPS 檢查憑證不受信任。";
 "HTTPS inspection is enabled, but its proxy is not ready." = "HTTPS 檢查已啟用，但其代理伺服器尚未就緒。";
@@ -2059,20 +2046,6 @@
 "Provider options" = "供應商選項";
 "HTTPS inspection is waiting for the filter to commit the enabled managed policies." = "HTTPS 檢查正在等待過濾器提交已啟用的受管理政策。";
 "The filter acknowledged a different rule pack snapshot." = "過濾器確認了不同的規則套件狀態。";
-"The proxy is ready on 127.0.0.1:%lld. Trust the exported Flowlight certificate, then configure an app to use this HTTP proxy." = "代理伺服器已在 127.0.0.1:%lld 上就緒。請信任匯出的 Flowlight 憑證，然後將 App 設定為使用此 HTTP 代理伺服器。";
-"Ready on 127.0.0.1:%lld for %@. Configure an app to use this HTTP proxy." = "已在 127.0.0.1:%lld 上為 %@ 就緒。請將 App 設定為使用此 HTTP 代理伺服器。";
-"Review Proxy Setup" = "檢查代理伺服器設定";
-"%1$@ reached %2$@ directly, not through the explicit proxy, so there was nothing to read. Review Inspect setup and configure the app that launches %1$@ to use Flowlight's proxy." = "%1$@ 未經明確代理伺服器直接連線至 %2$@，因此沒有可讀取的內容。請檢查「檢查」設定，並將啟動 %1$@ 的 App 設定為使用 Flowlight 代理伺服器。";
-"HTTPS inspection is on, but nothing of %@'s has gone through the explicit proxy in this window. Review Inspect setup and configure its launcher to use Flowlight's proxy." = "HTTPS 檢查已開啟，但在此期間，%@ 的流量沒有經過明確代理伺服器。請檢查「檢查」設定，並將其啟動器設定為使用 Flowlight 代理伺服器。";
-"Configure an app to use the HTTP proxy shown in Setup. Only that app's routed requests appear here; Flowlight never changes system proxy settings in the App Store build." = "請將 App 設定為使用「設定」中顯示的 HTTP 代理伺服器。此處只會顯示該 App 經路由的要求；App Store 版本的 Flowlight 絕不會更改系統代理伺服器設定。";
-"Creates a local certificate and starts an explicit proxy. You choose which apps use it; Flowlight never changes system proxy settings." = "建立本機憑證並啟動明確代理伺服器。由你選擇哪些 App 使用它；Flowlight 絕不會更改系統代理伺服器設定。";
-"Local proxy listening at %@" = "本機代理伺服器正在 %@ 上監聽";
-"In the app you want to inspect, set its HTTP and HTTPS proxy to %@. Trust the Flowlight certificate first for HTTPS." = "在要檢查的 App 中，將其 HTTP 和 HTTPS 代理伺服器設為 %@。使用 HTTPS 前，請先信任 Flowlight 憑證。";
-"Copy Proxy Address" = "複製代理伺服器位址";
-"Turn on HTTPS inspection?" = "開啟 HTTPS 檢查？";
-"Create Certificate and Proxy" = "建立憑證和代理伺服器";
-"Flowlight creates a private local certificate authority and listens only on this Mac. You will trust the public certificate and choose which apps use the proxy in the next step." = "Flowlight 會建立私有本機憑證授權單位，並且只在這部 Mac 上監聽。下一步，你將信任公開憑證並選擇使用代理伺服器的 App。";
-"Turns inspection off, deletes Flowlight's private keys and recorded requests. If you trusted the public certificate in macOS, remove that certificate from Keychain Access separately." = "關閉檢查並刪除 Flowlight 的私密金鑰和已記錄要求。如果你已在 macOS 中信任公開憑證，請另外從「鑰匙圈存取」中移除該憑證。";
 "In force" = "生效中";
 "Not in force" = "未生效";
 "Nothing is being refused until %@." = "在 %@ 之前不會阻擋任何內容。";

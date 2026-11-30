@@ -75,7 +75,7 @@ def artifact_fixture(**changes):
 
 def receipt_fixture(**changes):
     receipt = {
-        "schema": "flowlight-review-v3",
+        "schema": "flowlight-review-v4",
         "repository": REPO,
         "workflow": ".github/workflows/ci.yml",
         "event": "pull_request",
@@ -169,7 +169,8 @@ class ReuseEvidenceTests(unittest.TestCase):
             "SHA": receipt_fixture(source_sha=OTHER_SHA),
             "tree": receipt_fixture(source_tree=OTHER_TREE),
             "fingerprint": receipt_fixture(app_fingerprint="0" * 64),
-            "schema": receipt_fixture(schema="flowlight-review-v2"),
+            "schema": receipt_fixture(schema="flowlight-review-v3"),
+            "old Store conclusion": receipt_fixture(conclusions={**workflow_evidence.REQUIRED_CONCLUSIONS, "store": "success"}),
             "run ID": receipt_fixture(run_id=102),
             "attempt": receipt_fixture(run_attempt=1),
             "route": receipt_fixture(app_route=False),
@@ -506,7 +507,7 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("python3 -I scripts/test_workflow_evidence.py", self.ci)
         for name in ("unit (oldest Xcode)", "unit (newest Xcode)", "Review / gate"):
             self.assertIn(f"name: {name}", self.ci)
-        self.assertIn("flowlight-review-v3", self.ci)
+        self.assertIn("flowlight-review-v4", self.ci)
         self.assertIn("ACTUAL_TREE=$(git rev-parse 'HEAD^{tree}')", self.ci)
 
     def test_change_policy_comes_from_the_trusted_base_commit(self):
@@ -517,7 +518,7 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn('git show "$TRUSTED_POLICY_SHA:scripts/classify_changes.py"', block)
         self.assertIn('python3 -I "$RUNNER_TEMP/classify_changes.py"', block)
         self.assertNotIn("python3 -I scripts/classify_changes.py", block)
-        self.assertIn('"schema=flowlight-review-v3"', block)
+        self.assertIn(r'"schema=\(.schema)"', block)
 
     def test_reuse_policy_comes_from_base_and_forks_cannot_reuse(self):
         start = self.ci.index("  evidence:\n")

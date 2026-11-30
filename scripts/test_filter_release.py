@@ -22,13 +22,16 @@ ROOT = SCRIPT.parent.parent
 
 
 def release(version, *, draft=False, prerelease=False, developer=True):
+    binaries = ('Flowlight.dmg', 'SHA256SUMS.txt', 'RELEASE-MANIFEST.json') if (
+        tuple(map(int, version.split('.'))) >= (0, 19, 4)
+    ) else ('Flowlight.dmg', f'Flowlight-{version}.pkg')
     return {
         'tag_name': f'v{version}',
         'draft': draft,
         'prerelease': prerelease,
         'published_at': '2026-11-27T08:00:00Z',
         'assets': ([{'name': name, 'state': 'uploaded', 'size': 123} for name in
-                    ('Flowlight.dmg', f'Flowlight-{version}.pkg')] if developer else []),
+                    binaries] if developer else []),
     }
 
 
@@ -39,6 +42,20 @@ class MetadataTests(unittest.TestCase):
                 [release('0.18.12'), release('0.18.14'), release('0.18.13'), release('0.19.5')]]
         self.assertEqual(check.release_baseline(data, '0.19.5'), 'v0.18.14')
         self.assertEqual(check.release_baseline(data, '0.19.5', pr=True), 'v0.19.5')
+
+    def test_dmg_only_release_becomes_the_baseline_after_publication(self):
+        data = [[release('0.19.3'), release('0.19.4')]]
+        self.assertEqual(check.release_baseline(data, '0.19.4'), 'v0.19.3')
+        self.assertEqual(check.release_baseline(data, '0.19.4', pr=True), 'v0.19.4')
+        self.assertEqual(check.release_baseline(data, '0.19.5'), 'v0.19.4')
+
+    def test_bad_dmg_only_asset_set_does_not_silently_use_an_older_baseline(self):
+        old, modern = release('0.19.3'), release('0.19.4')
+        dmg, sums, manifest = modern['assets']
+        pkg = {**dmg, 'name': 'Flowlight-0.19.4.pkg'}
+        for wrong_assets in ([], [dmg, sums], [sums, manifest], [dmg, pkg, sums, manifest]):
+            with self.subTest(assets=wrong_assets), self.assertRaisesRegex(check.CheckError, 'unexpected DMG-only'):
+                check.release_baseline([[old, {**modern, 'assets': wrong_assets}]], '0.19.5')
 
     def test_bad_metadata_fails_closed(self):
         good = release('0.18.12')
@@ -144,9 +161,29 @@ class ProjectTests(unittest.TestCase):
             check.compare(ROOT, self.boot, self.candidate(app=('999.0.1', '100')),
                           [[release('999.0.0'), release(check.BOOTSTRAP_PAIR[0])]])
 
-    def test_app_only_and_store_only_changes_preserve_pair(self):
-        for filename in ('Flowlight/App/TrafficMonitor.swift', 'FlowlightExtension/Info-AppStore.plist',
-                         'FlowlightExtension/FlowlightExtension-AppStore.entitlements'):
+    def test_dmg_only_filter_must_also_exceed_last_testflight_build(self):
+        metadata = [[release(check.BOOTSTRAP_PAIR[0])]]
+        change = ('Shared/IPCProtocol.swift', self.snapshot.read('Shared/IPCProtocol.swift') + b'\n')
+        stale = self.candidate(app=('0.19.4', '106'), filter_pair=('0.19.4', '105'), new_file=change)
+        with self.assertRaisesRegex(check.CheckError, 'must exceed the last TestFlight filter build 105'):
+            check.compare(ROOT, self.boot, stale, metadata)
+        current = self.candidate(app=('0.19.4', '106'), filter_pair=('0.19.4', '106'), new_file=change)
+        self.assertIn('changed Developer filter inputs', check.compare(ROOT, self.boot, current, metadata))
+
+    def test_published_dmg_only_pair_is_reused_by_same_version_pr_and_unchanged_next_version(self):
+        change = ('Shared/IPCProtocol.swift', self.snapshot.read('Shared/IPCProtocol.swift') + b'\n')
+        published = self.candidate(app=('0.19.4', '106'), filter_pair=('0.19.4', '106'), new_file=change)
+        next_release = self.candidate(app=('0.19.5', '107'), filter_pair=('0.19.4', '106'), new_file=change)
+        metadata = [[release('0.19.3'), release('0.19.4')]]
+        # Exercising baseline selection without creating a synthetic release ref in this checkout.
+        with patch.object(check, 'resolve_tag', return_value=self.boot), patch.object(check, 'Project', return_value=published):
+            self.assertIn('v0.19.4 0.19.4/106 -> v0.19.4 0.19.4/106: unchanged',
+                          check.compare(ROOT, self.boot, published, metadata, pr=True))
+            self.assertIn('v0.19.4 0.19.4/106 -> v0.19.5 0.19.4/106: unchanged',
+                          check.compare(ROOT, self.boot, next_release, metadata))
+
+    def test_non_compiled_changes_preserve_pair(self):
+        for filename in ('Flowlight/App/TrafficMonitor.swift', 'FlowlightExtension/UncompiledNotes.txt'):
             with self.subTest(filename=filename):
                 self.assertIn('unchanged', self.outcome(self.candidate(new_file=(filename, b'changed'))))
         with self.assertRaisesRegex(check.CheckError, 'unchanged Developer filter inputs'):
@@ -249,7 +286,7 @@ class ProductTests(unittest.TestCase):
     app = ('0.18.13', '97')
     filter_pair = check.BOOTSTRAP_PAIR
 
-    def test_all_four_effective_release_targets(self):
+    def test_both_effective_release_targets(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             settings_by_target = {}
@@ -263,9 +300,9 @@ class ProductTests(unittest.TestCase):
                     **dict(zip(keys, pair)),
                 }
             with patch.object(check, 'target_settings', side_effect=lambda _, target, config: settings_by_target[(target, config)]):
-                self.assertIn('Developer and Store', check.check_settings(root, self.app, self.filter_pair, check.FILTER_KEYS))
-                settings_by_target[('FlowlightStoreExtension', 'AppStore')]['CURRENT_PROJECT_VERSION'] = '96'
-                with self.assertRaisesRegex(check.CheckError, 'FlowlightStoreExtension .* effective version/build'):
+                self.assertIn('Effective Developer settings', check.check_settings(root, self.app, self.filter_pair, check.FILTER_KEYS))
+                settings_by_target[('FlowlightExtension', 'Release')]['FL_FILTER_BUILD'] = '97'
+                with self.assertRaisesRegex(check.CheckError, 'FlowlightExtension .* effective version/build'):
                     check.check_settings(root, self.app, self.filter_pair, check.FILTER_KEYS)
 
     def test_bundle_pins_embedded_filter_independently(self):

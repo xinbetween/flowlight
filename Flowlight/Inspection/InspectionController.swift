@@ -1,8 +1,5 @@
 import AppKit
 import Foundation
-#if APP_STORE
-import SystemConfiguration
-#endif
 
 /// Socket ownership can lag connection acceptance briefly while libproc publishes the new descriptor. Keep the
 /// authorization wait bounded, but give app-scoped rules and managed packs more than one scheduling instant to find it.
@@ -54,113 +51,6 @@ enum ProxyOwnerLookup {
     }
 }
 
-#if APP_STORE
-private final class StoreProxyIdentityCompletion: @unchecked Sendable {
-    private let lock = NSLock()
-    private var finished = false
-    private let completion: @Sendable (ProxyClientIdentity?) -> Void
-
-    init(completion: @escaping @Sendable (ProxyClientIdentity?) -> Void) {
-        self.completion = completion
-    }
-
-    func finish(_ identity: ProxyClientIdentity?) {
-        lock.lock()
-        guard !finished else { lock.unlock(); return }
-        finished = true
-        lock.unlock()
-        completion(identity)
-    }
-}
-
-/// A stalled content-filter reply must not strand CONNECT before either the local refusal or upstream socket exists.
-/// The first reply wins; timeout fails open with unknown identity and any late XPC callback is ignored.
-enum StoreProxyIdentityLookup {
-    typealias Scheduler = @Sendable (TimeInterval, @escaping @Sendable () -> Void) -> Void
-    static let timeout: TimeInterval = 0.25
-
-    static func resolve(
-        lookup: @escaping @Sendable (@escaping @Sendable (ProxyClientIdentity?) -> Void) -> Void,
-        completion: @escaping @Sendable (ProxyClientIdentity?) -> Void
-    ) {
-        resolve(
-            timeout: timeout,
-            lookup: lookup,
-            schedule: { delay, work in
-                DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + delay, execute: work)
-            },
-            completion: completion
-        )
-    }
-
-    static func resolve(
-        timeout: TimeInterval,
-        lookup: @escaping @Sendable (@escaping @Sendable (ProxyClientIdentity?) -> Void) -> Void,
-        schedule: @escaping Scheduler,
-        completion: @escaping @Sendable (ProxyClientIdentity?) -> Void
-    ) {
-        let gate = StoreProxyIdentityCompletion(completion: completion)
-        schedule(timeout) { gate.finish(nil) }
-        lookup { gate.finish($0) }
-    }
-}
-
-enum StoreInheritedProxyRoute: Equatable {
-    case flowlightPAC
-    case staleExplicitProxy(port: Int)
-}
-
-/// Reads the effective macOS proxy dictionary without changing it. Store builds use this only to identify routing a
-/// Developer build left behind; App Review-safe remediation remains a user action in System Settings.
-enum StoreProxyConfiguration {
-    private static func enabled(_ value: Any?) -> Bool {
-        (value as? NSNumber)?.boolValue == true || (value as? Bool) == true
-    }
-
-    private static func port(_ value: Any?) -> Int? {
-        (value as? NSNumber)?.intValue ?? (value as? Int)
-    }
-
-    private static func isLoopback(_ host: String?) -> Bool {
-        guard let host = host?.lowercased() else { return false }
-        if host == "localhost" { return true }
-        guard let address = HostCanonicalizer.address(host) else { return false }
-        return address == "127.0.0.1" || address == "::1"
-    }
-
-    static func inheritedRoute(
-        in proxies: [String: Any],
-        storePort: UInt16,
-        developerPort: UInt16 = 8_877
-    ) -> StoreInheritedProxyRoute? {
-        if enabled(proxies[kSCPropNetProxiesProxyAutoConfigEnable as String]),
-           let value = proxies[kSCPropNetProxiesProxyAutoConfigURLString as String] as? String,
-           let url = URL(string: value), isLoopback(url.host), url.path == "/proxy.pac",
-           url.port == Int(developerPort) {
-            return .flowlightPAC
-        }
-
-        let explicit: [(enable: CFString, host: CFString, port: CFString)] = [
-            (kSCPropNetProxiesHTTPEnable, kSCPropNetProxiesHTTPProxy, kSCPropNetProxiesHTTPPort),
-            (kSCPropNetProxiesHTTPSEnable, kSCPropNetProxiesHTTPSProxy, kSCPropNetProxiesHTTPSPort),
-        ]
-        for keys in explicit where enabled(proxies[keys.enable as String]) {
-            let host = proxies[keys.host as String] as? String
-            guard isLoopback(host), let configured = port(proxies[keys.port as String]),
-                  configured == Int(developerPort), configured != Int(storePort) else { continue }
-            return .staleExplicitProxy(port: configured)
-        }
-        return nil
-    }
-
-    static func inheritedRoute(storePort: UInt16) -> StoreInheritedProxyRoute? {
-        guard let proxies = SCDynamicStoreCopyProxies(nil) as? [String: Any] else { return nil }
-        let storedDeveloperPort = UserDefaults.standard.object(forKey: "inspection.port") as? NSNumber
-        let developerPort = UInt16(clamping: storedDeveloperPort?.intValue ?? 8_877)
-        return inheritedRoute(in: proxies, storePort: storePort, developerPort: developerPort)
-    }
-}
-#endif
 
 /// HTTPS inspection: an opt-in mode, off by default, that decrypts the traffic of apps routed through Flowlight's
 /// local proxy using a certificate authority created on this Mac. Everything it records stays in the local database.
@@ -173,35 +63,19 @@ final class InspectionController: ObservableObject {
     }
 
     enum Keys {
-        #if APP_STORE
-        // The Store and Developer products share a bundle defaults domain. Consent, listener port, and session timing
-        // must still remain product-scoped so alternating installed channels cannot silently enable the other one.
-        static let enabled = "inspection.store.enabled"
-        static let port = "inspection.store.port"
-        static let sessionStarted = "inspection.store.sessionStarted"
-        #else
         static let enabled = "inspection.enabled"
         static let port = "inspection.port"
         static let sessionStarted = "inspection.sessionStarted"
-        #endif
         static let scope = "inspection.scope"
         static let neverInspect = "inspection.neverInspect"
         static let systemProxy = "inspection.systemProxy"
         static let mockRules = "inspection.mockRules"
         /// Rules that rewrite an outgoing request's headers or JSON body before it is forwarded (see `RewriteRule`).
         static let rewriteRules = "inspection.rewriteRules"
-        // Store aliases neither the Developer script settings nor their persisted enablement.
-        #if APP_STORE
-        static let responseTransformRules = "inspection.store.responseBodyRules"
-        #else
         static let responseTransformRules = "inspection.responseTransformRules"
-        #endif
         /// Names of the agents the user asked Flowlight to keep routed through the proxy by editing their own
         /// settings files (see `SettingsEnforcer`), so it applies again on every launch without being asked.
         static let monitoredAgents = "inspection.monitoredAgents"
-        #if APP_STORE
-        static let storeMigration = "inspection.storeExplicitProxyMigration.1"
-        #endif
     }
 
     /// Hosts that are never decrypted, even when routed through the proxy: Apple services (many pin certificates and
@@ -213,21 +87,6 @@ final class InspectionController: ObservableObject {
         "1password.com", "1password.ca", "1password.eu", "bitwarden.com", "lastpass.com", "dashlane.com", "keepersecurity.com",
     ]
 
-    #if APP_STORE
-    nonisolated static let storeDefaultPort: UInt16 = 8878
-
-    /// Product replacement keeps the app's defaults domain. Store consent and session state use Store-only keys, so
-    /// Developer settings can neither enable this product nor be erased when somebody alternates distribution channels.
-    nonisolated static func migrateStoreDefaults(_ defaults: UserDefaults) {
-        guard !defaults.bool(forKey: Keys.storeMigration) else { return }
-        defaults.set(false, forKey: Keys.enabled)
-        defaults.removeObject(forKey: Keys.sessionStarted)
-        defaults.set(Int(storeDefaultPort), forKey: Keys.port)
-        // Developer routing metadata remains Developer-owned. The Store product ignores it and reports any inherited
-        // macOS route read-only, but deleting it would prevent the Developer product from later undoing that route.
-        defaults.set(true, forKey: Keys.storeMigration)
-    }
-    #endif
 
     @Published private(set) var running = false
     @Published private(set) var port: UInt16?
@@ -243,12 +102,6 @@ final class InspectionController: ObservableObject {
     /// Whether that sentence is the good news. Kept beside it rather than read back out of it: the sentence is
     /// translated, so matching its wording would only work in English.
     @Published private(set) var diagnosisIsGood = false
-    #if APP_STORE
-    /// True only while the exact Store extension is authenticated, filtering, and has accepted this proxy port.
-    @Published private(set) var attributionReady = false
-    /// A Developer build may have left macOS routing through Flowlight's old PAC. Store builds detect but never alter it.
-    @Published private(set) var inheritedProxyRoute: StoreInheritedProxyRoute?
-    #endif
 
     private let proxy: InspectionProxy
     private let recorder = InspectionRecorder()
@@ -299,18 +152,6 @@ final class InspectionController: ObservableObject {
         RuleClaim,
         @escaping @Sendable (Bool) -> Void
     ) -> Void = { _, completion in completion(false) }
-    #if APP_STORE
-    /// In Store builds the content-filter extension resolves the exact loopback client through its audit token.
-    /// Nil is an attribution miss and remains fail-open for every app-scoped decision.
-    nonisolated(unsafe) var trustedProxyOwner: @Sendable (
-        String,
-        UInt16,
-        UInt16,
-        @escaping @Sendable (ProxyClientIdentity?) -> Void
-    ) -> Void = { _, _, _, completion in completion(nil) }
-    /// Publishes the listener port to the content filter, or nil when the proxy is stopped.
-    nonisolated(unsafe) var publishProxyPort: @Sendable (UInt16?) -> Void = { _ in }
-    #endif
     /// The exact extension-committed managed-pack generation, queried with the original proxied app identity.
     nonisolated(unsafe) var rulePackMatch: @Sendable (String, String) -> RulePackMatch? = { _, _ in nil }
     /// Persists a proxy pack refusal before the proxy acts. False means fail open: no invisible refusal.
@@ -331,18 +172,11 @@ final class InspectionController: ObservableObject {
 
     init(proxy: InspectionProxy = InspectionProxy()) {
         self.proxy = proxy
-        #if APP_STORE
-        let defaultPort = Int(Self.storeDefaultPort)
-        #else
         let defaultPort = 8877
-        #endif
         UserDefaults.standard.register(defaults: [
             Keys.enabled: false, Keys.port: defaultPort, Keys.scope: Self.defaultScope.rawValue,
             Keys.neverInspect: Self.defaultNeverInspect, Keys.systemProxy: false,
         ])
-        #if APP_STORE
-        Self.migrateStoreDefaults(.standard)
-        #endif
         proxy.observer = recorder
         recorder.proxyPort = { [proxy] in proxy.port }
         recorder.budget = { InspectionBudget.load() }
@@ -351,9 +185,6 @@ final class InspectionController: ObservableObject {
                 self?.running = proxy.port != nil
                 self?.port = proxy.port
                 ProxyAttribution.shared.proxyPort = proxy.port
-                #if APP_STORE
-                self?.publishProxyPort(proxy.port)
-                #endif
                 if let message { self?.lastError = message }
                 // The proxy going up or down decides whether it is safe for a settings file to point at it, so the
                 // persisted routing is reconciled to that here rather than only when the switch is flipped.
@@ -370,9 +201,8 @@ final class InspectionController: ObservableObject {
         }
         let mockRules = { Self.decodeMockRules(UserDefaults.standard.data(forKey: Keys.mockRules)) }
         let rewriteRules = { Self.decodeRewriteRules(UserDefaults.standard.data(forKey: Keys.rewriteRules)) }
-        let responseTransforms: () -> [ResponseTransformRule] = {
-            guard ProductCapabilities.current.responseTransforms else { return [] }
-            return Self.decodeResponseTransformRules(UserDefaults.standard.data(forKey: Keys.responseTransformRules))
+        let responseTransforms = {
+            Self.decodeResponseTransformRules(UserDefaults.standard.data(forKey: Keys.responseTransformRules))
         }
         // A rule refusing a request is answered by the same machinery that gives a mock its canned response, and
         // it goes first: a block someone wrote has to outrank a mock they left switched on.
@@ -401,26 +231,12 @@ final class InspectionController: ObservableObject {
                     answer(ProxyAuthorization(allowed: allowed, owner: owner, ruleID: ruleID))
                 }
             }
-            #if APP_STORE
-            guard let proxyPort = proxy.port else {
-                answer(ProxyAuthorization(allowed: true, owner: .init()))
-                return
-            }
-            StoreProxyIdentityLookup.resolve(
-                lookup: { completion in
-                    self.trustedProxyOwner(clientAddress, clientPort, proxyPort, completion)
-                }
-            ) { identity in
-                authorize(identity.map { recorder.owner(for: $0) } ?? InspectionRecorder.Owner())
-            }
-            #else
             ProxyOwnerLookup.resolve(
                 lookup: {
                     recorder.owner(clientAddress: clientAddress, clientPort: clientPort, proxyPort: proxy.port)
                 },
                 completion: authorize
             )
-            #endif
         }
         proxy.authorizeResolvedConnection = { [weak self] flow, remoteIP, answer in
             guard let self else { answer(true); return }
@@ -648,7 +464,7 @@ final class InspectionController: ObservableObject {
     var responseTransformRules: [ResponseTransformRule] {
         get { Self.decodeResponseTransformRules(UserDefaults.standard.data(forKey: Keys.responseTransformRules)) }
         set {
-            UserDefaults.standard.set(try? JSONEncoder().encode(ResponseTransformRules.supported(newValue)),
+            UserDefaults.standard.set(try? JSONEncoder().encode(newValue),
                                       forKey: Keys.responseTransformRules)
             objectWillChange.send()
         }
@@ -657,24 +473,12 @@ final class InspectionController: ObservableObject {
     var activeResponseTransformRules: Int { responseTransformRules.filter(\.enabled).count }
 
     nonisolated static func decodeResponseTransformRules(_ data: Data?) -> [ResponseTransformRule] {
-        guard let data, let rules = try? JSONDecoder().decode([ResponseTransformRule].self, from: data) else { return [] }
-        return ResponseTransformRules.supported(rules)
+        guard let data else { return [] }
+        return (try? JSONDecoder().decode([ResponseTransformRule].self, from: data)) ?? []
     }
 
     var configuredPort: UInt16 { UInt16(clamping: max(1024, UserDefaults.standard.integer(forKey: Keys.port))) }
 
-    #if APP_STORE
-    func setAttributionReady(_ ready: Bool) {
-        guard attributionReady != ready else { return }
-        attributionReady = ready
-        if enabled {
-            Task { await checkSetup() }
-        } else {
-            diagnosis = nil
-            diagnosisIsGood = false
-        }
-    }
-    #endif
 
     func setPolicyStateReady(_ ready: Bool) {
         guard policyStateReady != ready else { return }
@@ -770,31 +574,6 @@ final class InspectionController: ObservableObject {
             UserDefaults.standard.set(false, forKey: Keys.enabled)
             UserDefaults.standard.removeObject(forKey: Keys.sessionStarted)
         }
-        #if APP_STORE
-        lastError = nil
-        if !on { attributionReady = false }
-        if on {
-            do {
-                try ca.ensure()
-                caExists = true
-                UserDefaults.standard.set(true, forKey: Keys.enabled)
-                UserDefaults.standard.set(Date(), forKey: Keys.sessionStarted)
-                proxy.start(port: configuredPort)
-            } catch {
-                UserDefaults.standard.set(false, forKey: Keys.enabled)
-                lastError = error.localizedDescription
-            }
-        } else {
-            UserDefaults.standard.set(false, forKey: Keys.enabled)
-            UserDefaults.standard.removeObject(forKey: Keys.sessionStarted)
-            proxy.stop()
-        }
-        diagnosis = nil
-        diagnosisIsGood = false
-        objectWillChange.send()
-        refreshStatus()
-        scheduleSessionExpiry()
-        #else
         lastError = nil
         if on {
             do { try ca.ensure() } catch { lastError = error.localizedDescription; return }
@@ -847,7 +626,6 @@ final class InspectionController: ObservableObject {
             }.value
             finishSetup(on: on, failure: failure)
         }
-        #endif
     }
 
     private func finishSetup(on: Bool, failure: String?) {
@@ -878,23 +656,6 @@ final class InspectionController: ObservableObject {
             refreshStatus()
             return
         }
-        #if APP_STORE
-        refreshStatus()
-        systemProxyOn = false
-        if enabled && !DemoData.isEnabled {
-            do {
-                try ca.ensure()
-                caExists = true
-                proxy.start(port: configuredPort)
-            } catch {
-                lastError = error.localizedDescription
-                UserDefaults.standard.set(false, forKey: Keys.enabled)
-                proxy.stop()
-            }
-        } else {
-            proxy.stop()
-        }
-        #else
         refreshStatus()
         if enabled && !DemoData.isEnabled {
             do { try ca.ensure() } catch { lastError = error.localizedDescription; return }
@@ -904,18 +665,12 @@ final class InspectionController: ObservableObject {
             if systemProxyOn { setSystemProxy(false) }
             proxy.stop()
         }
-        #endif
     }
 
     func refreshStatus() {
         caExists = ca.exists
         trusted = caExists && ca.isTrustedAnywhere
-        #if APP_STORE
-        systemProxyOn = false
-        inheritedProxyRoute = StoreProxyConfiguration.inheritedRoute(storePort: configuredPort)
-        #else
         systemProxyOn = UserDefaults.standard.bool(forKey: Keys.systemProxy)
-        #endif
     }
 
     // MARK: Always monitor — persisting routing into agents' own settings
@@ -926,16 +681,10 @@ final class InspectionController: ObservableObject {
     /// so a tip has one list to offer and the UI one place to ask.
     nonisolated static var monitorableAgents: [KnownAgent] { AgentCatalog.agents.filter { $0.configRecipe != nil } }
 
-    /// Developer-managed routes may survive a product replacement in defaults. Store routing is manual.
     var monitoredAgents: Set<String> {
-        #if APP_STORE
-        []
-        #else
         Set(UserDefaults.standard.stringArray(forKey: Keys.monitoredAgents) ?? [])
-        #endif
     }
 
-    #if !APP_STORE
     /// Turn "always monitor" on or off for one agent Flowlight knows how to route this way.
     func setAlwaysMonitor(_ on: Bool, agent name: String) {
         var set = monitoredAgents
@@ -944,15 +693,11 @@ final class InspectionController: ObservableObject {
         objectWillChange.send()
         reconcileEnforcement()
     }
-    #endif
 
     /// Bring the settings files in line with the current state. While the proxy is up and inspection is on, every
     /// monitored agent's file is pointed at it; otherwise none is, because a file pointing at a proxy that isn't
     /// listening would stop the agent reaching its API. Idempotent, so it is safe to call on every state change.
     func reconcileEnforcement() {
-        #if APP_STORE
-        return
-        #else
         guard !DemoData.isEnabled else { return }
         let enforcer = SettingsEnforcer.shared
         let monitored = monitoredAgents
@@ -972,19 +717,16 @@ final class InspectionController: ObservableObject {
             enforcer.relaxAll()
             if janitorInstalled { ProxyJanitor.uninstall(); janitorInstalled = false }
         }
-        #endif
     }
 
     /// On launch, clear anything a previous run left enforced before the proxy is running again: a crash skips the
     /// normal strip, so the file could still point at last run's dead proxy. Normal routing re-applies once the
     /// proxy is up, through `reconcileEnforcement`.
     func reconcileEnforcementAtLaunch() {
-        #if !APP_STORE
         guard !DemoData.isEnabled else { return }
         SettingsEnforcer.shared.relaxAll()
         ProxyJanitor.uninstall()
         janitorInstalled = false
-        #endif
     }
 
     private func prune() {
@@ -995,15 +737,6 @@ final class InspectionController: ObservableObject {
     // MARK: Certificate
 
     func trustCertificate() {
-        #if APP_STORE
-        do {
-            try ca.ensure()
-            refreshStatus()
-            revealCertificate()
-        } catch {
-            lastError = error.localizedDescription
-        }
-        #else
         lastError = nil
         Task.detached { [ca] in
             do { try ca.trust() } catch {
@@ -1011,7 +744,6 @@ final class InspectionController: ObservableObject {
             }
             await MainActor.run { self.refreshStatus() }
         }
-        #endif
     }
 
     /// Turns inspection off, removes the system proxy, deletes the CA, its trust setting and every recorded exchange.
@@ -1020,15 +752,7 @@ final class InspectionController: ObservableObject {
         let db = db
         Task.detached { [ca] in
             var errors: [String] = []
-            #if APP_STORE
-            do {
-                try ca.remove()
-            } catch {
-                errors.append(error.localizedDescription)
-            }
-            #else
             ca.remove()
-            #endif
             var deletedRecordedData = db == nil
             if let db {
                 do {
@@ -1104,9 +828,6 @@ final class InspectionController: ObservableObject {
 
     /// Opens a Terminal window with the setup applied; agents started there are inspected.
     func openInspectedTerminal() {
-        #if APP_STORE
-        return
-        #else
         let script = FileManager.default.temporaryDirectory.appendingPathComponent("Flowlight Inspected Shell.command")
         let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
         // The greeting is translated, so it is escaped before it goes into the script: a quote or a $ in a
@@ -1128,7 +849,6 @@ final class InspectionController: ObservableObject {
         } catch {
             lastError = L("Couldn't open a Terminal window: %@", error.localizedDescription)
         }
-        #endif
     }
 
     /// The proxy auto-config served to apps that follow system proxy settings. It falls back to a direct connection
@@ -1140,36 +860,6 @@ final class InspectionController: ObservableObject {
         diagnosisIsGood = false
         refreshStatus()
         guard UserDefaults.standard.bool(forKey: Keys.enabled) else { diagnosis = nil; return }
-        #if APP_STORE
-        guard let listening = port else {
-            diagnosis = L("The proxy isn't listening. Another program may be using port %lld — change it under Advanced.",
-                          Int(configuredPort))
-            return
-        }
-        if let inheritedProxyRoute {
-            switch inheritedProxyRoute {
-            case .flowlightPAC:
-                diagnosis = L("macOS is still using Flowlight's Developer proxy configuration. Turn off Automatic Proxy Configuration in System Settings › Network before routing an app to this Store build. Flowlight cannot change that setting from the App Store build.")
-            case .staleExplicitProxy(let oldPort):
-                diagnosis = L("macOS is still routing through Flowlight's old proxy on port %lld. Remove that HTTP or HTTPS proxy in System Settings › Network before using %@.", oldPort, proxyURL)
-            }
-            return
-        }
-        guard trusted else {
-            diagnosis = L("The proxy is ready on 127.0.0.1:%lld. Trust the exported Flowlight certificate, then configure an app to use this HTTP proxy.",
-                          Int(listening))
-            return
-        }
-        guard attributionReady else {
-            diagnosis = L("The proxy and certificate are ready, but trusted app attribution is unavailable. Enable Flowlight under Content filter, then press Check Setup. App-scoped policies fail open until attribution is available.")
-            return
-        }
-        let covered = scope == .agents ? L("AI agents and their tools") : L("every app that uses the proxy")
-        diagnosis = L("Ready on 127.0.0.1:%lld for %@. Configure an app to use this HTTP proxy.",
-                      Int(listening), covered)
-        diagnosisIsGood = true
-        return
-        #else
         guard let listening = port else {
             diagnosis = L("The proxy isn't listening. Another program may be using port %lld — change it under Advanced.",
                           Int(configuredPort))
@@ -1205,7 +895,6 @@ final class InspectionController: ObservableObject {
         diagnosis = L("Ready: %@ routed through 127.0.0.1:%lld, inspecting %@.",
                       services.joined(separator: ", "), Int(listening), covered)
         diagnosisIsGood = true
-        #endif
     }
 
     nonisolated static func pacScript(port: UInt16, never patterns: [String]) -> String {
@@ -1228,9 +917,6 @@ final class InspectionController: ObservableObject {
     /// Points every enabled network service's automatic proxy configuration at Flowlight's PAC file, or restores it.
     /// macOS asks for an administrator password.
     func setSystemProxy(_ on: Bool) {
-        #if APP_STORE
-        return
-        #else
         let services = SystemProxy.services()
         guard !services.isEmpty else { lastError = L("No network services found."); return }
         let pac = "http://127.0.0.1:\(port ?? configuredPort)/proxy.pac"
@@ -1252,7 +938,6 @@ final class InspectionController: ObservableObject {
         }
         UserDefaults.standard.set(on, forKey: Keys.systemProxy)
         refreshStatus()
-        #endif
     }
 
     // MARK: Matching
@@ -1312,7 +997,7 @@ final class InspectionController: ObservableObject {
         }
     }
 
-    /// Applies identity-independent policy even when Store attribution is unavailable. Rules and packs that name an
+    /// Applies identity-independent policy even when attribution is unavailable. Rules and packs that name an
     /// app still fail open naturally because empty identity cannot match them; destination-global policy does not.
     nonisolated func authorizeProxyConnection(
         host: String,
@@ -1523,7 +1208,6 @@ final class InspectionController: ObservableObject {
     }
 }
 
-#if !APP_STORE
 enum SystemProxy {
     /// Enabled network service names ("Wi-Fi", "Ethernet"). Disabled services are listed with a leading asterisk.
     static func services() -> [String] {
@@ -1533,7 +1217,6 @@ enum SystemProxy {
             .map(String.init).filter { !$0.hasPrefix("*") && !$0.isEmpty }
     }
 }
-#endif
 
 enum InspectionShell {
     static func quote(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }

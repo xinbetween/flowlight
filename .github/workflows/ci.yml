@@ -68,7 +68,7 @@ jobs:
             "head_sha=\(.head_sha)",
             "tree=\(.tree)",
             "fingerprint=\(.app_fingerprint)",
-            "schema=flowlight-review-v3"
+            "schema=\(.schema)"
           ' "$RUNNER_TEMP/change-classification.json" >> "$GITHUB_OUTPUT"
           jq . "$RUNNER_TEMP/change-classification.json"
 
@@ -79,7 +79,8 @@ jobs:
       github.event_name == 'pull_request' &&
       github.repository == 'xinbetween/flowlight' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      needs.changes.outputs.app == 'true'
+      needs.changes.outputs.app == 'true' &&
+      needs.changes.outputs.schema == 'flowlight-review-v4'
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -115,9 +116,8 @@ jobs:
           ACTUAL_TREE=$(git rev-parse 'HEAD^{tree}')
           [[ "$SOURCE_SHA" == "$ACTUAL_SHA" ]]
           [[ "$SOURCE_TREE" == "$ACTUAL_TREE" ]]
-          # Reuse is an optimization, so the first release that introduces this verifier simply executes every
-          # current job. Once the verifier exists on main, only those immutable base-commit bytes may authorize a
-          # cache hit; the pull request's own copy is never executed as evidence policy.
+          # During a receipt migration, a base using the older classifier schema cannot authorize reuse above.
+          # Only immutable base-commit verifier bytes may authorize a cache hit; the PR copy is not evidence policy.
           if ! git show "$TRUSTED_VERIFIER_SHA:scripts/workflow_evidence.py" \
               > "$RUNNER_TEMP/workflow_evidence.py" 2>/dev/null; then
             echo "reuse=false" >> "$GITHUB_OUTPUT"
@@ -380,64 +380,6 @@ jobs:
             -maximum-test-execution-time-allowance 600 \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= CODE_SIGN_ENTITLEMENTS=
 
-  store-execute:
-    name: store execution
-    needs: [changes, evidence]
-    if: >-
-      !cancelled() &&
-      needs.changes.result == 'success' &&
-      needs.changes.outputs.app == 'true' &&
-      needs.evidence.outputs.reuse != 'true'
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-
-      - name: Select newest Xcode
-        run: |
-          set -euo pipefail
-          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
-          xcodebuild -version
-
-      - name: Test Store-hosted inspection
-        run: |
-          xcodebuild test -project Flowlight.xcodeproj -scheme "Flowlight App Store" \
-            -configuration Debug -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/store-tests" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
-
-      - name: Prove Store product gates reject unsafe fixtures
-        run: |
-          set -euo pipefail
-          python3 -I scripts/test_app_store_product.py
-
-      # This compiles a different product graph and activation path from the Developer ID build. The build clears
-      # protected entitlements because CI has no Store profiles; the next step re-signs the isolated product with the
-      # repository plists so the product gate still inspects the actual executable entitlements it is meant to police.
-      - name: Build the Mac App Store product
-        run: |
-          set +e
-          LOG="$RUNNER_TEMP/store-build.log"
-          xcodebuild build -project Flowlight.xcodeproj -scheme "Flowlight App Store" \
-            -configuration AppStore -destination 'generic/platform=macOS' -derivedDataPath "$RUNNER_TEMP/store-build" \
-            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= CODE_SIGN_ENTITLEMENTS= > "$LOG" 2>&1
-          status=$?
-          set -e
-          grep -E "warning:|error:|\\*\\* BUILD" "$LOG" | tail -80 || true
-          if [[ "$status" -ne 0 ]]; then
-            exit "$status"
-          fi
-          scripts/check-swift-warnings.sh "$LOG"
-
-      - name: Check the Mac App Store product structure and signed entitlements
-        run: |
-          set -euo pipefail
-          APP="$RUNNER_TEMP/store-build/Build/Products/AppStore/Flowlight.app"
-          EXTENSION="$APP/Contents/Library/SystemExtensions/com.flowlight.app.filter.systemextension"
-          codesign --force --sign - --entitlements FlowlightExtension/FlowlightExtension-AppStore.entitlements "$EXTENSION"
-          codesign --force --sign - --entitlements Flowlight/Flowlight-AppStore.entitlements "$APP"
-          scripts/check_app_store_product.sh "$APP"
-
   # These current-run gates preserve the required check names even when the expensive implementation was reused.
   # A missing or invalid receipt leaves REUSE false and therefore requires the corresponding execution job.
   project-drift:
@@ -515,31 +457,6 @@ jobs:
             [[ "$EXECUTION_RESULT" == skipped ]]
           fi
 
-  store:
-    name: store
-    if: always()
-    needs: [changes, evidence, store-execute]
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Require executed or reusable Store evidence
-        env:
-          CHANGES_RESULT: ${{ needs.changes.result }}
-          APP_ROUTE: ${{ needs.changes.outputs.app }}
-          REUSE: ${{ needs.evidence.outputs.reuse }}
-          EXECUTION_RESULT: ${{ needs.store-execute.result }}
-        run: |
-          set -euo pipefail
-          [[ "$CHANGES_RESULT" == success ]]
-          if [[ "$APP_ROUTE" == true ]]; then
-            if [[ "$REUSE" == true ]]; then
-              [[ "$EXECUTION_RESULT" == skipped ]]
-            else
-              [[ "$EXECUTION_RESULT" == success ]]
-            fi
-          else
-            [[ "$EXECUTION_RESULT" == skipped ]]
-          fi
-
   # Exact-head evidence proves what was reviewed; this separate PR-only build proves that same head still compiles
   # when combined with the current base. The trees are intentionally different, so this is not duplicate work.
   merge-compatibility:
@@ -571,11 +488,9 @@ jobs:
       - project-drift-execute
       - unit-oldest-execute
       - unit-newest-execute
-      - store-execute
       - project-drift
       - unit-oldest
       - unit-newest
-      - store
       - merge-compatibility
     runs-on: ubuntu-24.04
     steps:
@@ -587,24 +502,18 @@ jobs:
           PROJECT_DRIFT_RESULT: ${{ needs.project-drift.result }}
           UNIT_OLDEST_RESULT: ${{ needs.unit-oldest.result }}
           UNIT_NEWEST_RESULT: ${{ needs.unit-newest.result }}
-          STORE_RESULT: ${{ needs.store.result }}
           MERGE_RESULT: ${{ needs.merge-compatibility.result }}
           EVENT_NAME: ${{ github.event_name }}
           APP_ROUTE: ${{ needs.changes.outputs.app }}
           HEAD_SHA: ${{ needs.changes.outputs.head_sha }}
           TREE: ${{ needs.changes.outputs.tree }}
           FINGERPRINT: ${{ needs.changes.outputs.fingerprint }}
-          SCHEMA: ${{ needs.changes.outputs.schema }}
           REUSE: ${{ needs.evidence.outputs.reuse }}
           SOURCE_RUN_ID: ${{ needs.evidence.outputs.source_run_id }}
           SOURCE_RUN_ATTEMPT: ${{ needs.evidence.outputs.source_run_attempt }}
           SOURCE_ARTIFACT_ID: ${{ needs.evidence.outputs.source_artifact_id }}
           SOURCE_ARTIFACT_NAME: ${{ needs.evidence.outputs.source_artifact_name }}
           SOURCE_ARTIFACT_DIGEST: ${{ needs.evidence.outputs.source_artifact_digest }}
-          PROJECT_DRIFT_EXECUTION: ${{ needs.project-drift-execute.result }}
-          UNIT_OLDEST_EXECUTION: ${{ needs.unit-oldest-execute.result }}
-          UNIT_NEWEST_EXECUTION: ${{ needs.unit-newest-execute.result }}
-          STORE_EXECUTION: ${{ needs.store-execute.result }}
           RUN_ID: ${{ github.run_id }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
           REPOSITORY: ${{ github.repository }}
@@ -621,8 +530,7 @@ jobs:
           for result in \
             "project drift:$PROJECT_DRIFT_RESULT" \
             "oldest unit:$UNIT_OLDEST_RESULT" \
-            "newest unit:$UNIT_NEWEST_RESULT" \
-            "store:$STORE_RESULT"; do
+            "newest unit:$UNIT_NEWEST_RESULT"; do
             name=${result%%:*}
             conclusion=${result#*:}
             [[ "$conclusion" == success ]] || {
@@ -645,10 +553,6 @@ jobs:
               exit 1
             }
           fi
-          [[ "$SCHEMA" == flowlight-review-v3 ]] || {
-            echo "::error::Unexpected review receipt schema: $SCHEMA"
-            exit 1
-          }
           [[ -n "$HEAD_SHA" && -n "$TREE" && -n "$FINGERPRINT" ]] || {
             echo "::error::The review receipt identity is incomplete."
             exit 1
@@ -667,7 +571,7 @@ jobs:
             fi
           fi
           jq -n \
-            --arg schema "$SCHEMA" \
+            --arg schema flowlight-review-v4 \
             --arg repository "$REPOSITORY" \
             --arg workflow ".github/workflows/ci.yml" \
             --arg event "$EVENT_NAME" \
@@ -680,7 +584,6 @@ jobs:
             --arg project_drift "$PROJECT_DRIFT_RESULT" \
             --arg unit_oldest "$UNIT_OLDEST_RESULT" \
             --arg unit_newest "$UNIT_NEWEST_RESULT" \
-            --arg store "$STORE_RESULT" \
             --arg merge_compatibility "$MERGE_RESULT" \
             --argjson run_id "$RUN_ID" \
             --argjson run_attempt "$RUN_ATTEMPT" \
@@ -694,7 +597,7 @@ jobs:
               source_sha: $source_sha, source_tree: $source_tree, app_fingerprint: $app_fingerprint,
               app_route: $app_route,
               conclusions: {changes: $changes, site: $site, project_drift: $project_drift,
-                            unit_oldest: $unit_oldest, unit_newest: $unit_newest, store: $store,
+                            unit_oldest: $unit_oldest, unit_newest: $unit_newest,
                             merge_compatibility: $merge_compatibility},
               run_id: $run_id, run_attempt: $run_attempt,
               app_evidence: {mode: $mode,

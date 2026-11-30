@@ -113,26 +113,24 @@
 
       <h2 id="inspection">HTTPS 检查</h2>
       <p>默认关闭。如果你打开它，Flowlight 会在你的 Mac 上创建一个证书颁发机构，并运行一个只接受来自本机连接的环回代理。
-        Developer ID 产品把检查材料保存在 <code>~/Library/Application Support/Flowlight/Inspection</code>；Mac App Store 产品会在自己的
-        钥匙串访问组中生成原生 P-256 私钥，并且只导出公共 CA 证书。Store 应用绝不会更改系统代理或信任设置：你需要自行导入并信任公共证书，
-        然后明确配置每个受检查应用使用“检查”中显示的代理地址。</p>
+        Flowlight 将检查材料保存在 <code>~/Library/Application Support/Flowlight/Inspection</code>。你在 macOS 中授权后，Flowlight 可以设置系统代理。</p>
       <p>对于你交给它转发的应用，Flowlight 会把请求和响应（含最多 2 MB 的正文）记录在本地数据库里，保留 3 天。凭据标头在任何内容被存储之前，
         都会被替换为它们的长度——按名称（Authorization、cookie、API 密钥）、也按名称中的词来辨认，所以 <code>X-Access-Key</code> 同样会被抓到。
         那是一种启发式判断，不是保证：一个把密钥放在没人认得的名字底下的标头，会被记录下来。Flowlight 会把内置的 Apple 服务和密码管理器名单排除在
         解密之外，也不会上传记录下来的检查数据。关掉检查会停止代理；<strong>移除证书与记录的数据</strong>会删除 Flowlight 所有的私钥、生成的证书以及
-        每一条已记录的请求。在 Store 产品中导入的公共 CA 仍归用户所有，必须另行在“钥匙串访问”中移除。</p>
+        每一条已记录的请求。</p>
 
       <h2 id="requests">应用发出的网络请求</h2>
       <table>
         <tr><th>请求</th><th>发往</th><th>包含什么</th><th>什么时候</th></tr>
-        <tr><td>更新检查</td><td><code>api.github.com</code></td><td>一个查询最新版本的标准 HTTPS 请求；GitHub 会看到你的 IP 地址和 <code>Flowlight/&lt;version&gt;</code> 这个 User-Agent 标识</td><td>仅适用于 Developer ID 版。启动时若到了检查时间或上次正常退出，以及每天一次或手动检查时。可在设置 › 通用中关闭自动检查</td></tr>
-        <tr><td>更新下载</td><td>GitHub 发行文件</td><td>通过 HTTPS 请求获取磁盘映像和校验和文件。GitHub 可看到你的 IP 地址和用户代理 <code>Flowlight/&lt;version&gt;</code></td><td>仅适用于 Developer ID 版，且只在你选择下载更新时</td></tr>
+        <tr><td>更新检查</td><td><code>api.github.com</code></td><td>一个查询最新版本的标准 HTTPS 请求；GitHub 会看到你的 IP 地址和 <code>Flowlight/&lt;version&gt;</code> 这个 User-Agent 标识</td><td>启动时若到了检查时间或上次正常退出，以及每天一次或手动检查时。可在设置 › 通用中关闭自动检查</td></tr>
+        <tr><td>更新下载</td><td>GitHub 发行文件</td><td>通过 HTTPS 请求获取磁盘映像和校验和文件。GitHub 可看到你的 IP 地址和用户代理 <code>Flowlight/&lt;version&gt;</code></td><td>只在你选择下载更新时</td></tr>
         <tr><td>官方规则包更新</td><td><code>flowlight.xinbetween.com</code></td><td>向固定官方源发送的标准 HTTPS 请求。服务器会看到你的 IP 地址、<code>Flowlight/&lt;version&gt;</code>用户代理和缓存条件验证器；不会收到任何流量、包设置或设备标识符</td><td>启动后在检查到期时执行，此后在运行正常的情况下最多每天执行一次。默认开启；可在策略 › 托管包中关闭或手动选择立即检查</td></tr>
         <tr><td>刷新软件安全公告目录</td><td><code>flowlight.xinbetween.com</code></td><td>通过 HTTPS GET 请求获取 <code>/advisories/v1/catalog.json</code> 上的签名目录。服务器可看到你的 IP 地址以及请求中携带的缓存验证信息。软件清单和匹配结果留在你的 Mac 上</td><td>仅在你手动刷新，或在设置 › 数据与隐私中启用自动刷新后</td></tr>
         <tr><td>反向 DNS</td><td>你配置的 DNS 解析器</td><td>在没有看到主机名时，查询某个 IP 地址登记的名称</td><td>按需进行，在采样器捕获模式下，也就是网络扩展开始运行之前的默认模式。没有关闭开关：没有它，采样器就没法给大多数连接命名。网络扩展从流量本身给它们命名，因此不做这件事</td></tr>
         <tr><td>网络所有者查询</td><td>Team Cymru，通过 DNS</td><td>没有已知主机名的公网 IP 地址。此查询跳过私有地址和保留地址</td><td>默认开启。可在来源 › 收集器 › 识别网络所有者中关闭</td></tr>
         <tr><td>用托管模型提问</td><td>你选择的提供方：Anthropic、OpenAI、Google Gemini 或兼容的端点</td><td>你的问题，以及模型选中的那些只读 Flowlight 查询所返回的结果。流量数据库本身不会被上传</td><td>只在你选择了托管提供方并提交问题时。提问界面会显示发送出去的请求</td></tr>
-        <tr><td>被检查应用的流量</td><td>被检查应用原本请求的目标</td><td>该应用的请求，在解密后经由 Flowlight 的本地代理转发</td><td>只在 HTTPS 检查已启用、且该应用明确经由代理转发时；Store 产品不会更改系统代理设置</td></tr>
+        <tr><td>被检查应用的流量</td><td>被检查应用原本请求的目标</td><td>该应用的请求，在解密后经由 Flowlight 的本地代理转发</td><td>只在 HTTPS 检查已启用且该应用经由代理转发时</td></tr>
       </table>
       <p>包含此改动的构建将移除收集器导出功能，计划版本为 0.18.13。仍含此功能的旧版在启用导出后，仍可以将流量汇总和警报发送到配置好的收集器。</p>
 
@@ -191,7 +189,7 @@
     </div>
     <div class="legal">
       <span>© 2026 Flowlight 贡献者。Flowlight 是自由软件，依 <a href="https://github.com/xinbetween/flowlight/blob/main/LICENSE">GNU General Public License v3.0</a> 发布。</span>
-      <span>版本 0.19.3 · 与 Apple 及本站提及的任何 AI 提供方均无关联。</span>
+      <span>版本 0.19.4 · 与 Apple 及本站提及的任何 AI 提供方均无关联。</span>
     </div>
   </div>
 </footer>

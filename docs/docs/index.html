@@ -76,7 +76,7 @@
   <section class="page-head"><div class="wrap">
     <p class="eyebrow">Documentation</p>
     <h1>Using Flowlight</h1>
-    <p class="lede">Everything from the first launch to tuning the agent rules. Flowlight 0.19.3, macOS 15 or later.</p>
+    <p class="lede">Everything from the first launch to tuning the agent rules. Flowlight 0.19.4, macOS 15 or later.</p>
   </div></section>
   <div class="wrap prose-wrap">
     <nav class="toc" aria-label="On this page">
@@ -84,7 +84,7 @@
         <summary>On this page</summary>
         <div class="toc-group">
           <strong>Getting started</strong>
-          <a href="#install">Install</a><a href="#first-launch">First launch</a>
+          <a href="#install">Install</a><a href="#switching-from-store">Switching builds</a><a href="#first-launch">First launch</a>
           <a href="#hostnames">Hostnames</a><a href="#language">Language</a>
         </div>
         <div class="toc-group">
@@ -124,13 +124,29 @@
         <li>With Homebrew — the same command upgrades it later:
           <p class="brew"><code>brew install --cask xinbetween/tap/flowlight</code><button type="button" class="copy" data-copy="brew install --cask xinbetween/tap/flowlight">Copy</button></p></li>
         <li>Or download <a href="https://github.com/xinbetween/flowlight/releases/latest/download/Flowlight.dmg">Flowlight.dmg</a>, open it and drag Flowlight into Applications.</li>
-        <li>Prefer an installer? Every <a href="https://github.com/xinbetween/flowlight/releases/latest">release</a> also has a <code>.pkg</code>.</li>
         <li>Building from source needs Xcode 16 or later and <code>xcodegen</code>:</li>
       </ol>
 <pre>brew install xcodegen
 git clone https://github.com/xinbetween/flowlight.git &amp;&amp; cd flowlight
 xcodegen generate &amp;&amp; scripts/build-local.sh
 open build/Build/Products/Release/Flowlight.app</pre>
+
+      <h2 id="switching-from-store">Switching from a Store or TestFlight build</h2>
+      <p>Starting with 0.19.4, the signed and notarized Developer ID DMG is the only installer. Homebrew uses that same DMG.
+        Use a History archive to switch; do not rely on an in-place upgrade from a Store or TestFlight build.</p>
+      <ol>
+        <li>In the old app, open <strong>Settings › Data &amp; Privacy › Export Traffic History…</strong> and save the
+          <code>.flowlight-history</code> archive outside the old app’s container before removing it.</li>
+        <li>Turn off Inspect in the old app and quit it. Undo manual routes you set to the old proxy: macOS HTTP/HTTPS proxy settings,
+          per-app settings, shell proxy variables, or custom PAC rules pointing to <code>127.0.0.1:8878</code>. If you manually imported
+          the old Flowlight CA and no longer need it, remove it in Keychain Access.</li>
+        <li>Install the DMG app and choose <strong>Settings › Data &amp; Privacy › Import Traffic History…</strong>.
+          Select the imported dataset in <strong>History</strong> and verify it before deleting the old app’s data or your archive.</li>
+        <li>Reapprove any folders you still use, such as local session or MCP configuration folders. As needed, authorize the content
+          filter, system proxy and certificate trust again when macOS prompts.</li>
+      </ol>
+      <p>The archive transfers supported traffic History only. Captured requests, rules, credentials, settings, permissions,
+        and agent session recordings are not included. If the old build has no export option, keep its data until you can export it.</p>
 
       <h2 id="first-launch">First launch</h2>
       <p>Releases from 0.1.6 are signed with a Developer ID certificate and notarized by Apple, so the first launch just works. You can check
@@ -174,7 +190,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
         <tr><td><a href="#capture">Sources</a></td><td>⌘9</td><td>Collector health and recovery, opt-in device channels, and coverage in three focused segments.</td></tr>
         <tr><td>Advisories</td><td>⌘0</td><td>Local software inventory, explicit version evidence and conservatively matched CVE advisories with catalog freshness and scope.</td></tr>
       </table>
-      <p>The shortcuts follow the visible sidebar order and are the same in Developer ID and Mac App Store builds.</p>
+      <p>The shortcuts follow the visible sidebar order.</p>
       <figure><div class="frame"><img height="994" width="1600" src="../assets/screenshots/live.png?v=ad537482" loading="lazy"
         alt="The Live screen: a list of applications with their current send and receive rates and busiest destination."></div>
         <figcaption class="caption">Live, the screen Flowlight opens on.</figcaption></figure>
@@ -360,20 +376,14 @@ open build/Build/Products/Release/Flowlight.app</pre>
         the ones the provider runs on its own servers (web search, code execution), and the MCP servers the provider connects to for the agent
         (Anthropic's <code>mcp_servers</code>, OpenAI's <code>mcp</code> tool) with their URL, token, approval setting and allowed tools. That
         last group never appears on your network, because the provider makes those connections, not your Mac.</p>
-      <p><strong>Developer ID setup can be automatic.</strong> Turn on HTTPS inspection in <strong>Inspect</strong> and Flowlight creates its
+      <p><strong>Set up HTTPS inspection in Inspect.</strong> Turn on HTTPS inspection in <strong>Inspect</strong> and Flowlight creates its
         certificate. <strong>Open Inspected Terminal</strong> starts command-line agents with the right proxy variables and certificate environment;
-        you can also trust the certificate and let Flowlight configure a system PAC file for desktop apps. That file falls back to a direct
+        you can also trust the certificate and authorize Flowlight in macOS to configure a system PAC file for desktop apps. That file falls back to a direct
         connection whenever Flowlight is not running.</p>
-      <p><strong>Mac App Store setup stays explicit.</strong> Inspect creates a native Keychain-backed P-256 CA, shows the exact
-        <code>127.0.0.1</code> proxy address, and reveals the public certificate in Finder. Import and trust that certificate yourself, then configure
-        each app to use the shown HTTP/HTTPS proxy. The Store app never changes system proxy settings, rewrites another app's configuration,
-        or relaunches or supervises another app. Its content-filter extension uses macOS's audit-token identity for the exact live loopback socket;
-        if that identity is unavailable or stale, app-scoped enforcement fails open rather than guessing.</p>
       <p>Flowlight excludes its built-in list of Apple services and password managers from decryption (edit the list in Setup). Apps that pin their certificates may reject the
         Flowlight certificate; Flowlight notices and passes them through encrypted. By default, header values are kept only when the header is one you
         allow, and everything else is replaced by its length before anything is stored. <strong>Remove Certificate &amp; Recorded Data</strong> deletes
-        Flowlight-owned keys, generated certificates, and every recorded request. In the Store product, a public CA you imported remains user-owned;
-        Inspect tells you to remove it separately in Keychain Access. Inspection is HTTP/1.1 only (Flowlight asks both sides for it) and is not available in demo mode.</p>
+        Flowlight-owned keys, generated certificates, and every recorded request. Inspection is HTTP/1.1 only (Flowlight asks both sides for it) and is not available in demo mode.</p>
       <p><strong>Local risk analysis is separate and off by default.</strong> In History or Alerts › Detection Settings, you can ask
         Apple’s on-device model to review only meaningful, already-recorded decrypted HTTP candidates after capture. It gets a
         bounded redacted description — never request or response bodies, header values, cookies, credentials or tool arguments —
@@ -452,9 +462,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
 
       <h2 id="policies"><span id="rules"></span>Policies</h2>
       <p><strong>Policies</strong> is one inventory for every control Flowlight can apply: ordinary allow/block rules, agent
-        allowlists, managed packs, and—where HTTPS inspection is available—guardrails, mocks, request rewrites, and response changes.
-        The Mac App Store edition can replace eligible response bodies with text or JSON. Developer ID builds support executable
-        response transforms and script plugins.
+        allowlists, managed packs, and—where HTTPS inspection is available—guardrails, mocks, request rewrites, and response transforms and script plugins.
         Each row distinguishes configured state from actual effect: enforcing, reporting, watching, waiting,
         scheduled, paused, spent, applying, review required, unavailable, incompatible, or failed. Selecting a row opens the
         contextual editor that owns that policy; Policies does not replace or blur those separate consent and persistence models.</p>
@@ -488,8 +496,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
         refuse anything at all. A rule the current setup can't carry out says so in the list rather than sitting there looking enforced.</p>
       <p>The second view is read-only <strong>Activity</strong>: ordinary rule decisions, allowlist violations, managed-pack events,
         and distinct inspection-policy effects in one chronology. It adapts the existing authoritative records rather than rewriting
-        history into one generic event model. Store builds keep guardrail, mock, and request-rewrite activity while omitting response
-        transforms and script-plugin effects that the Store product cannot execute.</p>
+        history into one generic event model.</p>
 
       <p><strong>What it would have done.</strong> A blocking rule is easy to write and frightening to switch on, because the first
         thing you normally learn about one is what it broke — and you learn it later, from something failing somewhere else. The rule
@@ -604,7 +611,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
       <p>Flowlight records traffic one of two ways, chosen under <strong>Sources › Collector</strong>. They differ in what they can miss, which is worth
         understanding before you rely on either.</p>
       <table>
-        <tr><th></th><th>nettop sampler (DMG default)</th><th>Network Extension (Store default)</th></tr>
+        <tr><th></th><th>nettop sampler (default)</th><th>Network Extension</th></tr>
         <tr><td>Needs</td><td>Nothing</td><td>Installing a system extension, and your approval</td></tr>
         <tr><td>How it sees traffic</td><td>Reads running totals once a second and records the difference</td><td>macOS calls it as each connection is made</td></tr>
         <tr><td>Long transfers</td><td>Counted exactly, however bursty</td><td>Counted</td></tr>
@@ -620,8 +627,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
         come from the filter's own statistics rather than from counting packets. It refuses a connection only where a rule or an
         allowlist you wrote says to.</p>
       <p><strong>When the extension stops answering.</strong> Flowlight retries the connection and checks which version macOS is running.
-        It can temporarily capture with nettop while keeping your selected source. In the Store edition, automatic fallback requires a
-        previously healthy filter and no outstanding macOS approval, version, or restart issue. You can select the sampler yourself in
+        It can temporarily capture with nettop while keeping your selected source. You can select the sampler yourself in
         <strong>Sources › Collector</strong>. The sampler reports traffic only. <em>Try the extension again</em> under Network Extension restarts recovery.</p>
       <p><strong>It also can't run at all on some Macs.</strong> macOS allows one content filter at a time, and corporate security software
         normally holds it — Palo Alto Networks GlobalProtect, CrowdStrike Falcon and the like. Flowlight's filter will install and connect on those
@@ -652,9 +658,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
         off until you turn it on because watching more of your Mac should be your decision rather than something an update did.</p>
       <p><strong>Camera activity</strong> shows whether each camera is active and records confirmed start and stop transitions.
         Flowlight reads the public CoreMediaIO device state; it never opens a capture session, requests camera access, or reads a
-        frame. This signal does not identify the process using the camera, so Flowlight names the camera and does not guess the app.
-        The sandboxed Mac App Store product declares Apple's camera hardware capability so CoreMediaIO can expose the device list,
-        but it still never requests capture consent.</p>
+        frame. This signal does not identify the process using the camera, so Flowlight names the camera and does not guess the app.</p>
       <p><strong>Bluetooth</strong> shows which devices are paired, which are connected, and when that changed, read from the system
         every half minute. Beside it is the list of applications built to use Bluetooth, taken from each app's own
         <code>Info.plist</code>.</p>
@@ -716,8 +720,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
       <p>Flowlight checks GitHub after a clean relaunch and once a day, and <strong>Check for Updates…</strong> is in the app
         and menu bar menus. <strong>Download</strong> fetches the disk image to Downloads and checks it against the release's published SHA-256. Nothing is installed
         until you choose: <strong>Quit &amp; Install</strong> closes Flowlight, replaces it with the new version and reopens it, keeping your history and
-        settings. <strong>Install Later</strong> keeps you working. If Flowlight was installed with the <code>.pkg</code>, macOS asks for an administrator
-        password to replace it. Turn the check off in <strong>Settings › General</strong>.</p>
+        settings. <strong>Install Later</strong> keeps you working. Turn the check off in <strong>Settings › General</strong>.</p>
       <p>Updating by hand? Quit Flowlight first (menu bar icon › Quit), then drag the new version into Applications. Finder can't replace an
         app that's still running and says the item is in use.</p>
 
@@ -827,7 +830,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
     <div class="legal">
       <span>© 2026 The Flowlight contributors. Flowlight is free software, released under the
         <a href="https://github.com/xinbetween/flowlight/blob/main/LICENSE">GNU General Public License v3.0</a>.</span>
-      <span>Version 0.19.3 · Not affiliated with Apple or any AI provider named on this site.</span>
+      <span>Version 0.19.4 · Not affiliated with Apple or any AI provider named on this site.</span>
     </div>
   </div>
 </footer>

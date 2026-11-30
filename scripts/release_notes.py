@@ -11,6 +11,7 @@ import html, re, sys, pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = "xinbetween/flowlight"
+DMG_ONLY_SINCE = (0, 19, 4)
 
 
 def entry(version):
@@ -39,28 +40,34 @@ def markdown(body):
     return lines
 
 
-def main():
-    if len(sys.argv) != 2:
-        raise SystemExit("usage: release_notes.py <version>")
-    version = sys.argv[1]
-    lines = markdown(entry(version))
+def render(version, lines):
     if not lines:
         raise SystemExit(f"The {version} entry has no list items to publish")
-    out = [f"### What's new in {version}", ""] + lines + [
+    install = [
+        "- `brew install --cask xinbetween/tap/flowlight`",
+        "- `Flowlight.dmg` — drag to Applications.",
+    ]
+    if tuple(map(int, version.split("."))) < DMG_ONLY_SINCE:
+        install.append(f"- `Flowlight-{version}.pkg` — installs to /Applications; offers to quit a running copy first.")
+    return "\n".join([f"### What's new in {version}", ""] + lines + [
         "",
         "### Install",
         "",
         "Signed with Developer ID and notarized by Apple.",
         "",
-        f"- `brew install --cask xinbetween/tap/flowlight`",
-        f"- `Flowlight.dmg` — drag to Applications.",
-        f"- `Flowlight-{version}.pkg` — installs to /Applications; offers to quit a running copy first.",
+        *install,
         "",
         "macOS 15 or later, Apple silicon and Intel.",
         "",
         f"Full changelog: https://github.com/{REPO}/releases",
-    ]
-    print("\n".join(out))
+    ])
+
+
+def main():
+    if len(sys.argv) != 2:
+        raise SystemExit("usage: release_notes.py <version>")
+    version = sys.argv[1]
+    print(render(version, markdown(entry(version))))
 
 
 if __name__ == "__main__":

@@ -42,14 +42,13 @@ enum AgentRouteState: Sendable, Equatable {
 /// A deliberately small, injected view of inspection health. Raw errors and diagnoses stay out of the inventory so
 /// they cannot expose a service name, path, URL, or other machine-specific detail.
 struct AgentInspectionDiagnostics: Sendable, Equatable {
-    var available: Bool
     var enabled: Bool
     var running: Bool
     var certificateTrusted: Bool
     var setupFailed: Bool
 
-    static let unavailable = AgentInspectionDiagnostics(
-        available: false, enabled: false, running: false, certificateTrusted: false, setupFailed: false
+    static let off = AgentInspectionDiagnostics(
+        enabled: false, running: false, certificateTrusted: false, setupFailed: false
     )
 }
 
@@ -111,7 +110,7 @@ struct AgentInventoryInput: Sendable {
     var monitoredAgentNames: Set<String> = []
     /// Keys may be a bundle/process identifier or the catalog display name. Matching is case-insensitive.
     var routes: [String: AgentRouteState] = [:]
-    var inspection: AgentInspectionDiagnostics = .unavailable
+    var inspection: AgentInspectionDiagnostics = .off
     var policies: [String: AgentPolicy] = [:]
     var guardrailAgentIDs: [String] = []
     var alerts: [AlertRecord] = []
@@ -499,11 +498,10 @@ enum AgentInventoryBuilder {
         guard observed else {
             return configured || monitored || route != .notRequested ? .notObserved : installed ? .inactive : .notObserved
         }
-        if inspection.available && (inspection.setupFailed
-            || inspection.enabled && (!inspection.running || !inspection.certificateTrusted)) {
+        if inspection.setupFailed || inspection.enabled && (!inspection.running || !inspection.certificateTrusted) {
             return .needsSetup
         }
-        guard !policy.isPartial, inspection.available, inspection.enabled, inspection.running,
+        guard !policy.isPartial, inspection.enabled, inspection.running,
               inspection.certificateTrusted, route == .observed else { return .limitedVisibility }
         return .healthy
     }
@@ -537,9 +535,7 @@ enum AgentInventoryBuilder {
         }
 
         if observed {
-            if !inspection.available {
-                reasons.append(L("HTTPS inspection is unavailable in this build; only connection metadata is visible."))
-            } else if !inspection.enabled {
+            if !inspection.enabled {
                 reasons.append(L("HTTPS inspection is off; request contents are not visible."))
             } else if !inspection.certificateTrusted {
                 reasons.append(L("The HTTPS inspection certificate is not trusted."))

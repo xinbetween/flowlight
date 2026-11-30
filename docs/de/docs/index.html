@@ -76,7 +76,7 @@
   <section class="page-head"><div class="wrap">
     <p class="eyebrow">Dokumentation</p>
     <h1>Flowlight benutzen</h1>
-    <p class="lede">Alles vom ersten Start bis zum Feinschliff an den Agentenregeln. Flowlight 0.19.3, macOS 15 oder neuer.</p>
+    <p class="lede">Alles vom ersten Start bis zum Feinschliff an den Agentenregeln. Flowlight 0.19.4, macOS 15 oder neuer.</p>
   </div></section>
   <div class="wrap prose-wrap">
     <nav class="toc" aria-label="Auf dieser Seite">
@@ -84,7 +84,7 @@
         <summary>Auf dieser Seite</summary>
         <div class="toc-group">
           <strong>Erste Schritte</strong>
-          <a href="#install">Installation</a><a href="#first-launch">Erster Start</a>
+          <a href="#install">Installation</a><a href="#switching-from-store">Von älteren Builds wechseln</a><a href="#first-launch">Erster Start</a>
           <a href="#hostnames">Hostnamen</a><a href="#language">Sprache</a>
         </div>
         <div class="toc-group">
@@ -124,13 +124,15 @@
         <li>Mit Homebrew – derselbe Befehl aktualisiert es später:
           <p class="brew"><code>brew install --cask xinbetween/tap/flowlight</code><button type="button" class="copy" data-copy="brew install --cask xinbetween/tap/flowlight">Kopieren</button></p></li>
         <li>Oder lade <a href="https://github.com/xinbetween/flowlight/releases/latest/download/Flowlight.dmg">Flowlight.dmg</a>, öffne sie und zieh Flowlight in den Programme-Ordner.</li>
-        <li>Lieber ein Installationspaket? Zu jeder <a href="https://github.com/xinbetween/flowlight/releases/latest">Version</a> gibt es auch ein <code>.pkg</code>.</li>
         <li>Zum Bauen aus dem Quellcode brauchst du Xcode 16 oder neuer und <code>xcodegen</code>:</li>
       </ol>
 <pre>brew install xcodegen
 git clone https://github.com/xinbetween/flowlight.git &amp;&amp; cd flowlight
 xcodegen generate &amp;&amp; scripts/build-local.sh
 open build/Build/Products/Release/Flowlight.app</pre>
+
+      <h2 id="switching-from-store">Wechsel von einer Mac-App-Store- oder TestFlight-Version</h2>
+      <p>Ab 0.19.4 ist das signierte und notarisierte Developer-ID-DMG der einzige Installer. Homebrew nutzt dasselbe DMG. Exportiere vor dem Wechsel den Datenverkehrsverlauf unter <strong>Einstellungen › Daten &amp; Datenschutz</strong> und speichere die Datei außerhalb des Containers der alten App. Deaktiviere dort die HTTPS-Inspektion, beende die App und entferne manuelle Routen zum alten Proxy (etwa <code>127.0.0.1:8878</code>). Installiere die DMG-App, importiere das Archiv und prüfe den Datensatz im Verlauf. Erteile bei Bedarf die Berechtigungen für verwendete Ordner und die macOS-Freigaben erneut. Das Archiv überträgt nur unterstützten Datenverkehrsverlauf, keine Einstellungen, Regeln, Berechtigungen, Sitzungen oder HTTPS-Aufzeichnungen.</p>
 
       <h2 id="first-launch">Erster Start</h2>
       <p>Versionen ab 0.1.6 sind mit einem Developer-ID-Zertifikat signiert und von Apple notarisiert, der erste Start funktioniert also einfach. Du kannst es
@@ -173,7 +175,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
         <tr><td><a href="#policies">Richtlinien</a></td><td>⌘8</td><td>Jede konfigurierte Richtlinie, ob sie tatsächlich wirksam ist, und ein einheitlicher schreibgeschützter Aktivitätsverlauf.</td></tr>
         <tr><td><a href="#sources">Quellen</a></td><td>⌘9</td><td>Zustand und Wiederherstellung des Collectors, optionale Gerätekanäle und Abdeckung in drei fokussierten Segmenten.</td></tr>
       </table>
-      <p>Die Kurzbefehle folgen der sichtbaren Reihenfolge der Seitenleiste und sind in Developer-ID- und Mac-App-Store-Versionen gleich.</p>
+      <p>Die Kurzbefehle folgen der sichtbaren Reihenfolge der Seitenleiste.</p>
       <figure><div class="frame"><img height="994" width="1600" src="../../assets/screenshots/live.png?v=ad537482" loading="lazy"
         alt="Der Bildschirm Live: eine Liste von Anwendungen mit ihren aktuellen Sende- und Empfangsraten und ihrem meistgenutzten Ziel."></div>
         <figcaption class="caption">Live, der Bildschirm, mit dem Flowlight startet.</figcaption></figure>
@@ -332,20 +334,14 @@ open build/Build/Products/Release/Flowlight.app</pre>
         die, die der Anbieter auf seinen eigenen Servern ausführt (Websuche, Codeausführung), und die MCP-Server, mit denen der Anbieter sich für den Agenten verbindet
         (Anthropics <code>mcp_servers</code>, OpenAIs <code>mcp</code>-Tool) samt URL, Token, Freigabeeinstellung und erlaubten Tools. Diese
         letzte Gruppe erscheint nie in deinem Netzwerk, weil der Anbieter diese Verbindungen aufbaut, nicht dein Mac.</p>
-      <p><strong>Die Developer-ID-Einrichtung kann automatisch erfolgen.</strong> Schalte die HTTPS-Inspektion unter <strong>Inspizieren</strong> ein, und Flowlight erzeugt sein
+      <p><strong>HTTPS-Inspektion einrichten.</strong> Schalte die HTTPS-Inspektion unter <strong>Inspizieren</strong> ein, und Flowlight erzeugt sein
         Zertifikat. <strong>Inspiziertes Terminal öffnen</strong> startet Kommandozeilen-Agenten mit den passenden Proxy-Variablen und der Zertifikatsumgebung;
         du kannst dem Zertifikat auch vertrauen und Flowlight für Desktop-Apps eine systemweite PAC-Datei einrichten lassen. Diese Datei fällt immer dann auf eine direkte
         Verbindung zurück, wenn Flowlight nicht läuft.</p>
-      <p><strong>Die Einrichtung aus dem Mac App Store bleibt ausdrücklich manuell.</strong> Die Store-App betreibt ihren Loopback-Proxy in der Sandbox; Inspizieren erzeugt eine native, im Schlüsselbund gespeicherte P-256-Zertifizierungsstelle,
-        zeigt die genaue <code>127.0.0.1</code>-Proxy-Adresse und legt das öffentliche Zertifikat im Finder offen. Importiere und vertraue diesem Zertifikat selbst und richte dann
-        jede App ausdrücklich für den angezeigten HTTP/HTTPS-Proxy ein. Die Store-App ändert niemals die systemweiten Proxy- oder Vertrauenseinstellungen, schreibt die Konfiguration
-        einer anderen App um oder startet beziehungsweise überwacht eine andere App neu. Ihre Inhaltsfilter-Erweiterung nutzt die macOS-Audit-Token-Identität des exakten aktiven
-        Loopback-Sockets; ist diese Identität nicht verfügbar oder veraltet, schlägt die appbezogene Durchsetzung offen fehl, statt zu raten.</p>
       <p>Flowlight nimmt seine eingebaute Liste von Apple-Diensten und Passwortmanagern von der Entschlüsselung aus (bearbeitbar in der Einrichtung). Apps, die ihre Zertifikate anpinnen, können das
         Flowlight-Zertifikat ablehnen; Flowlight merkt das und lässt sie verschlüsselt durch. Standardmäßig werden Header-Werte nur behalten, wenn der Header einer ist,
         den du erlaubst, und alles andere wird vor dem Speichern durch seine Länge ersetzt – aufgezeichnete Anfragen werden so lange aufbewahrt, wie du es einstellst. <strong>Zertifikat &amp; aufgezeichnete Daten entfernen</strong> löscht
-        Flowlight-eigene Schlüssel, erzeugte Zertifikate und alles Aufgezeichnete. In der Store-Version bleibt eine von dir importierte öffentliche CA in deinem Besitz;
-        Inspizieren weist dich darauf hin, sie separat in der Schlüsselbundverwaltung zu entfernen. Die Inspektion läuft nur über HTTP/1.1 (Flowlight verlangt es von beiden Seiten) und ist im Demomodus nicht verfügbar.</p>
+        Flowlight-eigene Schlüssel, erzeugte Zertifikate und alles Aufgezeichnete. Die Inspektion läuft nur über HTTP/1.1 (Flowlight verlangt es von beiden Seiten) und ist im Demomodus nicht verfügbar.</p>
 
       <p><strong>Was die Inspektion behalten darf.</strong> Aufgezeichnete Bodys sind das Sensibelste, was Flowlight vorhält, und bis 0.9.3
         war das Einzige, was sie schützte, eine Vermutung darüber, welche Header Zugangsdaten tragen. Eine Vermutung hat dafür die falsche Form: Sie
@@ -416,7 +412,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
         ist überhaupt nicht erreichbar“ nicht.</p>
 
       <h2 id="policies"><span id="rules"></span>Richtlinien</h2>
-      <p>Unter <strong>Richtlinien</strong> sind alle Kontrollen, die Flowlight anwenden kann, in einem gemeinsamen Verzeichnis zusammengefasst: gewöhnliche Erlaubnis- und Sperrregeln, Agenten-Erlaubnislisten, verwaltete Pakete und – wo die HTTPS-Inspektion verfügbar ist – Schutzregeln, Mock-Antworten und Anfrageumschreibungen. Developer-ID-Versionen enthalten außerdem Antworttransformationen; die Store-Version bietet weder Antworttransformations-Skripte noch Skript-Plugins. Jede Zeile unterscheidet den konfigurierten Zustand von der tatsächlichen Wirkung: wirksam, nur meldend, beobachtend, wartend, geplant, pausiert, verbraucht, in Anwendung, Prüfung erforderlich, nicht verfügbar, inkompatibel oder fehlgeschlagen. Wenn du eine Zeile auswählst, öffnet sich der zugehörige Editor dieser Richtlinie; die gemeinsame Ansicht ersetzt oder vermischt nicht deren unterschiedliche Einwilligungs- und Speichermodelle.</p>
+      <p>Unter <strong>Richtlinien</strong> sind alle Kontrollen, die Flowlight anwenden kann, in einem gemeinsamen Verzeichnis zusammengefasst: gewöhnliche Erlaubnis- und Sperrregeln, Agenten-Erlaubnislisten, verwaltete Pakete und – wo die HTTPS-Inspektion verfügbar ist – Schutzregeln, Mock-Antworten und Anfrageumschreibungen. Flowlight unterstützt auch Antworttransformationen und Skript-Plugins. Jede Zeile unterscheidet den konfigurierten Zustand von der tatsächlichen Wirkung: wirksam, nur meldend, beobachtend, wartend, geplant, pausiert, verbraucht, in Anwendung, Prüfung erforderlich, nicht verfügbar, inkompatibel oder fehlgeschlagen. Wenn du eine Zeile auswählst, öffnet sich der zugehörige Editor dieser Richtlinie; die gemeinsame Ansicht ersetzt oder vermischt nicht deren unterschiedliche Einwilligungs- und Speichermodelle.</p>
       <p>Eine Erlaubnisliste ist die Vorstellung eines Agenten davon, wohin er gehen darf. Eine gewöhnliche <strong>Regel</strong> ist die allgemeine Fassung: Sie nennt ein
         <strong>Subjekt</strong> – eine App, einen Agenten, ein Ziel, eine URL oder ein Paar aus zwei davon – und sagt <strong>blockieren</strong>
         oder <strong>erlauben</strong>. Rechtsklicke eine Zeile in Live, Verlauf, KI-Agenten oder Inspizieren, um eine Regel über das zu schreiben, was du gerade ansiehst;
@@ -445,7 +441,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
         Adresse und Port, nichts über Pfade, und das nur im Erweiterungsmodus. Die HTTPS-Inspektion verweigert eine einzelne Anfrage, kann also eine
         URL treffen und mit einem Status antworten, den der Agent lesen kann, statt mit einem Socket, der ohne Erklärung starb. Der nettop-Sampler kann
         überhaupt nichts verweigern. Eine Regel, die die aktuelle Einrichtung nicht umsetzen kann, sagt das in der Liste, statt dort durchgesetzt auszusehen.</p>
-      <p>Die zweite Ansicht ist die schreibgeschützte <strong>Aktivität</strong>: gewöhnliche Regelentscheidungen, Verstöße gegen Erlaubnislisten, Ereignisse verwalteter Pakete und eigenständige Wirkungen von Inspektionsrichtlinien in einer gemeinsamen Chronologie. Sie bereitet die bestehenden maßgeblichen Einträge auf, statt den Verlauf in ein einheitliches allgemeines Ereignismodell umzuschreiben. Store-Versionen behalten die Aktivität von Schutzregeln, Mock-Antworten und Anfrageumschreibungen bei; sie lassen nur Antworttransformationen und Wirkungen von Skript-Plugins weg, die das Store-Produkt nicht ausführen kann.</p>
+      <p>Die zweite Ansicht ist die schreibgeschützte <strong>Aktivität</strong>: gewöhnliche Regelentscheidungen, Verstöße gegen Erlaubnislisten, Ereignisse verwalteter Pakete und eigenständige Wirkungen von Inspektionsrichtlinien in einer gemeinsamen Chronologie. Sie bereitet die bestehenden maßgeblichen Einträge auf, statt den Verlauf in ein einheitliches allgemeines Ereignismodell umzuschreiben.</p>
 
       <p><strong>Was sie bewirkt hätte.</strong> Eine Regel, die blockiert, ist leicht zu schreiben und beängstigend einzuschalten, denn
         das Erste, was man normalerweise über eine solche Regel erfährt, ist, was sie kaputt gemacht hat – und man erfährt es später,
@@ -632,8 +628,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
       <p>Flowlight fragt beim Start und einmal täglich bei GitHub nach einer neuen Version, und <strong>Nach Updates suchen…</strong> steht in den Menüs der App
         und der Menüleiste. <strong>Herunterladen</strong> holt das Image nach Downloads und prüft es gegen die veröffentlichte SHA-256 der Version. Installiert wird nichts,
         bis du wählst: <strong>Beenden &amp; installieren</strong> schließt Flowlight, ersetzt es durch die neue Version und öffnet es wieder – Verlauf und
-        Einstellungen bleiben. <strong>Später installieren</strong> lässt dich weiterarbeiten. Wurde Flowlight mit dem <code>.pkg</code> installiert, fragt macOS nach einem Administrator-Passwort,
-        um es zu ersetzen. Die Prüfung schaltest du unter <strong>Einstellungen › Allgemein</strong> ab.</p>
+        Einstellungen bleiben. <strong>Später installieren</strong> lässt dich weiterarbeiten. Die Prüfung schaltest du unter <strong>Einstellungen › Allgemein</strong> ab.</p>
       <p>Von Hand aktualisieren? Beende Flowlight zuerst (Menüleistensymbol › Beenden) und zieh dann die neue Version in den Programme-Ordner. Der Finder kann eine
         App nicht ersetzen, die noch läuft, und sagt, das Objekt sei in Benutzung.</p>
 
@@ -740,7 +735,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
     </div>
     <div class="legal">
       <span>© 2026 Die Flowlight-Mitwirkenden. Flowlight ist freie Software, veröffentlicht unter der <a href="https://github.com/xinbetween/flowlight/blob/main/LICENSE">GNU General Public License v3.0</a>.</span>
-      <span>Version 0.19.3 · Nicht verbunden mit Apple oder einem der hier genannten KI-Anbieter.</span>
+      <span>Version 0.19.4 · Nicht verbunden mit Apple oder einem der hier genannten KI-Anbieter.</span>
     </div>
   </div>
 </footer>

@@ -19,7 +19,7 @@ import sys
 from dataclasses import asdict, dataclass
 
 
-SCHEMA = "flowlight-review-v3"
+SCHEMA = "flowlight-review-v4"
 
 SITE_ONLY_EXACT = frozenset(
     {
@@ -59,7 +59,6 @@ FULL_ROUTE_PREFIXES = (
     "FlowlightResponseScriptHelper/",
     "FlowlightTests/",
     "Shared/",
-    "ci_scripts/",
     "docs/packs/",
     "packaging/",
     "rule-packs/",
@@ -69,11 +68,8 @@ FULL_ROUTE_PREFIXES = (
 FULL_ROUTE_SCRIPT_EXACT = frozenset(
     {
         "project.yml",
-        "scripts/app-store-screenshots.sh",
         "scripts/build-dmg.sh",
-        "scripts/build-pkg.sh",
         "scripts/build-signed.sh",
-        "scripts/check_app_store_product.sh",
         "scripts/check_release_checks.py",
         "scripts/check_xcode_project.sh",
         "scripts/classify_changes.py",

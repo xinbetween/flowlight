@@ -32,10 +32,6 @@ final class FilterDataProvider: NEFilterDataProvider {
         BlockEnforcer.shared.setFlowReevaluationHandler { [weak self] revision in
             self?.scheduleReevaluation(for: revision)
         }
-        #if APP_STORE
-        IPCServer.shared.attach(tracker: tracker)
-        IPCServer.shared.startListener()
-        #endif
         let anyNetwork = NENetworkRule(remoteNetworkEndpoint: nil, remotePrefix: 0, localNetworkEndpoint: nil, localPrefix: 0,
                                        protocol: .any, direction: .any)
         let settings = NEFilterSettings(rules: [NEFilterRule(networkRule: anyNetwork, action: .filterData)],
@@ -46,21 +42,14 @@ final class FilterDataProvider: NEFilterDataProvider {
             state.detail = ""
             return state.generation
         }
-        #if APP_STORE
-        tracker.filterStarted(generation: generation)
-        #endif
         apply(settings) { [weak self] error in
             if let error {
                 extensionLog.error("apply(settings) failed: \(error.localizedDescription, privacy: .public)")
-                let current = Self.filterStarted.withLock { state -> Bool in
-                    guard state.generation == generation else { return false }
+                Self.filterStarted.withLock { state in
+                    guard state.generation == generation else { return }
                     state.running = false
                     state.detail = error.localizedDescription
-                    return true
                 }
-                #if APP_STORE
-                if current { self?.tracker.filterStopped() }
-                #endif
             } else {
                 let current = Self.filterStarted.withLock { state -> Bool in
                     guard state.generation == generation else { return false }
@@ -93,9 +82,6 @@ final class FilterDataProvider: NEFilterDataProvider {
             state.running = false
             state.detail = ""
         }
-        #if APP_STORE
-        tracker.filterStopped()
-        #endif
         completionHandler()
     }
 

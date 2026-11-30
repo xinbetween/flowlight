@@ -223,17 +223,6 @@ enum ProviderProfileValidator {
 
     static func normalizedForProduct(_ profile: ProviderProfile) throws -> ProviderProfile {
         let normalized = try self.normalized(profile)
-        #if APP_STORE
-        guard normalized.provider == .flowlight, normalized.configuration.isEmpty,
-              normalized.credentialReference == nil else { throw ProviderProfileValidationError.inspectionOptions }
-        guard ProviderInspectionEndpoint(normalized.endpoint) != nil else {
-            throw ProviderProfileValidationError.inspectionEndpoint
-        }
-        let supported = Set(PluginEngine.builtInManifests.filter { $0.guardrailProvider == .flowlight }.map(\.id))
-        guard !normalized.pluginIDs.isEmpty, Set(normalized.pluginIDs).isSubset(of: supported) else {
-            throw ProviderProfileValidationError.inspectionPlugin
-        }
-        #endif
         return normalized
     }
 }
@@ -241,11 +230,7 @@ enum ProviderProfileValidator {
 @MainActor
 final class ProviderProfileStore: ObservableObject {
     nonisolated static var defaultsKey: String {
-        #if APP_STORE
-        "inspectionProviderEndpointProfiles"
-        #else
         "inspectionProviderProfiles"
-        #endif
     }
     @Published private(set) var profiles: [ProviderProfile] = []
     @Published private(set) var loadIssue: String?
