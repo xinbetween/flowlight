@@ -5,8 +5,8 @@ import Foundation
 /// The applications on this Mac, by name and bundle identifier.
 ///
 /// Focus matches an app by its bundle identifier, so anything that lets someone name an app has to end up with
-/// one. Typing "Cursor" has to become `com.todesktop.230313mzl4w4u92` somewhere, and the only place that mapping
-/// exists is the app bundles themselves.
+/// one. Typing "Cursor" has to become `com.todesktop.230313mzl4w4u92` somewhere; bundle metadata provides
+/// that mapping for apps, while an unambiguous command-line agent can use its catalog identity.
 enum InstalledApps {
     /// Filesystem evidence behind an installed identity.
     enum ScanEvidence: String, Equatable, Hashable, Sendable {
@@ -180,6 +180,8 @@ enum InstalledApps {
         let search = path.split(separator: ":").prefix(128).map(String.init).filter { $0.hasPrefix("/") }
         var launchers = search.map { $0 + "/pi" }
         launchers += [home.appendingPathComponent(".local/bin/pi").path,
+                      home.appendingPathComponent(".nix-profile/bin/pi").path,
+                      home.appendingPathComponent(".local/state/nix/profiles/profile/bin/pi").path,
                       "/opt/homebrew/opt/pi-coding-agent/libexec/bin/pi", "/usr/local/opt/pi-coding-agent/libexec/bin/pi"]
         let install = home.appendingPathComponent(".pi/agent/install")
         let descriptor = open(install.appendingPathComponent("current-version").path,
@@ -197,11 +199,87 @@ enum InstalledApps {
                 launchers.append(install.appendingPathComponent("releases/\(version)/node_modules/.bin/pi").path)
             }
         }
-        guard let executable = launchers.first(where: { manager.isExecutableFile(atPath: $0) && ProcessNaming.piEntryPoint($0) }) else {
-            return nil
-        }
+        guard let executable = launchers.first(where: {
+            manager.isExecutableFile(atPath: $0) && (ProcessNaming.piEntryPoint($0) || isOfficialNixPiLauncher($0, manager: manager))
+        }) else { return nil }
         return App(name: AgentCatalog.pi.name, bundleID: AgentCatalog.pi.canonicalID, path: executable,
                    scanEvidence: .packageEntryPoint)
+    }
+
+    /// The official Darwin flake uses Nix's shell makeWrapper, not an npm symlink. Accept only its generated
+    /// PATH prologue and final exec of the current package's bin.pi, all under the canonical Nix store.
+    /// This is installation evidence, not a general shell parser or runtime process attribution.
+    static func isOfficialNixPiLauncher(_ launcherPath: String, store: URL = URL(fileURLWithPath: "/nix/store"),
+                                        manager: FileManager = .default) -> Bool {
+        let launcher = URL(fileURLWithPath: launcherPath).resolvingSymlinksInPath()
+        let storePath = store.resolvingSymlinksInPath().path
+        let prefix = NSRegularExpression.escapedPattern(for: storePath) + #"/[0-9abcdfghijklmnpqrsvwxyz]{32}-"#
+        let version = #"[0-9][a-zA-Z0-9.+_-]*"#
+        func matches(_ path: String, _ suffix: String) -> Bool {
+            path.range(of: #"\A"# + prefix + suffix + #"\z"#, options: .regularExpression) != nil
+        }
+        guard matches(launcher.path, "pi-" + version + "/bin/pi"),
+              manager.isExecutableFile(atPath: launcher.path),
+              let bytes = boundedRegularFile(launcher.path, maximumBytes: 16 * 1024),
+              let script = String(data: bytes, encoding: .utf8), script.hasSuffix("\n") else { return false }
+        let lines = script.dropLast().split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let shebang = "#!", shellFlags = " -e", exec = "exec \"", pathStart = "PATH='", pathEnd = "'$PATH"
+        guard lines.count == 21, let head = lines.first, head.hasPrefix(shebang), head.hasSuffix(shellFlags),
+              let tail = lines.last, tail.hasPrefix(exec),
+              let nodeEnd = tail.dropFirst(exec.count).firstIndex(of: "\"") else { return false }
+        let shell = String(head.dropFirst(shebang.count).dropLast(shellFlags.count))
+        let node = String(tail[tail.index(tail.startIndex, offsetBy: exec.count)..<nodeEnd])
+        let output = launcher.deletingLastPathComponent().deletingLastPathComponent()
+        let package = output.appendingPathComponent("lib/pi/node_modules/@earendil-works/pi-coding-agent")
+        let cli = package.appendingPathComponent("dist/bundle/cli.js").path
+        let terminal = "exec \"\(node)\"  \(cli) \"$@\""
+        func isExecutableInStore(_ path: String, suffix: String) -> Bool {
+            matches(path, suffix)
+                && matches(URL(fileURLWithPath: path).resolvingSymlinksInPath().path, suffix)
+                && manager.isExecutableFile(atPath: path)
+        }
+        guard tail == terminal || tail == terminal + " ",
+              isExecutableInStore(shell, suffix: "bash(?:-interactive)?-" + version + "/bin/bash"),
+              isExecutableInStore(node, suffix: "nodejs(?:-slim)?-" + version + "/bin/node") else { return false }
+        let nodeBin = (node as NSString).deletingLastPathComponent
+        let beginPath = "PATH=${PATH:+':'$PATH':'}"
+        let endPath = ["PATH=${PATH#':'}", "PATH=${PATH%':'}", "export PATH"]
+        let nodePath = [beginPath, "if [[ $PATH != *':''\(nodeBin)'':'* ]]; then", "    PATH=$PATH'\(nodeBin)'", "fi"] + endPath
+        guard Array(lines[1...7]) == nodePath else { return false }
+        for (offset, dependency) in [(8, "ripgrep"), (14, "fd")] {
+            let assignment = lines[offset + 2]
+            guard assignment.hasPrefix(pathStart), assignment.hasSuffix(pathEnd) else { return false }
+            let bin = String(assignment.dropFirst(pathStart.count).dropLast(pathEnd.count))
+            guard matches(bin, dependency + "-" + version + "/bin"),
+                  Array(lines[offset..<(offset + 6)]) == [beginPath, "PATH=${PATH/':''\(bin)'':'/':'}", assignment] + endPath
+            else { return false }
+        }
+        // Bind the wrapper to an actual, in-package Node entry point. No wrapper or module is executed.
+        let manifest = package.appendingPathComponent("package.json")
+        guard package.resolvingSymlinksInPath().path == package.path,
+              URL(fileURLWithPath: cli).resolvingSymlinksInPath().path == cli,
+              boundedRegularFile(cli, maximumBytes: nil) != nil,
+              let data = boundedRegularFile(manifest.path, maximumBytes: 32 * 1024),
+              let metadata = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              metadata["name"] as? String == AgentCatalog.pi.canonicalID,
+              let packageVersion = metadata["version"] as? String,
+              output.lastPathComponent.dropFirst(33) == "pi-\(packageVersion)",
+              let bin = metadata["bin"] as? [String: String] else { return false }
+        return bin["pi"] == "dist/bundle/cli.js"
+    }
+
+    /// With no read limit, check that the named regular file exists without reading its payload.
+    private static func boundedRegularFile(_ path: String, maximumBytes: Int?) -> Data? {
+        let fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+        guard fd >= 0 else { return nil }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        defer { try? handle.close() }
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size > 0 else { return nil }
+        guard let maximumBytes else { return Data() }
+        guard info.st_size <= maximumBytes, let bytes = try? handle.read(upToCount: maximumBytes + 1),
+              bytes.count == info.st_size else { return nil }
+        return bytes
     }
 
     /// The applications built to use Bluetooth, as they say so themselves in their Info.plist.
@@ -225,6 +303,11 @@ enum InstalledApps {
     static func target(forTyped text: String, apps: [App] = all()) -> FocusTarget? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
+        // Policy and Focus share this resolver. The display name and npm coordinates are
+        // unambiguous even without a bundle; the bare executable name `pi` is not.
+        if AgentCatalog.knownAgent(identity: trimmed) == AgentCatalog.pi {
+            return FocusTarget.app(AgentCatalog.pi.canonicalID, name: AgentCatalog.pi.name)
+        }
         if let exact = apps.first(where: { $0.bundleID.caseInsensitiveCompare(trimmed) == .orderedSame }) {
             return FocusTarget.app(exact.bundleID, name: exact.name)
         }

@@ -50,6 +50,29 @@ private extension ContinuousClock.Instant {
     }
 }
 
+/// The scroll view can grow past the viewport when the summary wraps or the window is short.
+/// Otherwise the Activity flow receives the viewport space left after the summary and recent sessions.
+private struct AgentOverviewLayout: Layout {
+    let viewportHeight: CGFloat
+    private let minimumActivityHeight: CGFloat = 242
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.replacingUnspecifiedDimensions().width
+        let summaryHeight = subviews[0].sizeThatFits(.init(width: width, height: nil)).height
+        return CGSize(width: width, height: max(viewportHeight, summaryHeight + Spacing.m + minimumActivityHeight))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let summaryProposal = ProposedViewSize(width: bounds.width, height: nil)
+        let summaryHeight = subviews[0].sizeThatFits(summaryProposal).height
+        subviews[0].place(at: bounds.origin, anchor: .topLeading, proposal: summaryProposal)
+        let graphY = bounds.minY + summaryHeight + Spacing.m
+        let graphHeight = max(minimumActivityHeight, bounds.maxY - graphY)
+        subviews[1].place(at: CGPoint(x: bounds.minX, y: graphY), anchor: .topLeading,
+                         proposal: .init(width: bounds.width, height: graphHeight))
+    }
+}
+
 /// Every AI agent Flowlight can account for on this Mac, whether installed, configured, or observed.
 struct AgentsView: View {
     @EnvironmentObject var monitor: TrafficMonitor
@@ -329,59 +352,103 @@ struct AgentsView: View {
                 item.identities.contains { AgentCatalog.sameAgentIdentity($0, gateway.agent) }
             }
             : detailWorkspaces(for: item).flatMap(\.gateways)
-        return ScrollView {
-            VStack(alignment: .leading, spacing: Spacing.l) {
-                VStack(alignment: .leading, spacing: Spacing.s) {
-                    HStack(alignment: .top, spacing: Spacing.l) {
-                        overviewMetric(L("AI providers"), value: summary.providers.count.formatted(),
-                                       detail: item.providerNames.isEmpty ? L("None in this window") : item.providerNames)
-                        overviewMetric(L("Traffic"), value: ByteFormat.string(summary.total.total),
-                                       detail: L("%@ sent", ByteFormat.string(summary.total.bytesOut)))
-                        overviewMetric(L("Open alerts"), value: item.unresolvedAlerts.formatted())
-                    }
-                    DisclosureGroup {
-                        VStack(alignment: .leading, spacing: Spacing.xs) {
-                            ForEach(item.reasons, id: \.self) { reason in
-                                Text(reason).font(.caption).foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
+        return GeometryReader { viewport in
+            ScrollView {
+                AgentOverviewLayout(viewportHeight: max(0, viewport.size.height - 2 * Spacing.l)) {
+                    VStack(alignment: .leading, spacing: Spacing.m) {
+                        overviewCard(item, summary: summary, gateways: gateways, wide: viewport.size.width >= 860)
+                        if let layout {
+                            AgentSessionsSection(onShowAll: { nav.agentDetailTab = .sessions },
+                                                 select: { nav.openAgentSession($0, from: layout) })
+                                .environmentObject(monitor.replayService(for: layout))
+                        } else {
+                            Text(L("Local session replay is unavailable for this agent."))
+                                .font(.callout).foregroundStyle(.secondary)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    } label: {
-                        AgentHealthBadge(state: item.health)
+                        Divider()
                     }
-                    .accessibilityIdentifier("agents.health-reasons")
+                    AgentActivityGraph(agentName: item.name, identities: item.trafficIdentities, window: window,
+                                       focus: focus.scope, gateways: gateways)
                 }
-                .padding(Spacing.m)
-                .background(FL.surfaceDeep, in: RoundedRectangle(cornerRadius: Radius.panel))
-                if let layout {
-                    AgentSessionsSection(onShowAll: { nav.agentDetailTab = .sessions },
-                                         select: { nav.openAgentSession($0, from: layout) })
-                        .environmentObject(monitor.replayService(for: layout))
-                    Divider()
-                }
-                AgentActivityGraph(identities: item.trafficIdentities, window: window, focus: focus.scope, gateways: gateways)
-                if layout == nil {
-                    Divider()
-                    VStack(alignment: .leading, spacing: Spacing.s) {
-                        Text(L("Sessions")).font(.headline).accessibilityAddTraits(.isHeader)
-                            .accessibilityIdentifier("agents.sessions")
-                        Text(L("Local session replay is unavailable for this agent."))
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
-                }
+                .padding(Spacing.l)
             }
-            .padding(Spacing.l)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityIdentifier("agents.overview")
+    }
+
+    private func overviewCard(_ item: AgentInventoryItem, summary: AgentSummary, gateways: [AgentGatewayConfig],
+                              wide: Bool) -> some View {
+        let metrics = VStack(alignment: .leading, spacing: Spacing.s) {
+            HStack(alignment: .top, spacing: Spacing.m) {
+                overviewMetric(L("Observed model endpoints"), value: summary.modelEndpoints.count.formatted(),
+                               detail: summary.modelEndpoints.isEmpty ? L("None in this window")
+                                   : summary.modelEndpoints.map(\.host).joined(separator: ", "))
+                overviewMetric(L("Traffic"), value: ByteFormat.string(summary.total.total),
+                               detail: L("%@ sent", ByteFormat.string(summary.total.bytesOut)))
+                overviewMetric(L("Open alerts"), value: item.unresolvedAlerts.formatted())
+            }
+            if !item.providerNames.isEmpty {
+                Text(L("Vendor-associated destinations: %@", item.providerNames))
+                    .accessibilityIdentifier("agents.vendor-destinations")
+            }
+            if !gateways.isEmpty {
+                configuredModelGateways(gateways, matching: summary.modelEndpoints)
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+
+        let health = VStack(alignment: .leading, spacing: Spacing.xs) {
+            AgentHealthBadge(state: item.health)
+            ForEach(item.reasons, id: \.self) { reason in
+                Text(reason).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("agents.health-reasons")
+
+        return Group {
+            if wide {
+                HStack(alignment: .top, spacing: Spacing.l) {
+                    metrics
+                    Divider()
+                    health
+                }
+            } else {
+                VStack(alignment: .leading, spacing: Spacing.s) {
+                    metrics
+                    Divider()
+                    health
+                }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(Spacing.m)
+        .background(FL.surfaceDeep, in: RoundedRectangle(cornerRadius: Radius.panel))
+    }
+
+    @ViewBuilder private func configuredModelGateways(_ gateways: [AgentGatewayConfig],
+                                                       matching observed: [AgentModelEndpoint]) -> some View {
+        let configured = Set(gateways.filter(\.isModelGateway).map(\.endpoint)).sorted { $0.description < $1.description }
+        let labels = configured.map { address in
+            let contacted = observed.contains { $0.host == address.host && $0.ports.contains(address.port) }
+            return contacted ? L("%@ (observed)", address.description) : address.description
+        }
+        if !labels.isEmpty {
+            Text(L("Configured model gateways: %@", labels.joined(separator: ", ")))
+        }
     }
 
     private func overviewMetric(_ label: String, value: String, detail: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            Text(value).font(.title2.weight(.semibold)).monospacedDigit()
-            if let detail { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+            Text(value).font(.title2.weight(.semibold)).monospacedDigit().foregroundStyle(.primary)
+            if let detail {
+                Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)

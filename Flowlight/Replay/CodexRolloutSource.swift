@@ -41,14 +41,16 @@ struct CodexRolloutSource: Sendable {
     let root: URL
     let identity: Identity
     let layout: ReplaySourceKind
+    private let allowsFlatPiSessions: Bool
 
     init(root: URL, expectedIdentity: Identity? = nil, layout: ReplaySourceKind = .codex,
-         checkCancellation: () throws -> Void = {}) throws {
+         allowsFlatPiSessions: Bool = false, checkCancellation: () throws -> Void = {}) throws {
         guard root.isFileURL else { throw AccessError.permissionLost }
         // Keep the path returned by the picker/bookmark. A symlink at the selected root
         // is refused, and a future path replacement must match the original identity.
         self.root = root.standardizedFileURL
         self.layout = layout
+        self.allowsFlatPiSessions = allowsFlatPiSessions
         try checkCancellation()
         let fd = try Self.openRoot(self.root, isExport: layout.usesExportFile)
         defer { close(fd) }
@@ -113,7 +115,7 @@ struct CodexRolloutSource: Sendable {
                 }
                 guard let name, name != ".", name != ".." else { continue }
                 let path = prefix + [name]
-                let candidate = layout.allowsFile(path)
+                let candidate = allowsFile(path)
                 let directoryAllowed = layout.allowsDirectory(path)
                 guard candidate || directoryAllowed || layout == .codex else { continue }
                 var st = stat()
@@ -270,12 +272,17 @@ struct CodexRolloutSource: Sendable {
         info.st_dev == device && info.st_mode & S_IFMT == S_IFREG && info.st_nlink == 1 && info.st_size >= 0
     }
 
+    private func allowsFile(_ components: [String]) -> Bool {
+        if layout == .pi && components.count == 1 && !allowsFlatPiSessions { return false }
+        return layout.allowsFile(components)
+    }
+
     private func openFile(_ locator: Locator, from rootFD: Int32, checkCancellation: () throws -> Void) throws -> Int32 {
         let components = locator.components
         guard let leaf = components.last,
               components.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." && !$0.utf8.contains(0) && !$0.utf8.contains(47) })
         else { throw AccessError.unavailable }
-        guard layout.allowsFile(components),
+        guard allowsFile(components),
               !layout.usesLocatorIdentity || locator.parentIdentities.count == components.count - 1
         else { throw AccessError.unavailable }
         var directory = rootFD

@@ -2248,3 +2248,22 @@
 "Transcript block" = "文字區塊";
 "Transcript text from %@. HTTP request and response bodies are available in Inspect when captured." = "來自 %@ 的工作階段文字。如果已擷取 HTTP 請求和回應的本文，可在「檢查」中查看。";
 "Unsupported session format" = "不支援的工作階段格式";
+
+/* Agent Overview and Replay */
+"Expand Activity flow" = "展開活動流程";
+"Close" = "關閉";
+"Observed model endpoints" = "已觀測的模型端點";
+"Vendor-associated destinations: %@" = "與供應商相關的目的地：%@";
+"Configured model gateways: %@" = "已設定的模型閘道：%@";
+"%@ (observed)" = "%@（已觀測）";
+"No recorded relationships in these steps." = "這些步驟沒有記錄任何關係。";
+"Recorded relationships" = "已記錄的關係";
+"Recorded branch marker" = "已記錄的分支標記";
+"Event kind" = "事件類型";
+"All event kinds" = "所有事件類型";
+"Previous page" = "上一頁";
+"Next page" = "下一頁";
+"Page %lld" = "第 %lld 頁";
+
+/* Agent Overview and Replay */
+"Tool usage" = "工具使用";

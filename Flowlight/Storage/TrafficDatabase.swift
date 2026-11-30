@@ -151,6 +151,7 @@ struct AgentTrafficProjection: Sendable {
 
     var roots: [String: Root] = [:]
     var rows: [BreakdownRow] = []
+    var modelEndpoints: [String: [AgentModelEndpoint]] = [:]
     var policyEndpoints: [String: [Endpoint]] = [:]
     var configuredMCP: [String: [String]] = [:]
     var hasFullPolicyEvidence = true
@@ -1527,6 +1528,9 @@ final class TrafficDatabase: @unchecked Sendable {
                 AgentCatalog.knownAgent(bundleID: bundleID, appName: appName)?.name
             }
             try conn.registerTextFunction("fl_agent_provider", AgentCatalog.provider)
+            try conn.registerTextFunction("fl_agent_model_host") { domain, _ in
+                AgentModelEndpoint.observed(at: domain)?.host
+            }
             try conn.registerTextFunction("fl_agent_browser") { bundleID, _ in
                 AgentCatalog.isBrowser(bundleID) ? "1" : nil
             }
@@ -1550,6 +1554,7 @@ final class TrafficDatabase: @unchecked Sendable {
             """ : ""
         // The first GROUP BY uses the legacy relationship key. Hostname votes use an individual relationship's
         // bytes, not the sum for a hostname. Backfill includes all scoped traffic, even traffic of excluded apps.
+        // Model endpoints read from grouped, before backfill or detail ranking, and require a direct agent flow.
         return ("""
             WITH grouped AS MATERIALIZED (
                 SELECT bundle_id, MAX(app_name) AS app, MAX(app_path) AS path, domain, remote_ip, port, protocol,
@@ -1615,6 +1620,12 @@ final class TrafficDatabase: @unchecked Sendable {
                 FROM ranked WHERE rank <= ?
             UNION ALL SELECT 'mcp', c.root, c.mcp, '', '', '', '', '', '', '', 0, 0, 0, 0
                 FROM classified c JOIN roots r ON r.root = c.root WHERE c.mcp <> '' AND c.parent <> '' GROUP BY c.root, c.mcp
+            UNION ALL SELECT 'model_endpoint', g.bundle_id, g.domain, GROUP_CONCAT(DISTINCT g.port),
+                             '', '', '', '', '', '', 0, 0, 0, 0
+                FROM grouped g JOIN roots r ON r.root = g.bundle_id
+                WHERE g.parent = '' AND g.mcp = '' AND g.domain <> '' AND (g.bin <> 0 OR g.bout <> 0 OR g.n <> 0)
+                    AND fl_agent_model_host(g.domain, '') IS NOT NULL
+                GROUP BY g.bundle_id, g.domain
             \(endpoints)
             """, values)
     }
@@ -1650,6 +1661,10 @@ final class TrafficDatabase: @unchecked Sendable {
                     appPath: "", domain: row.text(4), remoteIP: row.text(5), ports: row.text(13),
                     protocols: row.text(6), counters: .init(bytesIn: row.int(10), bytesOut: row.int(11), flows: row.int(12)),
                     owner: row.text(7), parentAgent: row.text(8), mcpServer: row.text(9)))
+            case "model_endpoint":
+                if let endpoint = AgentModelEndpoint.observed(at: row.text(2), ports: row.text(3)) {
+                    projection.modelEndpoints[root, default: []].append(endpoint)
+                }
             case "endpoint":
                 projection.policyEndpoints[root, default: []].append(
                     .init(host: row.text(2), ip: row.text(3), isProvider: !row.text(4).isEmpty))

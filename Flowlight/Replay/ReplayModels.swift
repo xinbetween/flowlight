@@ -16,7 +16,7 @@ struct ReplayCoverage: Equatable, Sendable {
     var hasLinkedTrafficEvidence: Bool { false }
 }
 
-enum ReplayEventKind: String, Codable, Sendable {
+enum ReplayEventKind: String, Codable, CaseIterable, Sendable {
     case userMessage, assistantMessage, toolCall, toolResult, turnStarted, turnCompleted, turnAborted, transcriptBlock
 }
 
@@ -195,6 +195,49 @@ struct ReplayIndexedCallPair: Equatable, Sendable {
 struct ReplayExcerptLocator: Codable, Equatable, Sendable {
     let byteCount: Int
     let proof: Data
+}
+
+/// Source-window offsets stay unfiltered so a result can drive playback or an existing step link.
+struct ReplayStepFilter: Hashable {
+    enum Kind: Hashable {
+        case event(ReplayEventKind)
+        case toolUsage
+
+        func includes(_ eventKind: ReplayEventKind) -> Bool {
+            switch self {
+            case .event(let kind): eventKind == kind
+            case .toolUsage: eventKind == .toolCall || eventKind == .toolResult
+            }
+        }
+    }
+
+    let query: String
+    let kind: Kind?
+    private let exactStep: Int?
+
+    init(query: String, kind: Kind?, stepLabel: String) {
+        self.query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.kind = kind
+        exactStep = ReplayStepSearch.stepNumber(self.query, stepLabel: stepLabel)
+    }
+
+    var isActive: Bool { !query.isEmpty || kind != nil }
+    var requiresRanking: Bool { !query.isEmpty && exactStep == nil }
+
+    func readRange(windowStart: Int, eventCount: Int) -> Range<Int> {
+        guard let exactStep else { return 0..<eventCount }
+        guard exactStep > windowStart, exactStep - windowStart <= eventCount else { return 0..<0 }
+        let offset = exactStep - windowStart - 1
+        return offset..<(offset + 1)
+    }
+
+    func matches(in events: [ReplayEvent], at offset: Int,
+                 entry: (ReplayEvent) -> ReplayStepSearch.Entry) -> [(offset: Int, rank: Int)] {
+        let eligible = events.indices.filter { kind?.includes(events[$0].kind) ?? true }
+        guard requiresRanking else { return eligible.map { (offset + $0, 1) } }
+        return ReplayStepSearch.rankedMatches(query, in: eligible.map { entry(events[$0]) })
+            .map { (offset + eligible[$0.position], $0.rank) }
+    }
 }
 
 /// Search only projected display metadata. Search never reads raw rollout excerpts or captured bodies.

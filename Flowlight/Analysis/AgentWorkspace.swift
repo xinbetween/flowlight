@@ -90,30 +90,50 @@ enum AgentWorkspaceScanner {
         var workspaces: [AgentWorkspace] = []
         var visits = 0
         let selected = extraRoots.map(\.standardizedFileURL)
-        let direct = selected.filter { directories[$0.lastPathComponent] != nil }
+        let direct = selected.filter { directories[$0.lastPathComponent] != nil || $0.lastPathComponent == ".pi" }
         var foundRoots: Set<String> = []
+        func addPiProject(_ root: URL, scope: URL, components: [String]) {
+            let key = root.standardizedFileURL.path
+            guard key != home.appendingPathComponent(".pi").path, !foundRoots.contains(key) else { return }
+            let servers = MCPConfigReader.loadPiProjectFile(in: scope, directory: components)
+            guard !servers.isEmpty else { return }
+            foundRoots.insert(key)
+            workspaces.append(AgentWorkspace(agent: AgentCatalog.pi.canonicalID, root: display(root, home: home),
+                                             isProject: true, mcpServers: servers))
+        }
         // Depth `maxDepth` is used for folders the person picked; the home folder itself is read one level deep.
-        var queue: [(url: URL, depth: Int)] = [(home, maxDepth)] + selected.filter {
-            directories[$0.lastPathComponent] == nil
-        }.map { ($0, 0) }
+        // Only a queue entry descended from an explicit selection may discover a project Pi declaration.
+        var queue: [(url: URL, depth: Int, scope: URL?, relative: [String])] = [(home, maxDepth, nil, [])]
+        queue += selected.filter { !direct.contains($0) }.map { ($0, 0, $0, []) }
         while !queue.isEmpty, visits < maxVisits {
-            let (directory, depth) = queue.removeFirst()
+            let (directory, depth, scope, relative) = queue.removeFirst()
             visits += 1
-            guard let entries = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isDirectoryKey],
+            guard let entries = try? fm.contentsOfDirectory(at: directory,
+                                                            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
                                                             options: [.skipsPackageDescendants]) else { continue }
             for entry in entries {
                 let name = entry.lastPathComponent
-                guard (try? entry.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
+                if name == ".pi" {
+                    if let scope { addPiProject(entry, scope: scope, components: relative + [name]) }
+                    continue
+                }
+                guard let flags = try? entry.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+                      flags.isDirectory == true else { continue }
                 if let agent = directories[name] {
                     guard foundRoots.insert(entry.standardizedFileURL.path).inserted else { continue }
                     let parent = entry.deletingLastPathComponent().standardizedFileURL.path
                     workspaces.append(read(root: entry, agent: agent, isProject: parent != home.path, home: home, fm: fm))
-                } else if depth < maxDepth, !skipped.contains(name), !protected.contains(name), !name.hasPrefix(".") {
-                    queue.append((entry, depth + 1))
+                } else if depth < maxDepth, flags.isSymbolicLink != true,
+                          !skipped.contains(name), !protected.contains(name), !name.hasPrefix(".") {
+                    queue.append((entry, depth + 1, scope, relative + [name]))
                 }
             }
         }
         for root in direct.prefix(max(0, maxVisits - visits)) {
+            if root.lastPathComponent == ".pi" {
+                addPiProject(root, scope: root, components: [])
+                continue
+            }
             guard let agent = directories[root.lastPathComponent],
                   foundRoots.insert(root.path).inserted,
                   (try? root.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }

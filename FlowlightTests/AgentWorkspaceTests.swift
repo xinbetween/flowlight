@@ -32,6 +32,49 @@ final class AgentWorkspaceScannerTests: XCTestCase {
 
     override func tearDownWithError() throws { try? FileManager.default.removeItem(at: home) }
 
+    func testPiProjectMCPIsOnlyEvidenceInsideASelectedScope() throws {
+        let fm = FileManager.default
+        func write(_ path: String, _ json: String) throws -> URL {
+            let file = home.appendingPathComponent(path)
+            try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(json.utf8).write(to: file)
+            return file
+        }
+        _ = try write(".pi/agent/mcp.json", #"{"mcpServers":{"personal":{"command":"example-mcp"}}}"#)
+        let selected = home.appendingPathComponent("Projects/picked")
+        let project = try write("Projects/picked/work/.pi/mcp.json", #"""
+        {"mcpServers":{"docs":{"url":"https://user:secret@preview.example.test/mcp?token=hidden#value", "headers":{"Authorization":"Bearer fixture"}},
+        "off":{"command":"disabled-mcp","enabled":false}}}
+        """#)
+        _ = try write("Projects/picked/work/.pi/mcp-auth.json", #"{"mcpServers":{"auth":{"command":"must-not-read"}}}"#)
+        _ = try write("Projects/picked/work/.pi/settings.json", #"{"mcpServers":{"settings":{"command":"must-not-read"}}}"#)
+        let outside = try write("Projects/other/.pi/mcp.json", #"{"mcpServers":{"outside":{"command":"outside-mcp"}}}"#)
+        let linkedProject = selected.appendingPathComponent("linked")
+        try fm.createDirectory(at: linkedProject, withIntermediateDirectories: true)
+        try fm.createSymbolicLink(at: linkedProject.appendingPathComponent(".pi"),
+                                  withDestinationURL: outside.deletingLastPathComponent())
+        let linkedFile = selected.appendingPathComponent("linked-file/.pi")
+        try fm.createDirectory(at: linkedFile, withIntermediateDirectories: true)
+        try fm.createSymbolicLink(at: linkedFile.appendingPathComponent("mcp.json"), withDestinationURL: outside)
+        let hardLink = selected.appendingPathComponent("hard-link/.pi")
+        try fm.createDirectory(at: hardLink, withIntermediateDirectories: true)
+        try fm.linkItem(at: outside, to: hardLink.appendingPathComponent("mcp.json"))
+        _ = try write("Projects/picked/oversized/.pi/mcp.json",
+                      #"{"mcpServers":{"oversize":{"command":"must-not-read"}}}"# + String(repeating: " ", count: 256 * 1024))
+        func scan(_ roots: [URL] = []) -> [AgentWorkspace] {
+            AgentWorkspaceScanner.scan(home: home, extraRoots: roots).filter { $0.agent == AgentCatalog.pi.canonicalID }
+        }
+        XCTAssertEqual(scan().flatMap(\.mcpServers).map(\.name), ["personal"])
+        XCTAssertEqual(MCPConfigReader.load(home: home).filter { $0.client == AgentCatalog.pi.name }.map(\.name), ["personal"])
+        let chosen = scan([selected, project.deletingLastPathComponent()])
+        let projects = chosen.filter(\.isProject)
+        XCTAssertEqual(projects.map(\.root), ["~/Projects/picked/work/.pi"])
+        XCTAssertEqual(projects.flatMap(\.mcpServers).map(\.name), ["docs"])
+        let endpoint = projects.first?.mcpServers.first?.url
+        XCTAssertEqual(endpoint?.absoluteString, "https://preview.example.test/mcp")
+        XCTAssertEqual(scan([project.deletingLastPathComponent()]).filter(\.isProject), projects)
+    }
+
     func testReadsDocumentedGatewaySettingsWithoutKeepingSecretsOrPaths() throws {
         let claude = try XCTUnwrap(AgentGatewayConfigReader.parseJSON(
             Data(#"{"env":{"ANTHROPIC_BASE_URL":"http://user:secret@127.0.0.1:3425/anthropic?token=hidden"}}"#.utf8),

@@ -2248,3 +2248,22 @@
 "Transcript block" = "文本片段";
 "Transcript text from %@. HTTP request and response bodies are available in Inspect when captured." = "来自 %@ 的会话文本。如果已捕获 HTTP 请求和响应正文，可在“检查”中查看。";
 "Unsupported session format" = "不支持的会话格式";
+
+/* Agent Overview and Replay */
+"Expand Activity flow" = "展开活动流程";
+"Close" = "关闭";
+"Observed model endpoints" = "已观测的模型端点";
+"Vendor-associated destinations: %@" = "与供应商关联的目标地址：%@";
+"Configured model gateways: %@" = "已配置的模型网关：%@";
+"%@ (observed)" = "%@（已观测）";
+"No recorded relationships in these steps." = "这些步骤没有记录任何关系。";
+"Recorded relationships" = "已记录的关系";
+"Recorded branch marker" = "已记录的分支标记";
+"Event kind" = "事件类型";
+"All event kinds" = "所有事件类型";
+"Previous page" = "上一页";
+"Next page" = "下一页";
+"Page %lld" = "第 %lld 页";
+
+/* Agent Overview and Replay */
+"Tool usage" = "工具使用";

@@ -134,6 +134,60 @@ final class DatabaseTests: XCTestCase {
         XCTAssertEqual(focused.roots["claude"]?.relationshipCount, 2)
     }
 
+    func testAgentModelEndpointsRequireDirectRecordedAPIHostsAndSurviveTheDetailCap() throws {
+        let ts: Int64 = 1_800_000_000
+        let from = Date(timeIntervalSince1970: Double(ts))
+        let to = from.addingTimeInterval(120)
+        let shared = "198.51.100.2"
+        let ownerOnly = "198.51.100.3"
+        var child = key("curl", "api.groq.com")
+        child.parentAgent = "claude"
+        child.parentAgentName = "Claude Code"
+        var remoteMCP = key("claude", "api.cohere.com")
+        remoteMCP.mcpServer = "remote-tools"
+        let records: [(Int64, FlowKey, Int64)] = [
+            (ts, key("claude", "console.anthropic.com"), 100),
+            (ts, key("claude-code", "status.mistral.ai"), 90),
+            (ts, key("claude", "", ip: shared), 60),
+            (ts, key("com.google.Chrome", "api.deepseek.com", ip: shared), 200),
+            (ts, key("claude", "", ip: ownerOnly), 50),
+            (ts, child, 25),
+            (ts, remoteMCP, 20),
+            (ts, key("claude", "api.anthropic.com"), 5),
+            (ts, key("claude", "api.anthropic.com", port: 10443), 2),
+            (ts + 60, key("claude-code", "API.ANTHROPIC.COM", port: 8443), 4),
+            (ts + 60, key("claude-code", "openrouter.ai"), 3),
+            (ts + 120, key("claude-code", "api.mistral.ai"), 200),
+        ]
+        try db.insertAggregates("agg_1m", records.map {
+            ($0.0, $0.1, FlowCounters(bytesOut: $0.2, flows: 1))
+        })
+        try db.saveOwner(ip: ownerOnly, IPOwner(asn: 1, name: "OpenAI"))
+
+        let projection = try AgentsModel.projection(from: db, granularity: .minute, from: from, to: to,
+                                                    focus: .none, limit: 1, includePolicyEvidence: false)
+        XCTAssertTrue(projection.isTruncated)
+        XCTAssertEqual(Set(projection.rows.map(\.domain)), ["console.anthropic.com", "status.mistral.ai"])
+        let summaries = try AgentsModel.build(projection: projection, cancellation: TrafficReadCancellation())
+        let item = try XCTUnwrap(AgentInventoryBuilder.build(.init(traffic: summaries)).first { $0.id == "claude" })
+        let summary = try XCTUnwrap(item.summary)
+        XCTAssertEqual(item.vendor, "Anthropic")
+        XCTAssertEqual(Dictionary(uniqueKeysWithValues: summary.providers.map { ($0.name, $0.counters.bytesOut) }), [
+            "Anthropic": 111, "Mistral": 90, "DeepSeek": 60, "OpenAI": 50, "Groq": 25, "Cohere": 20, "OpenRouter": 3,
+        ])
+        XCTAssertEqual(summary.modelEndpoints, [
+            AgentModelEndpoint(host: "api.anthropic.com", provider: "Anthropic", ports: [443, 8443, 10443]),
+            AgentModelEndpoint(host: "openrouter.ai", provider: "OpenRouter", ports: [443]),
+        ])
+
+        let focused = try AgentsModel.projection(from: db, granularity: .minute, from: from, to: to,
+                                                 focus: FocusScope(bundleIDs: ["claude"]), limit: 1)
+        let scoped = try XCTUnwrap(AgentsModel.build(projection: focused, cancellation: TrafficReadCancellation()).first)
+        XCTAssertEqual(scoped.modelEndpoints, [
+            AgentModelEndpoint(host: "api.anthropic.com", provider: "Anthropic", ports: [443, 10443]),
+        ])
+    }
+
     func testCancelledSQLiteReadReleasesItsSnapshotAndLeavesConnectionUsable() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("agent-cancel-\(UUID()).sqlite")
         defer { for suffix in ["", "-shm", "-wal"] { try? FileManager.default.removeItem(atPath: url.path + suffix) } }

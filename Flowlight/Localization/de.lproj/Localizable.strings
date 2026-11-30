@@ -2249,3 +2249,22 @@
 "Transcript block" = "Textblock";
 "Transcript text from %@. HTTP request and response bodies are available in Inspect when captured." = "Aufgezeichneter Sitzungstext von %@. Falls HTTP-Anfrage- und Antwortinhalte erfasst wurden, sind sie unter „Inspizieren“ verfügbar.";
 "Unsupported session format" = "Nicht unterstütztes Sitzungsformat";
+
+/* Agent Overview and Replay */
+"Expand Activity flow" = "Aktivitätsfluss vergrößern";
+"Close" = "Schließen";
+"Observed model endpoints" = "Beobachtete Modellendpunkte";
+"Vendor-associated destinations: %@" = "Anbietern zugeordnete Ziele: %@";
+"Configured model gateways: %@" = "Konfigurierte Modell-Gateways: %@";
+"%@ (observed)" = "%@ (beobachtet)";
+"No recorded relationships in these steps." = "Für diese Schritte sind keine Beziehungen aufgezeichnet.";
+"Recorded relationships" = "Aufgezeichnete Beziehungen";
+"Recorded branch marker" = "Aufgezeichnete Verzweigungsmarkierung";
+"Event kind" = "Ereignistyp";
+"All event kinds" = "Alle Ereignistypen";
+"Previous page" = "Vorherige Seite";
+"Next page" = "Nächste Seite";
+"Page %lld" = "Seite %lld";
+
+/* Agent Overview and Replay */
+"Tool usage" = "Werkzeugnutzung";

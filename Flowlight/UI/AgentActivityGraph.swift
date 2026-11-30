@@ -1,26 +1,47 @@
 import SwiftUI
 
+@Observable final class AgentActivityPresentation {
+    enum Mode: Hashable { case map, list }
+
+    struct Snapshot: Sendable {
+        var graph: TrafficGraphBuild
+        var sampled: Bool
+    }
+
+    var agentName = ""
+    var windowTitle = ""
+    var snapshot: Snapshot?
+    var failed = false
+    var mode = Mode.map
+    var selectedNode: TrafficGraphNodeID?
+    var selectedEdge: TrafficGraphEdgeID?
+    var visibleCount = TrafficGraphListPager.pageSize
+
+    func update(_ snapshot: Snapshot) {
+        self.snapshot = snapshot
+        if let selectedNode, !snapshot.graph.map.nodes.contains(where: { $0.id == selectedNode }) {
+            self.selectedNode = nil
+        }
+        if let selectedEdge, !snapshot.graph.map.edges.contains(where: { $0.id == selectedEdge }) {
+            self.selectedEdge = nil
+        }
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var expandedAgentActivity: Binding<AgentActivityPresentation?>?
+}
+
 struct AgentActivityGraph: View {
+    var agentName: String
     var identities: [String]
     var window: AgentWindow
     var focus: FocusScope
     var gateways: [AgentGatewayConfig]
 
     @EnvironmentObject private var monitor: TrafficMonitor
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var result: ResultSnapshot?
-    @State private var failed = false
-    @State private var presentation = Presentation.map
-    @State private var selectedNode: TrafficGraphNodeID?
-    @State private var selectedEdge: TrafficGraphEdgeID?
-    @State private var visibleCount = TrafficGraphListPager.pageSize
-
-    private enum Presentation: Hashable { case map, list }
-
-    private struct ResultSnapshot: Sendable {
-        var graph: TrafficGraphBuild
-        var sampled: Bool
-    }
+    @Environment(\.expandedAgentActivity) private var expandedActivity
+    @State private var presentation = AgentActivityPresentation()
 
     private struct Scope: Equatable, Sendable {
         var identities: [String]
@@ -32,72 +53,104 @@ struct AgentActivityGraph: View {
     private var scope: Scope { Scope(identities: identities, window: window, focus: focus, gateways: gateways) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.s) {
-            HStack {
-                Text(L("Activity flow")).font(.headline)
-                Spacer()
-                Picker(L("Presentation"), selection: $presentation) {
-                    Text(L("Map")).tag(Presentation.map)
-                    Text(L("List")).tag(Presentation.list)
+        Panel(presentation: presentation, empty: identities.isEmpty,
+              isVisible: expandedActivity?.wrappedValue !== presentation) {
+            if let expandedActivity {
+                Button {
+                    expandedActivity.wrappedValue = presentation
+                } label: {
+                    Label(L("Expand Activity flow"), systemImage: "arrow.up.left.and.arrow.down.right")
+                        .labelStyle(.iconOnly)
                 }
-                .labelsHidden().compactSegmentedPicker()
-                .accessibilityIdentifier("agents.activity-presentation")
-                .disabled(result?.graph.complete.nodes.isEmpty != false)
+                .help(L("Expand Activity flow"))
+                .accessibilityIdentifier("agents.activity-expand")
+                .disabled(presentation.snapshot?.graph.complete.nodes.isEmpty != false)
             }
-            Text(L("Observed connections, process relationships, configuration and policy activity for %@. Session attribution is shown separately.", window.title))
-                .font(.caption).foregroundStyle(.secondary)
-            if let result {
-                if result.graph.complete.nodes.isEmpty {
-                    emptyActivity
-                } else {
-                    if presentation == .map {
-                        TrafficGraphCanvas(snapshot: result.graph.map, selectedNode: $selectedNode,
-                                           selectedEdge: $selectedEdge, reduceMotion: reduceMotion || Motion.isStaticFixture) { _ in
-                            presentation = .list
-                            selectedEdge = nil
-                            selectedNode = nil
-                        }
-                        .background(FL.surfaceDeep)
-                        .clipShape(RoundedRectangle(cornerRadius: Radius.panel))
-                        .frame(height: 310)
-                        selectionDescription(result.graph.map)
-                    } else {
-                        ActivityRelationshipList(snapshot: result.graph.complete, visibleCount: $visibleCount)
+        }
+        .accessibilityIdentifier("agents.activity-flow")
+        .task(id: scope) { await refreshGraph(scope) }
+        .onChange(of: agentName, initial: true) { _, name in presentation.agentName = name }
+        .onDisappear {
+            if expandedActivity?.wrappedValue === presentation { expandedActivity?.wrappedValue = nil }
+        }
+    }
+
+    struct Panel<Actions: View>: View {
+        @Bindable var presentation: AgentActivityPresentation
+        var empty = false
+        var isVisible = true
+        @ViewBuilder var actions: () -> Actions
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: Spacing.s) {
+                HStack {
+                    Text(L("Activity flow")).font(.headline).accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Picker(L("Presentation"), selection: $presentation.mode) {
+                        Text(L("Map")).tag(AgentActivityPresentation.Mode.map)
+                        Text(L("List")).tag(AgentActivityPresentation.Mode.list)
                     }
-                    if result.sampled {
-                        Label(L("Showing a bounded sample of activity. Some relationships are omitted."),
-                              systemImage: "exclamationmark.triangle")
-                            .font(.caption).foregroundStyle(FL.warning)
+                    .labelsHidden().compactSegmentedPicker()
+                    .accessibilityIdentifier("agents.activity-presentation")
+                    .disabled(presentation.snapshot?.graph.complete.nodes.isEmpty != false)
+                    actions()
+                }
+                Text(L("Observed connections, process relationships, configuration and policy activity for %@. Session attribution is shown separately.", presentation.windowTitle))
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if isVisible {
+                    activity
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+
+        @ViewBuilder private var activity: some View {
+            if let snapshot = presentation.snapshot, !snapshot.graph.complete.nodes.isEmpty {
+                if presentation.mode == .map {
+                    TrafficGraphCanvas(snapshot: snapshot.graph.map, selectedNode: $presentation.selectedNode,
+                                       selectedEdge: $presentation.selectedEdge, reduceMotion: reduceMotion || Motion.isStaticFixture) { _ in
+                        presentation.mode = .list
+                        presentation.selectedEdge = nil
+                        presentation.selectedNode = nil
+                    }
+                    .background(FL.surfaceDeep)
+                    .clipShape(RoundedRectangle(cornerRadius: Radius.panel))
+                    .accessibilityIdentifier("agents.activity-map")
+                    selectionDescription(snapshot.graph.map)
+                } else {
+                    ScrollView {
+                        ActivityRelationshipList(snapshot: snapshot.graph.complete, visibleCount: $presentation.visibleCount)
                     }
                 }
-            } else if identities.isEmpty {
-                emptyActivity
-            } else if failed {
+                if snapshot.sampled {
+                    Label(L("Showing a bounded sample of activity. Some relationships are omitted."),
+                          systemImage: "exclamationmark.triangle")
+                        .font(.caption).foregroundStyle(FL.warning)
+                }
+            } else if empty || presentation.snapshot != nil {
+                Label(L("No activity in this window."), systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .padding(.vertical, Spacing.m)
+            } else if presentation.failed {
                 Label(L("Could not load agent activity."), systemImage: "exclamationmark.triangle")
                     .font(.callout).foregroundStyle(.secondary)
             } else {
                 ProgressView(L("Loading agent activity…")).controlSize(.small)
             }
         }
-        .accessibilityIdentifier("agents.activity-flow")
-        .task(id: scope) { await refreshGraph(scope) }
-    }
 
-    private var emptyActivity: some View {
-        Label(L("No activity in this window."), systemImage: "point.topleft.down.to.point.bottomright.curvepath")
-            .font(.callout).foregroundStyle(.secondary)
-            .padding(.vertical, Spacing.m)
-    }
-
-    @ViewBuilder private func selectionDescription(_ graph: TrafficGraphSnapshot) -> some View {
-        if let selectedEdge, let edge = graph.edges.first(where: { $0.id == selectedEdge }) {
-            ActivityRelationshipRow(edge: edge, titles: Self.titles(graph))
-        } else if let selectedNode, let node = graph.nodes.first(where: { $0.id == selectedNode }) {
-            LabeledContent(node.title, value: node.detail)
-                .font(.caption)
-        } else {
-            Text(L("Select a node or connection"))
-                .font(.caption).foregroundStyle(.secondary)
+        @ViewBuilder private func selectionDescription(_ graph: TrafficGraphSnapshot) -> some View {
+            if let selectedEdge = presentation.selectedEdge, let edge = graph.edges.first(where: { $0.id == selectedEdge }) {
+                ActivityRelationshipRow(edge: edge, titles: AgentActivityGraph.titles(graph))
+            } else if let selectedNode = presentation.selectedNode, let node = graph.nodes.first(where: { $0.id == selectedNode }) {
+                LabeledContent(node.title, value: node.detail)
+                    .font(.caption)
+            } else {
+                Text(L("Select a node or connection"))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -106,10 +159,12 @@ struct AgentActivityGraph: View {
     }
 
     @MainActor private func refreshGraph(_ request: Scope) async {
-        result = nil
-        failed = false
-        selectedEdge = nil
-        selectedNode = nil
+        presentation.windowTitle = request.window.title
+        presentation.snapshot = nil
+        presentation.failed = false
+        presentation.selectedEdge = nil
+        presentation.selectedNode = nil
+        presentation.visibleCount = TrafficGraphListPager.pageSize
         guard !request.identities.isEmpty else { return }
         repeat {
             let to = Date()
@@ -150,7 +205,7 @@ struct AgentActivityGraph: View {
                         resolveGateway: { endpoint in resolved.first { $0.config.endpoint == endpoint }?.identity },
                         includeConfiguredOnlyAgents: request.focus.isEmpty
                     )
-                    return ResultSnapshot(graph: graph, sampled: rows.count > limit || blocked.count > attemptsLimit)
+                    return AgentActivityPresentation.Snapshot(graph: graph, sampled: rows.count > limit || blocked.count > attemptsLimit)
                 }
                 let next = await withTaskCancellationHandler {
                     await worker.value
@@ -158,12 +213,12 @@ struct AgentActivityGraph: View {
                     worker.cancel()
                 }
                 guard !Task.isCancelled else { return }
-                result = next
-                failed = false
+                presentation.update(next)
+                presentation.failed = false
             } catch {
                 guard !Task.isCancelled else { return }
-                result = nil
-                failed = true
+                presentation.snapshot = nil
+                presentation.failed = true
             }
             try? await Task.sleep(for: .seconds(30))
         } while !Task.isCancelled

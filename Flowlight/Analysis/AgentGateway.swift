@@ -24,6 +24,16 @@ struct AgentGatewayConfig: Equatable, Sendable, Codable {
     var endpoint: Endpoint
     var source: String
     var sourceKey: String
+
+    var isModelGateway: Bool {
+        switch sourceKey {
+        case "env.ANTHROPIC_BASE_URL", "env.GOOGLE_GEMINI_BASE_URL", "env.GOOGLE_VERTEX_BASE_URL",
+             "base_url", "openai_base_url":
+            true
+        default:
+            sourceKey.hasPrefix("model_providers.") && sourceKey.hasSuffix(".base_url")
+        }
+    }
 }
 
 enum AgentGatewayConfigReader {

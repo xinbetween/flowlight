@@ -2249,3 +2249,22 @@
 "Transcript block" = "Bloque de transcripción";
 "Transcript text from %@. HTTP request and response bodies are available in Inspect when captured." = "Texto de la transcripción de %@. Si se han capturado los cuerpos de las solicitudes y respuestas HTTP, puedes verlos en Inspeccionar.";
 "Unsupported session format" = "Formato de sesión no compatible";
+
+/* Agent Overview and Replay */
+"Expand Activity flow" = "Ampliar el flujo de actividad";
+"Close" = "Cerrar";
+"Observed model endpoints" = "Endpoints de modelos observados";
+"Vendor-associated destinations: %@" = "Destinos asociados a proveedores: %@";
+"Configured model gateways: %@" = "Puertas de enlace de modelos configuradas: %@";
+"%@ (observed)" = "%@ (observado)";
+"No recorded relationships in these steps." = "No hay relaciones registradas en estos pasos.";
+"Recorded relationships" = "Relaciones registradas";
+"Recorded branch marker" = "Marcador de rama registrado";
+"Event kind" = "Tipo de evento";
+"All event kinds" = "Todos los tipos de eventos";
+"Previous page" = "Página anterior";
+"Next page" = "Página siguiente";
+"Page %lld" = "Página %lld";
+
+/* Agent Overview and Replay */
+"Tool usage" = "Uso de herramientas";

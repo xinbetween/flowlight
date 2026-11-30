@@ -2248,3 +2248,22 @@
 "Transcript block" = "대화 기록 블록";
 "Transcript text from %@. HTTP request and response bodies are available in Inspect when captured." = "%@에서 가져온 대화 기록입니다. HTTP 요청과 응답의 본문이 캡처된 경우 ‘검사’에서 볼 수 있습니다.";
 "Unsupported session format" = "지원하지 않는 세션 형식";
+
+/* Agent Overview and Replay */
+"Expand Activity flow" = "활동 흐름 확대";
+"Close" = "닫기";
+"Observed model endpoints" = "관찰된 모델 엔드포인트";
+"Vendor-associated destinations: %@" = "공급업체 관련 연결 대상: %@";
+"Configured model gateways: %@" = "구성된 모델 게이트웨이: %@";
+"%@ (observed)" = "%@ (관찰됨)";
+"No recorded relationships in these steps." = "이 단계에 기록된 관계가 없습니다.";
+"Recorded relationships" = "기록된 관계";
+"Recorded branch marker" = "기록된 분기 표시";
+"Event kind" = "이벤트 유형";
+"All event kinds" = "모든 이벤트 유형";
+"Previous page" = "이전 페이지";
+"Next page" = "다음 페이지";
+"Page %lld" = "%lld페이지";
+
+/* Agent Overview and Replay */
+"Tool usage" = "도구 사용";

@@ -64,14 +64,43 @@ enum MCPConfigReader {
 
     /// Pi advertises only enabled stdio and streamable HTTP servers in this documented file. Never read auth stores.
     static func loadPiFile(_ url: URL) -> [MCPServerConfig] {
+        loadPiFile(open(url.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK))
+    }
+
+    /// A project declaration is local evidence, not global attribution. Open exactly the documented file
+    /// relative to an explicitly selected root; do not follow symlinks or cross mounted filesystems below it.
+    static func loadPiProjectFile(in scope: URL, directory components: [String]) -> [MCPServerConfig] {
+        guard scope.isFileURL, (components.last ?? scope.lastPathComponent) == ".pi" else { return [] }
+        let flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+        var directory = open(scope.path, flags)
+        guard directory >= 0 else { return [] }
+        defer { close(directory) }
+        var root = stat()
+        guard fstat(directory, &root) == 0 else { return [] }
+        for component in components {
+            guard !component.isEmpty, component != ".", component != "..",
+                  !component.utf8.contains(0), !component.utf8.contains(47) else { return [] }
+            let next = openat(directory, component, flags)
+            guard next >= 0 else { return [] }
+            close(directory)
+            directory = next
+            var info = stat()
+            guard fstat(directory, &info) == 0, info.st_dev == root.st_dev else { return [] }
+        }
+        return loadPiFile(openat(directory, "mcp.json", O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK),
+                          onDevice: root.st_dev)
+    }
+
+    private static func loadPiFile(_ descriptor: Int32, onDevice device: dev_t? = nil) -> [MCPServerConfig] {
         let limit = 256 * 1024
-        let descriptor = open(url.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
         guard descriptor >= 0 else { return [] }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         defer { try? handle.close() }
         var info = stat()
         guard fstat(descriptor, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG,
-              info.st_size <= limit, let data = try? handle.read(upToCount: limit + 1), data.count <= limit else { return [] }
+              device == nil || info.st_dev == device, info.st_nlink == 1,
+              info.st_size >= 0, info.st_size <= limit, let data = try? handle.read(upToCount: limit + 1),
+              data.count <= limit else { return [] }
         return parsePi(data)
     }
 
