@@ -64,14 +64,60 @@ enum MCPConfigReader {
 
     /// Pi advertises only enabled stdio and streamable HTTP servers in this documented file. Never read auth stores.
     static func loadPiFile(_ url: URL) -> [MCPServerConfig] {
+        loadPiFile(open(url.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK))
+    }
+
+    private static let directoryFlags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+
+    struct PiProjectScope: Codable, Sendable {
+        let root: URL
+        fileprivate let identity: CodexRolloutSource.Identity
+
+        init?(root: URL) {
+            guard root.isFileURL else { return nil }
+            self.root = root.standardizedFileURL
+            let descriptor = open(self.root.path, MCPConfigReader.directoryFlags)
+            guard descriptor >= 0 else { return nil }
+            defer { close(descriptor) }
+            var info = stat()
+            guard fstat(descriptor, &info) == 0 else { return nil }
+            identity = CodexRolloutSource.Identity(info)
+        }
+    }
+
+    /// A project declaration is local evidence, read from the directory the user selected.
+    /// Check the opened directory's identity before resolving the file relative to its descriptor.
+    static func loadPiProjectFile(in scope: PiProjectScope, directory components: [String]) -> [MCPServerConfig] {
+        guard scope.root.isFileURL, (components.last ?? scope.root.lastPathComponent) == ".pi" else { return [] }
+        var directory = open(scope.root.path, directoryFlags)
+        guard directory >= 0 else { return [] }
+        defer { close(directory) }
+        var root = stat()
+        guard fstat(directory, &root) == 0, CodexRolloutSource.Identity(root) == scope.identity else { return [] }
+        for component in components {
+            guard !component.isEmpty, component != ".", component != "..",
+                  !component.utf8.contains(0), !component.utf8.contains(47) else { return [] }
+            let next = openat(directory, component, directoryFlags)
+            guard next >= 0 else { return [] }
+            close(directory)
+            directory = next
+            var info = stat()
+            guard fstat(directory, &info) == 0, info.st_dev == root.st_dev else { return [] }
+        }
+        return loadPiFile(openat(directory, "mcp.json", O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK),
+                          onDevice: root.st_dev)
+    }
+
+    private static func loadPiFile(_ descriptor: Int32, onDevice device: dev_t? = nil) -> [MCPServerConfig] {
         let limit = 256 * 1024
-        let descriptor = open(url.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
         guard descriptor >= 0 else { return [] }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         defer { try? handle.close() }
         var info = stat()
         guard fstat(descriptor, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG,
-              info.st_size <= limit, let data = try? handle.read(upToCount: limit + 1), data.count <= limit else { return [] }
+              device == nil || info.st_dev == device, info.st_nlink == 1,
+              info.st_size >= 0, info.st_size <= limit, let data = try? handle.read(upToCount: limit + 1),
+              data.count <= limit else { return [] }
         return parsePi(data)
     }
 

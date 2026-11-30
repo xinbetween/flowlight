@@ -20,6 +20,7 @@ struct ContentView: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
     @State private var demoPluginReview: PluginPackageReview?
+    @State private var expandedAgentActivity: AgentActivityPresentation?
 
     var body: some View {
         NavigationSplitView {
@@ -119,6 +120,26 @@ struct ContentView: View {
                         .accessibilityIdentifier("toolbar.back")
                     }
                 }
+            }
+        }
+        .environment(\.expandedAgentActivity, $expandedAgentActivity)
+        .disabled(expandedAgentActivity != nil)
+        .accessibilityHidden(expandedAgentActivity != nil)
+        .overlay {
+            if let presentation = expandedAgentActivity {
+                VStack(alignment: .leading, spacing: Spacing.m) {
+                    Text(presentation.agentName).font(.title2.weight(.semibold))
+                    AgentActivityGraph.Panel(presentation: presentation) {
+                        Button(L("Close"), systemImage: "xmark") { expandedAgentActivity = nil }
+                            .keyboardShortcut(.cancelAction)
+                            .accessibilityIdentifier("agents.activity-close")
+                    }
+                }
+                .padding(Spacing.l)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(Color(nsColor: .windowBackgroundColor))
+                .accessibilityIdentifier("agents.activity-expanded")
+                .onExitCommand { expandedAgentActivity = nil }
             }
         }
         .id(localization.revision)

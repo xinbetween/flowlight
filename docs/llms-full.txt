@@ -107,7 +107,7 @@ Documentation
 
  Using Flowlight
 
- Everything from the first launch to tuning the agent rules. Flowlight 0.19.4, macOS 15 or later.
+ Everything from the first launch to tuning the agent rules. Flowlight 0.19.5, macOS 15 or later.
 
  On this page
 
@@ -998,7 +998,7 @@ Open-source network intelligence · macOS 15+ · GPL-3.0 · No usage telemetry
 
  brew install --cask xinbetween/tap/flowlightCopy
 
- Apple notarizedLocal SQLiteUniversalv0.19.4
+ Apple notarizedLocal SQLiteUniversalv0.19.5
 
  connectionslive
 
@@ -1782,8 +1782,17 @@ Releases
 
  Downloads, checksums and full notes for each version are on GitHub Releases.
 
- 0.19.4
+ 0.19.5
 November 29, 2026Latest
+
+ Replay Pi Coding Agent from custom folders. Approve a Pi session directory in Session settings. Replay shows recorded messages, tool events, and branch changes in file order.
+
+ See what needs attention at a glance. Agent Overview shows all status details, distinguishes observed model endpoints from vendor-associated traffic, and gives Activity flow more room. Expand the chart from its header.
+
+ Find the steps you need. Replay puts Relationships above Execution flow and lets you filter the recorded timeline by event type alongside text search.
+
+ 0.19.4
+November 29, 2026
 
  One Flowlight for Mac. The signed and notarized Developer ID DMG is the only installer. Homebrew uses the same DMG. The Mac App Store and TestFlight edition is retired.
 

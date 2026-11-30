@@ -25,6 +25,31 @@ final class ReplayRelationshipGraphTests: XCTestCase {
         XCTAssertEqual(ReplayStepSearch.matches("2", in: [], stepLabel: "Step 0"), [])
     }
 
+    func testSparseKindFilterComposesWithSearchAndExactStepAfterRetention() {
+        let start = 1_000
+        var records = (0..<390).map { event($0, .userMessage) }
+        records[257] = event(257, .toolCall)
+        records[371] = event(371, .toolResult)
+        func matches(_ query: String, kind: ReplayStepFilter.Kind) -> [Int] {
+            let filter = ReplayStepFilter(query: query, kind: kind, stepLabel: "Schritt 0")
+            let range = filter.readRange(windowStart: start, eventCount: records.count)
+            return stride(from: range.lowerBound, to: range.upperBound, by: 64).flatMap { offset in
+                let events = Array(records[offset..<min(offset + 64, range.upperBound)])
+                return filter.matches(in: events, at: offset) { ReplayStepSearch.Entry([$0.kind.rawValue]) }.map(\.offset)
+            }
+        }
+
+        XCTAssertEqual(matches("", kind: .toolUsage), [257, 371])
+        XCTAssertEqual(matches("", kind: .event(.toolResult)), [371])
+        XCTAssertEqual(matches("toolresult", kind: .toolUsage), [371])
+        XCTAssertEqual(matches("toolresult", kind: .event(.userMessage)), [])
+        XCTAssertEqual(matches("Schritt 1258", kind: .toolUsage), [257])
+        XCTAssertEqual(matches("#1258", kind: .event(.userMessage)), [])
+        XCTAssertEqual(matches("#258", kind: .toolUsage), []) // eviction does not renumber steps
+        XCTAssertEqual(ReplayStepFilter(query: "#1258", kind: .toolUsage, stepLabel: "Schritt 0")
+            .readRange(windowStart: start, eventCount: records.count), 257..<258)
+    }
+
     func testGraphConnectsOnlyRelationshipsSupportedByEachStep() {
         let command = entity(.tool, "exec_command")
         let application = entity(.application, "curl")

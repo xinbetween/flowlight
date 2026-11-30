@@ -3,68 +3,80 @@ import SwiftUI
 struct ReplayRelationshipsView: View {
     private typealias Graph = ReplayRelationshipGraph
     let graph: ReplayRelationshipGraph
+    let agentName: String
     let position: Int
     let loadedCount: Int
     let totalCount: Int
     let start: Int
+    let branchTransition: ReplayPiBranchTransition?
     let select: (Int) -> Void
     let compact: Bool
-    @Binding var presentation: Presentation
+    @State private var showsRecordedRelationships = false
 
-    enum Presentation: Hashable { case graph, list }
-    private var visiblePerColumn: Int { compact ? 2 : 4 }
+    private var visiblePerColumn: Int { compact ? 3 : 4 }
     private let rowHeight: CGFloat = 32
-    private var verticalGap: CGFloat { compact ? 4 : 6 }
+    private let verticalGap: CGFloat = 6
 
     var body: some View {
         let selected = graph.relationships(at: position)
         let active = Set(selected)
         let selectedNodes = Set(selected.flatMap { [$0.from, $0.to] })
         let columns = graph.visibleNodes(active: selectedNodes, perColumn: visiblePerColumn)
-        let visibleCount = columns.reduce(0) { $0 + $1.count }
         VStack(alignment: .leading, spacing: Spacing.s) {
-            HStack {
-                Text(L("Session relationships")).font(.headline)
-                    .accessibilityIdentifier("replay.relationships")
-                Spacer()
-                Picker(L("Relationship view"), selection: $presentation) {
-                    Text(L("Graph")).tag(Presentation.graph)
-                    Text(L("List")).tag(Presentation.list)
-                }
-                .labelsHidden()
-                .compactSegmentedPicker()
-                .accessibilityIdentifier("replay.relationships.mode")
-            }
-            if presentation == .graph {
-                ViewThatFits(in: .vertical) {
-                    diagram(columns: columns, active: active, selectedNodes: selectedNodes)
-                    ScrollView {
-                        diagram(columns: columns, active: active, selectedNodes: selectedNodes)
-                    }
-                }
+            Text(L("Session relationships")).font(.headline)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("replay.relationships")
+            if graph.edges.isEmpty {
+                Text(L("No recorded relationships in these steps."))
+                    .font(.caption).foregroundStyle(FL.muted)
             } else {
-                relationshipList(active: active)
+                diagram(columns: columns, active: active, selectedNodes: selectedNodes)
             }
-            HStack(spacing: Spacing.m) {
-                Label(L("Step %lld", start + position + 1), systemImage: "record.circle.fill")
-                    .fontWeight(.semibold)
-                    .accessibilityIdentifier("replay.relationships.position")
-                if presentation == .graph {
-                    Label(L("Recorded action"), systemImage: "arrow.right")
-                    Label(L("Requested or named entity"), systemImage: "ellipsis")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Spacing.m) {
+                    relationshipLegend.fixedSize(horizontal: true, vertical: false)
+                    Spacer(minLength: 0)
+                    windowLabel.fixedSize(horizontal: true, vertical: false)
                 }
-                Spacer(minLength: 0)
-                if loadedCount < totalCount {
-                    Text(L("Steps %lld through %lld of %lld", start + 1, start + loadedCount, totalCount))
-                } else if presentation == .graph && visibleCount < graph.nodes.count {
-                    Text(L("List shows all relationships"))
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    relationshipLegend
+                    windowLabel
                 }
             }
-            .font(.caption)
-            .foregroundStyle(FL.muted)
+            if let branchTransition {
+                Label(branchTransition.displayTitle, systemImage: branchTransition.icon)
+                    .font(.caption).foregroundStyle(FL.muted)
+            }
+            if !graph.edges.isEmpty {
+                DisclosureGroup(L("Recorded relationships"), isExpanded: $showsRecordedRelationships) {
+                    if showsRecordedRelationships { relationshipList(active: active) }
+                }
+                .font(.caption)
+                .accessibilityIdentifier("replay.relationships.records")
+            }
         }
         .padding(Spacing.m)
         .background(FL.surfaceDeep, in: RoundedRectangle(cornerRadius: Radius.panel))
+    }
+
+    private var relationshipLegend: some View {
+        HStack(spacing: Spacing.m) {
+            Label(L("Step %lld", start + position + 1), systemImage: "record.circle.fill")
+                .fontWeight(.semibold)
+                .accessibilityIdentifier("replay.relationships.position")
+            if !graph.edges.isEmpty {
+                Label(L("Recorded action"), systemImage: "arrow.right")
+                Label(L("Requested or named entity"), systemImage: "ellipsis")
+            }
+        }
+        .font(.caption).foregroundStyle(FL.muted)
+    }
+
+    @ViewBuilder private var windowLabel: some View {
+        if start > 0 || loadedCount < totalCount {
+            Text(L("Steps %lld through %lld of %lld", start + 1, start + loadedCount, totalCount))
+                .font(.caption).foregroundStyle(FL.muted)
+        }
     }
 
     private func diagram(columns: [[Graph.Node]], active: Set<Graph.Relationship>,
@@ -146,13 +158,15 @@ struct ReplayRelationshipsView: View {
 
     private func nodeButton(_ node: Graph.Node, active: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: Radius.chip)
+        let title = node.title(agentName: agentName)
+        let longTitle = node.longTitle(agentName: agentName)
         return Button {
             if let step = graph.nextStep(for: node, after: position) { select(step) }
         } label: {
             HStack(spacing: Spacing.s) {
                 Image(systemName: node.icon).foregroundStyle(active ? FL.accent : FL.muted)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(node.title).font(.caption.weight(.semibold)).foregroundStyle(FL.ink)
+                    Text(title).font(.caption.weight(.semibold)).foregroundStyle(FL.ink)
                     if let role = node.role {
                         Text(role).font(.caption2).foregroundStyle(FL.muted)
                     }
@@ -171,10 +185,10 @@ struct ReplayRelationshipsView: View {
             .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(node.longTitle)
+        .accessibilityLabel(longTitle)
         .accessibilityHint(L("Jump to the next step for this entity"))
         .accessibilityAddTraits(active ? .isSelected : [])
-        .help(L("%@. Jump to the next step for this entity.", node.longTitle))
+        .help(L("%@. Jump to the next step for this entity.", longTitle))
     }
 
     private func relationshipList(active: Set<Graph.Relationship>) -> some View {
@@ -183,8 +197,9 @@ struct ReplayRelationshipsView: View {
                 ForEach(graph.edges) { edge in
                     let isActive = active.contains(edge.id)
                     let next = edge.step(after: position)
-                    let title = edge.id.from == edge.id.to ? edge.id.from.longTitle
-                        : L("%@  →  %@", edge.id.from.longTitle, edge.id.to.longTitle)
+                    let from = edge.id.from.longTitle(agentName: agentName)
+                    let to = edge.id.to.longTitle(agentName: agentName)
+                    let title = edge.id.from == edge.id.to ? from : L("%@  →  %@", from, to)
                     Button { select(next) } label: {
                         HStack(spacing: Spacing.s) {
                             Image(systemName: isActive ? "record.circle.fill" : edge.id.kind.icon)
@@ -210,15 +225,15 @@ struct ReplayRelationshipsView: View {
                 }
             }
         }
-        .frame(maxHeight: .infinity)
+        .frame(maxHeight: 180)
     }
 }
 
 private extension ReplayRelationshipGraph.Node {
-    var title: String {
+    func title(agentName: String) -> String {
         switch self {
         case .user: L("User")
-        case .agent: L("Codex")
+        case .agent: agentName
         case .entity(let entity, _): entity.label
         case .unnamedTool(let family): family.map { L("Unnamed %@ tool", $0.displayTitle) } ?? L("Unnamed tool")
         }
@@ -233,7 +248,10 @@ private extension ReplayRelationshipGraph.Node {
         }
     }
 
-    var longTitle: String { role.map { L("%@: %@", $0, title) } ?? title }
+    func longTitle(agentName: String) -> String {
+        let title = title(agentName: agentName)
+        return role.map { L("%@: %@", $0, title) } ?? title
+    }
 
     var icon: String {
         switch self {

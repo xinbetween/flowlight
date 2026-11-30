@@ -2249,3 +2249,22 @@
 "Transcript block" = "トランスクリプトのブロック";
 "Transcript text from %@. HTTP request and response bodies are available in Inspect when captured." = "%@ のトランスクリプトです。HTTP リクエストとレスポンスの本文がキャプチャされている場合は「インスペクト」で確認できます。";
 "Unsupported session format" = "未対応のセッション形式";
+
+/* Agent Overview and Replay */
+"Expand Activity flow" = "アクティビティフローを拡大";
+"Close" = "閉じる";
+"Observed model endpoints" = "観測されたモデルエンドポイント";
+"Vendor-associated destinations: %@" = "ベンダーに関連する接続先：%@";
+"Configured model gateways: %@" = "設定済みのモデルゲートウェイ：%@";
+"%@ (observed)" = "%@（観測済み）";
+"No recorded relationships in these steps." = "これらのステップに記録された関係はありません。";
+"Recorded relationships" = "記録された関係";
+"Recorded branch marker" = "記録された分岐マーカー";
+"Event kind" = "イベントの種類";
+"All event kinds" = "すべての種類";
+"Previous page" = "前のページ";
+"Next page" = "次のページ";
+"Page %lld" = "%lldページ";
+
+/* Agent Overview and Replay */
+"Tool usage" = "ツールの使用";

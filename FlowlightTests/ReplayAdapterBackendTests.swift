@@ -188,6 +188,123 @@ final class ReplayAdapterBackendTests: XCTestCase {
         XCTAssertNil(ReplaySourceKind.resolve(identities: ["pi"]))
     }
 
+    func testPiAdditionalFolderDiscoversFlatFilesAndKeepsTheGroupedDefaultBounded() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("pi-custom-\(UUID())")
+        defer { try? fm.removeItem(at: root) }
+        let groupedFile = try piFixture(root)
+        func file(_ id: String, in directory: URL) -> URL {
+            directory.appendingPathComponent("2026-11-28T12-00-00-000Z_\(id).jsonl")
+        }
+        let message = piRow("decafbad", parent: nil, body: #""type":"message","message":{"role":"user","content":"Fixture Pi turn"}"#)
+        try Data((piHeader() + message).utf8).write(to: groupedFile)
+        let valid = file("flat-native", in: root)
+        let metadata = piRow("00000011", parent: "decafbad", body: #""type":"thinking_level_change","thinkingLevel":"off""#)
+        try Data((piHeader(id: "flat-native") + message + metadata).utf8).write(to: valid)
+        try Data((piHeader(id: "not-the-filename") + message).utf8).write(to: file("conflict", in: root))
+        try Data((piHeader(id: "old-version", version: 2) + message).utf8).write(to: file("old-version", in: root))
+        try Data((piHeader() + message).utf8).write(to: root.appendingPathComponent("arbitrary.jsonl"))
+        let nested = groupedFile.deletingLastPathComponent().appendingPathComponent("--nested--")
+        try fm.createDirectory(at: nested, withIntermediateDirectories: false)
+        try Data((piHeader(id: "nested") + message).utf8).write(to: file("nested", in: nested))
+        try fm.createSymbolicLink(at: file("symlink", in: root), withDestinationURL: valid)
+        let linked = file("shared", in: root)
+        try Data((piHeader(id: "shared") + message).utf8).write(to: linked)
+        try fm.linkItem(at: linked, to: root.appendingPathComponent("other-link"))
+
+        let cancel = TrafficReadCancellation()
+        let grouped = try CodexRolloutSource(root: root, layout: .pi)
+        let custom = try CodexRolloutSource(root: root, expectedIdentity: grouped.identity,
+                                            layout: .pi, allowsFlatPiSessions: true)
+        let defaultInventory = try grouped.discover(maximumEntries: 128, maximumFiles: 8, cancellation: cancel)
+        XCTAssertEqual(defaultInventory.files.map(\.components), [[groupedFile.deletingLastPathComponent().lastPathComponent,
+                                                                  groupedFile.lastPathComponent]])
+        let bounded = try custom.discover(maximumEntries: 128, maximumFiles: 1, cancellation: cancel)
+        XCTAssertEqual(bounded.files.count, 1)
+        XCTAssertTrue(bounded.issues.contains(.discoveryLimit))
+        let inventory = try custom.discover(maximumEntries: 128, maximumFiles: 8, cancellation: cancel)
+        XCTAssertEqual(Set(inventory.files.compactMap { $0.components.last }), Set([groupedFile.lastPathComponent,
+            valid.lastPathComponent, file("conflict", in: root).lastPathComponent, file("old-version", in: root).lastPathComponent]))
+        XCTAssertTrue(inventory.issues.contains(.inaccessibleSource))
+        let flat = try XCTUnwrap(inventory.files.first { $0.components == [valid.lastPathComponent] })
+        XCTAssertTrue(flat.parentIdentities.isEmpty)
+        XCTAssertThrowsError(try grouped.withFile(flat) { _ in XCTFail("default reader must not open flat locators") })
+
+        let grant = CodexReplayIngestor.Grant(id: UUID(), tokenKey: UUID(), identity: custom.identity,
+                                             bookmark: nil, selectedAt: .now, backfill: true, paused: false)
+        let storage = root.appendingPathComponent("custom-index.sqlite")
+        let ingestor = CodexReplayIngestor(storageURL: storage, layout: .pi, allowsFlatPiSessions: true)
+        let snapshot = try ingestor.scan(root: root, grant: grant, cancellation: cancel)
+        XCTAssertEqual(snapshot.sessions.map(\.eventCount), [1, 1])
+        XCTAssertTrue(snapshot.coverage.issues.contains(.conflictingSource))
+        XCTAssertTrue(snapshot.coverage.issues.contains(.unsupportedFormat))
+        try append(piRow("1234abcd", parent: "decafbad", body: #""type":"message","message":{"role":"user","content":"Fixture Pi branch"}"#),
+                   to: valid)
+        let restored = CodexReplayIngestor(storageURL: storage, layout: .pi, allowsFlatPiSessions: true)
+        let session = try XCTUnwrap(restored.scan(root: root, grant: grant, cancellation: cancel).sessions.first { $0.eventCount == 2 })
+        XCTAssertTrue(snapshot.sessions.contains { $0.id == session.id && $0.sourceRevision == session.sourceRevision })
+        let events = try restored.events(root: root, grant: grant, sessionID: session.id, offset: 0, limit: 2,
+                                         expectedSourceRevision: session.sourceRevision, cancellation: cancel)
+        XCTAssertEqual(events.map { $0.stepMetadata?.piBranchTransition }, [nil, .differentParent])
+        let id = try XCTUnwrap(events.last?.id)
+        let excerpts = try restored.excerpts(root: root, grant: grant, sessionID: session.id,
+                                            revision: session.sourceRevision, eventIDs: [id], cancellation: cancel)
+        XCTAssertEqual(excerpts[id]?.map(\.text), ["Fixture Pi branch"])
+    }
+
+    @MainActor
+    func testPiFlatReplayNeedsAnAdditionalGrantAndReopensWithThatGrant() async throws {
+        let fm = FileManager.default
+        let home = fm.temporaryDirectory.appendingPathComponent("pi-grants-\(UUID())")
+        defer { try? fm.removeItem(at: home) }
+        let suite = "FlowlightTests.PiReplay.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let storage = home.appendingPathComponent("pi-index.sqlite")
+        let official = home.appendingPathComponent(ReplaySourceKind.pi.defaultPath, isDirectory: true)
+        let grouped = try piFixture(official)
+        let additional = home.appendingPathComponent("picked-sessions", isDirectory: true)
+        try fm.createDirectory(at: additional, withIntermediateDirectories: true)
+        let flatName = "2026-11-28T12-00-00-000Z_flat-native.jsonl"
+        let message = piRow("decafbad", parent: nil, body: #""type":"message","message":{"role":"user","content":"Synthetic Pi session"}"#)
+        let flat = Data((piHeader(id: "flat-native") + message).utf8)
+        try Data((piHeader() + message).utf8).write(to: grouped)
+        try flat.write(to: official.appendingPathComponent(flatName))
+        try flat.write(to: additional.appendingPathComponent(flatName))
+        func waitUntil(_ condition: () -> Bool) async throws {
+            for _ in 0..<250 {
+                if condition() { return }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            XCTFail("Timed out waiting for Pi Replay")
+        }
+
+        let defaultSource: ReplayFolderStatus
+        let custom: ReplaySessionSummary
+        do {
+            let first = ReplayService(storageURL: storage, persistGrant: true, home: home, defaults: defaults, layout: .pi)
+            first.openSessions()
+            XCTAssertTrue(first.sessions.isEmpty)
+            XCTAssertEqual(first.defaultAccess, .unapproved)
+            first.approveDefaultFolder(official)
+            try await waitUntil { first.sessions.count == 1 && !first.isAddingFolder }
+            defaultSource = try XCTUnwrap(first.sources.first(where: \.isDefault))
+            XCTAssertEqual(first.sessions.map(\.sourceID), [defaultSource.id])
+            first.addFolder(additional)
+            try await waitUntil { first.sessions.count == 2 && !first.isAddingFolder }
+            custom = try XCTUnwrap(first.sessions.first { $0.sourceID != defaultSource.id })
+        }
+
+        let reopened = ReplayService(storageURL: storage, persistGrant: true, home: home, defaults: defaults, layout: .pi)
+        reopened.openSessions()
+        try await waitUntil { reopened.sessions.count == 2 && !reopened.isAddingFolder }
+        XCTAssertTrue(reopened.sessions.contains { $0.route == custom.route && $0.sourceRevision == custom.sourceRevision })
+        reopened.removeFolder(custom.sourceID)
+        let revoked = await reopened.events(for: custom.route, expectedSourceRevision: custom.sourceRevision)
+        XCTAssertTrue(revoked.isEmpty)
+        XCTAssertEqual(reopened.sessions.map(\.sourceID), [defaultSource.id])
+    }
+
     private func copilot(_ type: String, data: String) -> String {
         #"{"type":"\#(type)","id":"\#(UUID().uuidString)","parentId":null,"timestamp":"2026-11-27T19:12:01Z","data":\#(data)}"# + "\n"
     }

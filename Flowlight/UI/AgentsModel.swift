@@ -34,6 +34,65 @@ struct AgentDestination: Identifiable, Sendable, Equatable {
     var isUnnamed: Bool { !hasHostname }
 }
 
+/// An observed connection to a known model API hostname, not proof that a model request ran.
+struct AgentModelEndpoint: Equatable, Sendable {
+    let host: String
+    let provider: String
+    var ports: Set<UInt16> = []
+
+    // This deliberately excludes vendor suffixes, generic web/console hosts, and network owners.
+    // OpenRouter's public API shares its exact `openrouter.ai` hostname with its site.
+    private static let providersByHost = [
+        "api.anthropic.com": "Anthropic",
+        "api.openai.com": "OpenAI",
+        "generativelanguage.googleapis.com": "Google Gemini",
+        "aiplatform.googleapis.com": "Google Vertex AI",
+        "api.mistral.ai": "Mistral",
+        "api.cohere.ai": "Cohere",
+        "api.cohere.com": "Cohere",
+        "api.groq.com": "Groq",
+        "api.together.xyz": "Together AI",
+        "api.together.ai": "Together AI",
+        "api.deepseek.com": "DeepSeek",
+        "openrouter.ai": "OpenRouter",
+        "api.perplexity.ai": "Perplexity",
+        "api.x.ai": "xAI",
+        "api.fireworks.ai": "Fireworks AI",
+        "api.replicate.com": "Replicate",
+        "api-inference.huggingface.co": "Hugging Face",
+        "router.huggingface.co": "Hugging Face",
+        "api.githubcopilot.com": "GitHub Copilot",
+        "copilot-proxy.githubusercontent.com": "GitHub Copilot",
+        "open.bigmodel.cn": "Zhipu AI",
+        "api.z.ai": "Zhipu AI",
+        "api.moonshot.cn": "Moonshot (Kimi)",
+        "api.moonshot.ai": "Moonshot (Kimi)",
+        "dashscope.aliyuncs.com": "Alibaba Qwen",
+        "dashscope-intl.aliyuncs.com": "Alibaba Qwen",
+        "api.minimax.io": "MiniMax",
+        "api.minimaxi.com": "MiniMax",
+        "api.llama.com": "Meta Llama",
+    ]
+
+    static func observed(at recordedHost: String, ports: String = "") -> Self? {
+        // The allowlist validates the DNS spelling; only case and one optional root-label dot are equivalent.
+        var host = recordedHost.lowercased()
+        if host.hasSuffix(".") { host.removeLast() }
+        guard let provider = providersByHost[host] else { return nil }
+        return Self(host: host, provider: provider, ports: Set(ports.split(separator: ",").compactMap {
+            UInt16($0.trimmingCharacters(in: .whitespaces))
+        }))
+    }
+
+    static func merged(_ endpoints: [Self]) -> [Self] {
+        var byHost: [String: Self] = [:]
+        for endpoint in endpoints {
+            byHost[endpoint.host, default: endpoint].ports.formUnion(endpoint.ports)
+        }
+        return byHost.values.sorted { ($0.provider, $0.host) < ($1.provider, $1.host) }
+    }
+}
+
 struct AgentSummary: Identifiable, Sendable, Equatable {
     var bundleID: String
     var name: String
@@ -49,6 +108,8 @@ struct AgentSummary: Identifiable, Sendable, Equatable {
     var alerts: Int
     var local = FlowCounters()
     var omittedRelationships = 0
+    /// Direct model API hostnames observed across the complete scoped window, before hostname backfill.
+    var modelEndpoints: [AgentModelEndpoint] = []
     var id: String { bundleID }
 
     var total: FlowCounters { var c = ai; c += egress; c += local; return c }
@@ -72,6 +133,7 @@ struct AgentSummary: Identifiable, Sendable, Equatable {
             && a.appPath == b.appPath && a.ai == b.ai && a.egress == b.egress && a.local == b.local
             && a.providers.elementsEqual(b.providers, by: ==) && a.destinations == b.destinations
             && a.alerts == b.alerts && a.tools == b.tools && a.omittedRelationships == b.omittedRelationships
+            && a.modelEndpoints == b.modelEndpoints
     }
 }
 
@@ -144,6 +206,7 @@ enum AgentsModel {
             summary.egress = evidence.egress
             summary.local = evidence.local
             summary.providers = sortedProviders(evidence.providers)
+            summary.modelEndpoints = AgentModelEndpoint.merged(projection.modelEndpoints[bundleID] ?? [])
             summary.omittedRelationships = evidence.relationshipCount - rows.count
             return summary
         }
@@ -167,6 +230,13 @@ enum AgentsModel {
 
     /// Finds agents in breakdown rows: known agents, plus any non-browser app that called an LLM API.
     static func build(rows: [BreakdownRow], alerts: [AlertRecord]) -> [AgentSummary] {
+        // Collect direct model endpoints before inferring any hostnames from shared IPs.
+        var modelEndpoints: [String: [AgentModelEndpoint]] = [:]
+        for row in rows where row.parentAgent.isEmpty && row.mcpServer.isEmpty && !row.counters.isEmpty {
+            if let endpoint = AgentModelEndpoint.observed(at: row.domain, ports: row.ports) {
+                modelEndpoints[row.bundleID, default: []].append(endpoint)
+            }
+        }
         // Tools and MCP servers an agent started fold into that agent.
         let byApp = Dictionary(grouping: TrafficNode.backfilled(rows)) { $0.parentAgent.isEmpty ? $0.bundleID : $0.parentAgent }
         let alertCounts = Dictionary(grouping: alerts, by: \.bundleID).mapValues(\.count)
@@ -174,6 +244,7 @@ enum AgentsModel {
             guard let root = AgentRootProof.identify(bundleID: bundleID, rows: appRows) else { return nil }
             var summary = summarize(appRows, root: root, alerts: alertCounts[bundleID] ?? 0)
             summary.isKnown = root.known != nil || appRows.contains { $0.parentAgent == bundleID }
+            summary.modelEndpoints = AgentModelEndpoint.merged(modelEndpoints[bundleID] ?? [])
             return summary
         }
         .sorted { $0.total.total > $1.total.total }

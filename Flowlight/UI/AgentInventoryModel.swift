@@ -282,7 +282,8 @@ enum AgentInventoryBuilder {
             tools: tools.values.sorted {
                 $0.counters.total == $1.counters.total ? $0.id < $1.id : $0.counters.total > $1.counters.total
             },
-            alerts: alerts, local: local, omittedRelationships: omittedRelationships
+            alerts: alerts, local: local, omittedRelationships: omittedRelationships,
+            modelEndpoints: AgentModelEndpoint.merged(ordered.flatMap(\.modelEndpoints))
         )
     }
 

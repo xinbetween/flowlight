@@ -42,6 +42,7 @@ final class CodexReplayIngestor {
     private static let linesPerFile = 512
     private let storageURL: URL
     private let adapter: ReplayRecordAdapter
+    private let allowsFlatPiSessions: Bool
     private var layout: ReplaySourceKind { adapter.layout }
     private var index: ReplayIndex?
     private var selectedScope: UUID?
@@ -50,9 +51,10 @@ final class CodexReplayIngestor {
     private var activeRevisions: Set<UUID> = []
     private var lastAppend: [UUID: ContinuousClock.Instant] = [:]
 
-    init(storageURL: URL, layout: ReplaySourceKind = .codex) {
+    init(storageURL: URL, layout: ReplaySourceKind = .codex, allowsFlatPiSessions: Bool = false) {
         self.storageURL = storageURL
         self.adapter = ReplayRecordAdapter(layout: layout)
+        self.allowsFlatPiSessions = allowsFlatPiSessions
     }
 
     private func fileID(_ locator: CodexRolloutSource.Locator, grant: Grant) -> String {
@@ -113,7 +115,7 @@ final class CodexReplayIngestor {
             }
         }
         let source = try CodexRolloutSource(root: root, expectedIdentity: grant.identity, layout: layout,
-                                            checkCancellation: cancellation.check)
+                                            allowsFlatPiSessions: allowsFlatPiSessions, checkCancellation: cancellation.check)
         let index = try openIndex()
         if selectedScope != grant.id {
             resetObservations()
@@ -364,7 +366,7 @@ final class CodexReplayIngestor {
               expectedWindowStart == nil || (visible.checkpoint.discardedEventCount ?? 0) == expectedWindowStart,
               offset >= 0, offset < visible.checkpoint.eventCount, limit > 0 else { return [] }
         let source = try CodexRolloutSource(root: root, expectedIdentity: grant.identity, layout: layout,
-                                            checkCancellation: cancellation.check)
+                                            allowsFlatPiSessions: allowsFlatPiSessions, checkCancellation: cancellation.check)
         let index = try openIndex()
         return try source.withFile(visible.locator, checkCancellation: cancellation.check) { file in
             guard !visible.isPendingUpdate, try matchesVisibleSnapshot(visible.checkpoint, file: file, grant: grant) else {
@@ -387,7 +389,7 @@ final class CodexReplayIngestor {
               visible.checkpoint.revision == revision,
               (visible.checkpoint.discardedEventCount ?? 0) == expectedWindowStart else { return nil }
         let source = try CodexRolloutSource(root: root, expectedIdentity: grant.identity, layout: layout,
-                                            checkCancellation: cancellation.check)
+                                            allowsFlatPiSessions: allowsFlatPiSessions, checkCancellation: cancellation.check)
         let index = try openIndex()
         return try source.withFile(visible.locator, checkCancellation: cancellation.check) { file in
             guard !visible.isPendingUpdate, try matchesVisibleSnapshot(visible.checkpoint, file: file, grant: grant)
@@ -410,7 +412,7 @@ final class CodexReplayIngestor {
               visible.checkpoint.revision == revision, visible.checkpoint.eventCount == expectedEventCount,
               visible.checkpoint.canPairCalls, !visible.isPendingUpdate else { return [:] }
         let source = try CodexRolloutSource(root: root, expectedIdentity: grant.identity, layout: layout,
-                                            checkCancellation: checkCancellation)
+                                            allowsFlatPiSessions: allowsFlatPiSessions, checkCancellation: checkCancellation)
         let index = try openIndex()
         return try source.withFile(visible.locator, allowAppend: false, checkCancellation: checkCancellation) { file in
             guard file.size == visible.checkpoint.snapshotSize,
@@ -435,7 +437,7 @@ final class CodexReplayIngestor {
               selectedScope == grant.id, let visible = visible[sessionID],
               visible.checkpoint.revision == revision else { return [:] }
         let source = try CodexRolloutSource(root: root, expectedIdentity: grant.identity, layout: layout,
-                                            checkCancellation: checkCancellation)
+                                            allowsFlatPiSessions: allowsFlatPiSessions, checkCancellation: checkCancellation)
         let index = try openIndex()
         return try source.withFile(visible.locator, checkCancellation: checkCancellation) { file in
             guard !visible.isPendingUpdate, try matchesVisibleSnapshot(visible.checkpoint, file: file, grant: grant) else {
@@ -485,7 +487,7 @@ final class CodexReplayIngestor {
               !grant.paused, !layout.requiresHistoricalApproval || grant.backfill, selectedScope == grant.id,
               let visible = visible[sessionID], visible.checkpoint.revision == revision else { return nil }
         let source = try CodexRolloutSource(root: root, expectedIdentity: grant.identity, layout: layout,
-                                            checkCancellation: checkCancellation)
+                                            allowsFlatPiSessions: allowsFlatPiSessions, checkCancellation: checkCancellation)
         let index = try openIndex()
         return try source.withFile(visible.locator, checkCancellation: checkCancellation) { file in
             guard !visible.isPendingUpdate, try matchesVisibleSnapshot(visible.checkpoint, file: file, grant: grant),

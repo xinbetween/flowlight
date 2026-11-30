@@ -30,6 +30,92 @@ final class InstalledAppsTests: XCTestCase {
         XCTAssertEqual(target?.kind, .app)
     }
 
+    func testTypedPiTargetsShareTheCanonicalIdentityWithoutClaimingBarePi() throws {
+        let pi = AgentCatalog.pi
+        var policy = RulePackEditorDraft(saved: RulePackConfiguration(packID: "official.advertising"), intent: .review)
+        for name in [" Pi Coding Agent ", "pi coding agent", "@earendil-works/pi-coding-agent", "@mariozechner/pi-coding-agent"] {
+            let target = try XCTUnwrap(InstalledApps.target(forTyped: name, apps: []))
+            XCTAssertEqual(target.value, pi.canonicalID)
+            XCTAssertEqual(target.label, pi.name)
+            let scope = FocusScope([target])
+            XCTAssertTrue(scope.matches(bundleID: pi.canonicalID, domain: "example.test", remoteIP: "192.0.2.1"))
+            XCTAssertFalse(scope.matches(bundleID: "pi", domain: "example.test", remoteIP: "192.0.2.1"))
+            XCTAssertEqual(policy.addApp(name, installed: [], appsLoaded: false), .added(pi.canonicalID))
+        }
+        XCTAssertEqual(policy.configuration.apps, [pi.canonicalID])
+        XCTAssertEqual(InstalledApps.target(forTyped: "pi", apps: [])?.value, "pi")
+        XCTAssertEqual(policy.addApp("pi", installed: [], appsLoaded: false), .loading)
+    }
+
+    func testRecognizesOnlyTheOfficialNixPiLauncherWithItsInstalledEntryPoint() throws {
+        let fm = FileManager.default
+        let sandbox = fm.temporaryDirectory.appendingPathComponent("pi-nix-\(UUID())")
+        defer { try? fm.removeItem(at: sandbox) }
+        let store = sandbox.appendingPathComponent("store")
+        try fm.createDirectory(at: store, withIntermediateDirectories: true)
+        let root = store.resolvingSymlinksInPath().path
+        let hash = String(repeating: "a", count: 32)
+        let pi = "\(root)/\(hash)-pi-1.7.0"
+        let launcher = "\(pi)/bin/pi"
+        let nodeBin = "\(root)/\(hash)-nodejs-22.17.0/bin"
+        let shell = "\(root)/\(hash)-bash-5.3p3/bin/bash"
+        let grep = "\(root)/\(hash)-ripgrep-15.1.0/bin"
+        let fd = "\(root)/\(hash)-fd-10.4.0/bin"
+        let package = "\(pi)/lib/pi/node_modules/@earendil-works/pi-coding-agent"
+        let cli = "\(package)/dist/bundle/cli.js"
+        let manifest = "\(package)/package.json"
+        let wrapper = """
+        #!\(shell) -e
+        PATH=${PATH:+':'$PATH':'}
+        if [[ $PATH != *':''\(nodeBin)'':'* ]]; then
+            PATH=$PATH'\(nodeBin)'
+        fi
+        PATH=${PATH#':'}
+        PATH=${PATH%':'}
+        export PATH
+        PATH=${PATH:+':'$PATH':'}
+        PATH=${PATH/':''\(grep)'':'/':'}
+        PATH='\(grep)'$PATH
+        PATH=${PATH#':'}
+        PATH=${PATH%':'}
+        export PATH
+        PATH=${PATH:+':'$PATH':'}
+        PATH=${PATH/':''\(fd)'':'/':'}
+        PATH='\(fd)'$PATH
+        PATH=${PATH#':'}
+        PATH=${PATH%':'}
+        export PATH
+        exec "\(nodeBin)/node"  \(cli) "$@"
+        """ + " \n"
+        func write(_ text: String, to path: String, executable: Bool = false) throws {
+            let url = URL(fileURLWithPath: path)
+            try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: url)
+            if executable { try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path) }
+        }
+        try write("not executed", to: shell, executable: true)
+        try write("not executed", to: nodeBin + "/node", executable: true)
+        try write(wrapper, to: launcher, executable: true)
+        let profile = sandbox.appendingPathComponent("profile/bin/pi")
+        try fm.createDirectory(at: profile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fm.createSymbolicLink(at: profile, withDestinationURL: URL(fileURLWithPath: launcher))
+        func recognized() -> Bool { InstalledApps.isOfficialNixPiLauncher(profile.path, store: store) }
+
+        XCTAssertFalse(recognized(), "a wrapper without the official installed target is not evidence")
+        try write("// synthetic Pi entry point", to: cli)
+        try write(#"{"name":"@earendil-works/pi-coding-agent","version":"1.7.0","bin":{"pi":"dist/bundle/cli.js"}}"#, to: manifest)
+        XCTAssertTrue(recognized())
+        XCTAssertTrue(InstalledApps.bluetoothUsers(InstalledApps.scan(in: [sandbox.path]).apps).isEmpty)
+        try write(wrapper.replacingOccurrences(of: "exec ", with: "echo "), to: launcher, executable: true)
+        XCTAssertFalse(recognized(), "mentioning the module in a script is not enough")
+        try write(wrapper.replacingOccurrences(of: "export PATH\n", with: "export PATH\nprintf surprise\\n\n"),
+                  to: launcher, executable: true)
+        XCTAssertFalse(recognized(), "arbitrary shell statements aren't part of the official wrapper")
+        try write(wrapper, to: launcher, executable: true)
+        try write(#"{"name":"@unrelated/pi-coding-agent","version":"1.7.0","bin":{"pi":"dist/bundle/cli.js"}}"#, to: manifest)
+        XCTAssertFalse(recognized())
+    }
+
     func testBlankInputIsRefused() {
         XCTAssertNil(InstalledApps.target(forTyped: "   ", apps: apps))
     }

@@ -106,8 +106,10 @@ enum PiReplayParser {
     }
 
     static func locatorIdentity(_ components: [String]) -> String? {
-        guard components.count == 2, allowsDirectory(Array(components.dropLast())) else { return nil }
-        let name = components[1]
+        // Pi writes the same filename in a default project bucket or directly in --session-dir.
+        guard let name = components.last, (1...255).contains(name.utf8.count),
+              components.count == 1 || (components.count == 2 && allowsDirectory(Array(components.dropLast())))
+        else { return nil }
         guard name.hasSuffix(".jsonl"), let separator = name.firstIndex(of: "_") else { return nil }
         let stamp = name[..<separator]
         guard stamp.range(of: #"\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{3}Z\z"#,

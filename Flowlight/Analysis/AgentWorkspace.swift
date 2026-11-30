@@ -85,35 +85,56 @@ enum AgentWorkspaceScanner {
     /// folders the person added. It deliberately does not walk the whole home folder: that crosses Desktop, Documents
     /// and Downloads, which makes macOS ask for permission Flowlight doesn't need.
     static func scan(home rawHome: URL = FileManager.default.homeDirectoryForCurrentUser, extraRoots: [URL] = [],
+                     piProjectScopes: [String: MCPConfigReader.PiProjectScope] = [:],
                      maxDepth: Int = 4, maxVisits: Int = 4000, fm: FileManager = .default) -> [AgentWorkspace] {
         let home = rawHome.standardizedFileURL
         var workspaces: [AgentWorkspace] = []
         var visits = 0
         let selected = extraRoots.map(\.standardizedFileURL)
-        let direct = selected.filter { directories[$0.lastPathComponent] != nil }
+        let direct = selected.filter { directories[$0.lastPathComponent] != nil || $0.lastPathComponent == ".pi" }
         var foundRoots: Set<String> = []
+        func addPiProject(_ root: URL, scope: MCPConfigReader.PiProjectScope, components: [String]) {
+            let key = root.standardizedFileURL.path
+            guard key != home.appendingPathComponent(".pi").path, !foundRoots.contains(key) else { return }
+            let servers = MCPConfigReader.loadPiProjectFile(in: scope, directory: components)
+            guard !servers.isEmpty else { return }
+            foundRoots.insert(key)
+            workspaces.append(AgentWorkspace(agent: AgentCatalog.pi.canonicalID, root: display(root, home: home),
+                                             isProject: true, mcpServers: servers))
+        }
         // Depth `maxDepth` is used for folders the person picked; the home folder itself is read one level deep.
-        var queue: [(url: URL, depth: Int)] = [(home, maxDepth)] + selected.filter {
-            directories[$0.lastPathComponent] == nil
-        }.map { ($0, 0) }
+        // Only a queue entry descended from an explicit selection may discover a project Pi declaration.
+        var queue: [(url: URL, depth: Int, scope: MCPConfigReader.PiProjectScope?, relative: [String])] = [(home, maxDepth, nil, [])]
+        queue += selected.filter { !direct.contains($0) }.map { ($0, 0, piProjectScopes[$0.path], []) }
         while !queue.isEmpty, visits < maxVisits {
-            let (directory, depth) = queue.removeFirst()
+            let (directory, depth, scope, relative) = queue.removeFirst()
             visits += 1
-            guard let entries = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isDirectoryKey],
+            guard let entries = try? fm.contentsOfDirectory(at: directory,
+                                                            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
                                                             options: [.skipsPackageDescendants]) else { continue }
             for entry in entries {
                 let name = entry.lastPathComponent
-                guard (try? entry.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
+                if name == ".pi" {
+                    if let scope { addPiProject(entry, scope: scope, components: relative + [name]) }
+                    continue
+                }
+                guard let flags = try? entry.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+                      flags.isDirectory == true else { continue }
                 if let agent = directories[name] {
                     guard foundRoots.insert(entry.standardizedFileURL.path).inserted else { continue }
                     let parent = entry.deletingLastPathComponent().standardizedFileURL.path
                     workspaces.append(read(root: entry, agent: agent, isProject: parent != home.path, home: home, fm: fm))
-                } else if depth < maxDepth, !skipped.contains(name), !protected.contains(name), !name.hasPrefix(".") {
-                    queue.append((entry, depth + 1))
+                } else if depth < maxDepth, flags.isSymbolicLink != true,
+                          !skipped.contains(name), !protected.contains(name), !name.hasPrefix(".") {
+                    queue.append((entry, depth + 1, scope, relative + [name]))
                 }
             }
         }
         for root in direct.prefix(max(0, maxVisits - visits)) {
+            if root.lastPathComponent == ".pi" {
+                if let scope = piProjectScopes[root.path] { addPiProject(root, scope: scope, components: []) }
+                continue
+            }
             guard let agent = directories[root.lastPathComponent],
                   foundRoots.insert(root.path).inserted,
                   (try? root.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
@@ -436,6 +457,7 @@ final class AgentWorkspaceStore: ObservableObject {
         static let workspaces = "agents.workspaces"
         static let scannedAt = "agents.scannedAt"
         static let roots = "agents.roots"
+        static let piProjectScopes = "agents.piProjectScopes"
         static let rootBookmarks = "agents.rootBookmarks"
         static let removedRootPaths = "agents.removedRootPaths"
         static let scanSchema = "agents.scanSchema"
@@ -454,11 +476,16 @@ final class AgentWorkspaceStore: ObservableObject {
     static let staleAfter: TimeInterval = 14 * 86400
 
     private let defaults: UserDefaults
+    private var piProjectScopes: [String: MCPConfigReader.PiProjectScope] = [:]
     private(set) var discoveryGeneration = 0
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         roots = (defaults.array(forKey: Keys.roots) as? [String] ?? []).map { URL(fileURLWithPath: $0) }
+        if let data = defaults.data(forKey: Keys.piProjectScopes),
+           let stored = try? JSONDecoder().decode([String: MCPConfigReader.PiProjectScope].self, from: data) {
+            piProjectScopes = stored.filter { $0.key == $0.value.root.path }
+        }
         scannedAt = defaults.object(forKey: Keys.scannedAt) as? Date
         if let data = defaults.data(forKey: Keys.workspaces),
            let stored = try? JSONDecoder().decode([AgentWorkspace].self, from: data) {
@@ -479,7 +506,7 @@ final class AgentWorkspaceStore: ObservableObject {
     /// Scans in the background. Without `force` it only runs if nothing has been scanned yet, so opening AI Agents
     /// never kicks off disk work on its own.
     func refresh(force: Bool = false, gatewaysOnly: Bool = false) {
-        guard !scanning, !DemoData.isEnabled else { return }
+        guard (force || !scanning), !DemoData.isEnabled else { return }
         guard force || !defaults.bool(forKey: Keys.discoveryDisabled) else { return }
         guard force || gatewaysOnly || !hasScanned else { return }
         if force { defaults.set(false, forKey: Keys.discoveryDisabled) }
@@ -487,13 +514,14 @@ final class AgentWorkspaceStore: ObservableObject {
         discoveryGeneration += 1
         let generation = discoveryGeneration
         let extraRoots = roots
+        let projectScopes = piProjectScopes
         let existing = workspaces
         Task.detached(priority: .utility) {
             let found: [AgentWorkspace]
             if gatewaysOnly {
                 found = AgentWorkspaceScanner.scanGatewaySettings(existing: existing, extraRoots: extraRoots)
             } else {
-                found = AgentWorkspaceScanner.scan(extraRoots: extraRoots)
+                found = AgentWorkspaceScanner.scan(extraRoots: extraRoots, piProjectScopes: projectScopes)
             }
             await MainActor.run {
                 self.storeDiscovery(found, generation: generation, gatewaysOnly: gatewaysOnly)
@@ -503,16 +531,24 @@ final class AgentWorkspaceStore: ObservableObject {
 
     func addRoot(_ url: URL) {
         let root = url.standardizedFileURL
-        guard !roots.contains(root) else { return }
-        roots.append(root)
-        defaults.set(roots.map(\.path), forKey: Keys.roots)
+        if !roots.contains(where: { $0.path == root.path }) { roots.append(root) }
+        // Older path-only selections can be approved for Pi by choosing the folder again.
+        piProjectScopes[root.path] = MCPConfigReader.PiProjectScope(root: root)
+        saveRoots()
         refresh(force: true)
     }
 
     func removeRoot(_ url: URL) {
-        roots.removeAll { $0 == url }
-        defaults.set(roots.map(\.path), forKey: Keys.roots)
+        let path = url.standardizedFileURL.path
+        roots.removeAll { $0.path == path }
+        piProjectScopes.removeValue(forKey: path)
+        saveRoots()
         refresh(force: true)
+    }
+
+    private func saveRoots() {
+        defaults.set(roots.map(\.path), forKey: Keys.roots)
+        defaults.set(try? JSONEncoder().encode(piProjectScopes), forKey: Keys.piProjectScopes)
     }
 
     /// Forgets everything found on disk, for someone who would rather Flowlight didn't look at all.

@@ -143,7 +143,9 @@ final class ReplayService: ObservableObject {
                     // A moved official directory is still the same approved store. Never silently
                     // enroll a replacement at its old path.
                     service.replace(updated)
-                    service.active[source.id] = ActiveSource(root: root, worker: worker, paused: updated.grant.paused)
+                    let reader = service.layout == .pi && !updated.isDefault
+                        ? service.worker(for: source.storage, allowsFlatPiSessions: true) : worker
+                    service.active[source.id] = ActiveSource(root: root, worker: reader, paused: updated.grant.paused)
                 } catch {
                     guard service.pendingApproval === token else { return }
                     service.loseAccess(to: source)
@@ -195,7 +197,7 @@ final class ReplayService: ObservableObject {
 
     private func approve(_ url: URL, isDefault: Bool, picked: Bool) {
         let storage = Storage(id: UUID(), legacy: false)
-        let worker = worker(for: storage)
+        let worker = worker(for: storage, allowsFlatPiSessions: layout == .pi && !isDefault)
         runApproval { service, token in
             do {
                 let (root, grant) = try await worker.approve(url, selectedAt: Date(), backfill: true,
@@ -207,6 +209,13 @@ final class ReplayService: ObservableObject {
                         var official = existing
                         official.isDefault = true
                         service.replace(official)
+                        if service.layout == .pi, let current = service.active[existing.id] {
+                            // Promotion must narrow an existing Pi reader to grouped layout immediately.
+                            _ = service.deactivate(existing.id)
+                            let grouped = service.worker(for: official.storage)
+                            service.active[official.id] = ActiveSource(root: current.root, worker: grouped,
+                                                                        paused: official.grant.paused)
+                        }
                         service.saveSettings()
                     } else {
                         service.folderError = service.layout.usesExportFile ? L("This session export is already connected.")
@@ -574,10 +583,10 @@ final class ReplayService: ObservableObject {
         publish()
     }
 
-    private func worker(for storage: Storage) -> ReplayWorker {
+    private func worker(for storage: Storage, allowsFlatPiSessions: Bool = false) -> ReplayWorker {
         let url = storage.legacy ? storageURL : storageURL.deletingPathExtension()
             .appendingPathExtension(storage.id.uuidString).appendingPathExtension("sqlite")
-        return ReplayWorker(storageURL: url, queue: Self.queue, layout: layout)
+        return ReplayWorker(storageURL: url, queue: Self.queue, layout: layout, allowsFlatPiSessions: allowsFlatPiSessions)
     }
 
     private func enqueuePendingCleanup(preferred: ReplayWorker? = nil, for preferredStorage: Storage? = nil) {
@@ -668,10 +677,10 @@ final class ReplayWorker: @unchecked Sendable {
     private let ingestor: CodexReplayIngestor
     private let layout: ReplaySourceKind
 
-    init(storageURL: URL, queue: DispatchQueue, layout: ReplaySourceKind = .codex) {
+    init(storageURL: URL, queue: DispatchQueue, layout: ReplaySourceKind = .codex, allowsFlatPiSessions: Bool = false) {
         self.queue = queue
         self.layout = layout
-        ingestor = CodexReplayIngestor(storageURL: storageURL, layout: layout)
+        ingestor = CodexReplayIngestor(storageURL: storageURL, layout: layout, allowsFlatPiSessions: allowsFlatPiSessions)
     }
 
     func enqueueClear(completion: @escaping @Sendable (Bool) -> Void) {

@@ -72,6 +72,7 @@ struct FocusEditor: View {
     @State private var typed = ""
     @State private var candidates: [FocusTarget] = []
     @State private var installed: [InstalledApps.App] = []
+    @State private var installedPi: InstalledApps.App?
     @State private var adding: Adding = .app
 
     /// Which half of a focus is being added. Both are first-class: either alone is a complete focus.
@@ -128,22 +129,46 @@ struct FocusEditor: View {
 
             if adding == .app {
                 let matches = InstalledApps.search(typed, in: installed)
+                let pi = piSuggestion
+                let recent = candidates.filter { candidate in pi?.id != candidate.id }
+                if let pi {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L("Installed")).font(.caption.bold())
+                        suggestion(pi)
+                    }
+                }
                 if !matches.isEmpty {
-                    suggestions(matches.prefix(6).map { FocusTarget.app($0.bundleID, name: $0.name) }.compactMap { $0 },
+                    suggestions(matches.prefix(6).compactMap { FocusTarget.app($0.bundleID, name: $0.name) },
                                 title: L("Applications"))
-                } else if !candidates.isEmpty {
-                    // What has actually been talking is the fastest way in; searching covers everything else,
-                    // including an app that has been quiet all day and a command-line agent with no bundle.
-                    suggestions(candidates, title: L("Recently active"))
+                } else if !recent.isEmpty {
+                    suggestions(recent, title: L("Recently active"))
                 }
             }
         }
         .padding(16)
         .frame(width: 330)
         .task {
+            let discovery = Task.detached(priority: .userInitiated) {
+                (InstalledApps.all(), InstalledApps.piInstallation())
+            }
             await loadCandidates()
-            installed = await Task.detached(priority: .userInitiated) { InstalledApps.all() }.value
+            (installed, installedPi) = await discovery.value
         }
+    }
+
+    private var piSuggestion: FocusTarget? {
+        guard let installedPi else { return nil }
+        let term = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard term.isEmpty || !InstalledApps.search(term, in: [installedPi]).isEmpty
+            || AgentCatalog.knownAgent(identity: term) == AgentCatalog.pi else { return nil }
+        return FocusTarget.app(installedPi.bundleID, name: installedPi.name)
+    }
+
+    private func suggestion(_ target: FocusTarget) -> some View {
+        Toggle(isOn: Binding(get: { focus.contains(target) }, set: { _ in focus.toggle(target) })) {
+            Text(target.label).lineLimit(1)
+        }
+        .toggleStyle(.checkbox)
     }
 
     private func suggestions(_ targets: [FocusTarget], title: String) -> some View {
@@ -152,10 +177,7 @@ struct FocusEditor: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(targets) { target in
-                        Toggle(isOn: Binding(get: { focus.contains(target) }, set: { _ in focus.toggle(target) })) {
-                            Text(target.label).lineLimit(1)
-                        }
-                        .toggleStyle(.checkbox)
+                        suggestion(target)
                     }
                 }
             }
