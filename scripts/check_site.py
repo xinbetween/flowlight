@@ -518,6 +518,9 @@ def problems():
             continue                                    # only compare against the English original
         relative = english.relative_to(OUT)
         en_ids = set(IDS.findall(english.read_text()))
+        if relative == pathlib.Path("index.html"):
+            # The product tour and its transcript are currently English-only.
+            en_ids -= {"product-tour", "product-tour-title", "product-tour-preview"}
         for lang in LANGS:
             translated = OUT / lang / relative
             if not translated.exists():
