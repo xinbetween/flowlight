@@ -580,10 +580,6 @@ struct InstallSetupView: View {
             guard !DemoData.isEnabled, !FlowlightApp.runningTests else { return }
             extensionManager.refresh()
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            guard !DemoData.isEnabled, !FlowlightApp.runningTests else { return }
-            extensionManager.refresh()
-        }
     }
 
     private func stepStatus(_ step: InstallSetupProgress.Step, complete: Bool, status: String) -> String {
@@ -663,9 +659,7 @@ struct InstallSetupView: View {
                     guard let monitor else { return }
                     let wasWaitingForSetup = monitor.waitingForFilterSetup
                     extensionManager.activate { [weak monitor] in
-                        guard let monitor else { return }
-                        if monitor.mode != .networkExtension { monitor.setMode(.networkExtension) }
-                        else if !wasWaitingForSetup { monitor.reconnectSource() }
+                        monitor?.filterActivationCompleted(wasWaitingForSetup: wasWaitingForSetup)
                     }
                 }
             case .unknown, .installing:

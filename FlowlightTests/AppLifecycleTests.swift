@@ -109,18 +109,28 @@ final class AppLifecycleTests: XCTestCase {
 
         XCTAssertTrue(InstallSetupOffer.prepare(defaults: defaults, inApplications: true, hasExistingData: false))
         InstallSetupOffer.applyNewInstallationDefaults(defaults, domain: suite)
-        let monitor = TrafficMonitor(databaseURL: directory.appendingPathComponent("traffic.sqlite"),
-                                     captureDefaults: defaults, waitForFilterSetup: true)
+        let monitor = TrafficMonitor(
+            databaseURL: directory.appendingPathComponent("traffic.sqlite"),
+            trafficSourceFactory: { UnavailableTrafficSource(message: "Test capture source") },
+            captureDefaults: defaults, waitForFilterSetup: true, isExtensionEntitled: true
+        )
         monitor.filterSetupChanged(.awaitingApproval)
         XCTAssertEqual(monitor.mode, .networkExtension)
         XCTAssertTrue(monitor.usingSamplerFallback)
         XCTAssertFalse(monitor.canBlock)
 
         monitor.filterSetupChanged(.enabled)
-        XCTAssertEqual(monitor.usingSamplerFallback, !ExtensionManager.isEntitled)
+        XCTAssertFalse(monitor.usingSamplerFallback)
         monitor.filterSetupChanged(.disabled)
         XCTAssertTrue(monitor.usingSamplerFallback)
         XCTAssertEqual(defaults.string(forKey: AnomalySettings.Keys.captureMode), CaptureMode.networkExtension.rawValue)
+
+        let wasWaitingForSetup = monitor.waitingForFilterSetup
+        monitor.setMode(.nettop)
+        monitor.filterSetupChanged(.enabled)
+        monitor.filterActivationCompleted(wasWaitingForSetup: wasWaitingForSetup)
+        XCTAssertEqual(monitor.mode, .nettop)
+        XCTAssertEqual(defaults.string(forKey: AnomalySettings.Keys.captureMode), CaptureMode.nettop.rawValue)
     }
 
     func testNotificationAuthorizationStatesKeepDenialDistinctFromNoRequest() {

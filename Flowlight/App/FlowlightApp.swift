@@ -28,6 +28,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Self.runStartupIfReady()
     }
 
+    func applicationDidBecomeActive(_ notification: Notification) {
+        // The user can enable a disabled filter in System Settings even after closing the setup window.
+        guard !FlowlightApp.runningTests, !DemoData.isEnabled else { return }
+        ExtensionManager.current?.refresh()
+    }
+
     private static func runStartupIfReady() {
         guard didFinishLaunching, !didStart, let startup else { return }
         didStart = true

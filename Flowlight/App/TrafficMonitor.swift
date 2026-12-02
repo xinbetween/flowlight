@@ -127,7 +127,7 @@ final class TrafficMonitor: ObservableObject {
     // New installations use the sampler immediately until macOS confirms the selected filter is enabled.
     @Published private(set) var waitingForFilterSetup = false
     var usingSamplerFallback: Bool {
-        mode == .networkExtension && (waitingForFilterSetup || extensionFellBack || !ExtensionManager.isEntitled)
+        mode == .networkExtension && (waitingForFilterSetup || extensionFellBack || !isExtensionEntitled)
     }
     /// Ground-truth held-copy evidence can arrive before or after the reconnect ladder's version probe.
     private var heldCopiesExpectedVersion: String?
@@ -200,6 +200,7 @@ final class TrafficMonitor: ObservableObject {
     private let engine: AnomalyEngine
     private let trafficSourceFactory: (() -> TrafficSource)?
     private let captureDefaults: UserDefaults
+    private let isExtensionEntitled: Bool
     private let policyLoader: @Sendable (TrafficDatabase) throws -> [String: AgentPolicy]
     /// Incremented after a policy write commits, even if refreshing runtime enforcement fails.
     private(set) var agentPolicyRevision = 0
@@ -247,15 +248,17 @@ final class TrafficMonitor: ObservableObject {
          policyLoader: @escaping @Sendable (TrafficDatabase) throws -> [String: AgentPolicy] = { try $0.loadPolicies() },
          liveRulePacks: LiveRulePacks = LiveRulePacks(),
          captureDefaults: UserDefaults = .standard,
-         waitForFilterSetup: Bool = false) {
+         waitForFilterSetup: Bool = false,
+         isExtensionEntitled: Bool = ExtensionManager.isEntitled) {
         AnomalySettings.registerDefaults()
         LocalRiskSettings.registerDefaults()
         InspectionBudget.registerDefaults()
         DemoData.prepareUITestDefaults()
         let defaultMode = CaptureMode.nettop
         mode = captureDefaults.string(forKey: AnomalySettings.Keys.captureMode).flatMap(CaptureMode.init(rawValue:)) ?? defaultMode
-        waitingForFilterSetup = waitForFilterSetup && ExtensionManager.isEntitled
+        waitingForFilterSetup = waitForFilterSetup && isExtensionEntitled
         self.captureDefaults = captureDefaults
+        self.isExtensionEntitled = isExtensionEntitled
         self.trafficSourceFactory = trafficSourceFactory
         self.policyLoader = policyLoader
         self.liveRulePacks = liveRulePacks
@@ -402,7 +405,7 @@ final class TrafficMonitor: ObservableObject {
         // A signed build may have an older extension process still enforcing its disconnect grace or holding a
         // buffered finite-rule decision. Reserve the extension as the only counter from process startup, even when
         // this run begins in sampler mode; unavailable claims fail open rather than reusing a bounded allowance.
-        if ExtensionManager.isEntitled {
+        if isExtensionEntitled {
             _ = rules.live.beginExternalClaimAuthority(with: rules.ruleSet)
         }
         if DemoData.isEnabled {
@@ -534,7 +537,7 @@ final class TrafficMonitor: ObservableObject {
             Task { @MainActor in self?.guardrails.record([event]) }
         }
         Notifier.configure()
-        // Existing installations keep their startup behavior. New installations ask in the setup window.
+        // Existing installations keep their startup behavior. New installations can authorize from Settings.
         let defaults = UserDefaults.standard
         let wantsNotifications = defaults.bool(forKey: AnomalySettings.Keys.notifications)
             || defaults.bool(forKey: UpdateChecker.Keys.automatic)
@@ -594,7 +597,7 @@ final class TrafficMonitor: ObservableObject {
     }
 
     func filterSetupChanged(_ state: ExtensionManager.State) {
-        guard ExtensionManager.isEntitled else { return }
+        guard isExtensionEntitled else { return }
         let waiting: Bool
         switch state {
         case .enabled: waiting = false
@@ -604,6 +607,12 @@ final class TrafficMonitor: ObservableObject {
         guard waiting != waitingForFilterSetup else { return }
         waitingForFilterSetup = waiting
         if mode == .networkExtension { reconnectSource() }
+    }
+
+    /// A native approval may complete after the user has changed their collector in Sources.
+    func filterActivationCompleted(wasWaitingForSetup: Bool) {
+        guard mode == .networkExtension, !wasWaitingForSetup else { return }
+        reconnectSource()
     }
 
     /// Drops the capture source and starts it again. The extension source recovers a lost connection by itself
@@ -659,7 +668,7 @@ final class TrafficMonitor: ObservableObject {
         return CaptureEnforcementAvailability.canBlock(
             mode: mode,
             extensionFellBack: usingSamplerFallback,
-            isEntitled: ExtensionManager.isEntitled,
+            isEntitled: isExtensionEntitled,
             hasCaptureWarning: captureWarning != nil,
             hasUpdateIncident: extensionUpdateIncident != nil,
             isDemo: DemoData.isEnabled
