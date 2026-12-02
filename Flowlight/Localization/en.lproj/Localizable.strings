@@ -1170,7 +1170,9 @@
 /* UI/RulePacksView.swift */
 "%lld managed-pack decisions were omitted from activity because the extension's bounded queue was full." = "%lld managed-pack decisions were omitted from activity because the extension's bounded queue was full.";
 "Network ad and tracker blocking" = "Network ad and tracker blocking";
-"Official packs refuse connections to known destinations across apps. They are off until you enable them and need the Network Extension; they cannot remove page layout gaps, browser overlays, scripted popups, or native app windows." = "Official packs refuse connections to known destinations across apps. They are off until you enable them and need the Network Extension; they cannot remove page layout gaps, browser overlays, scripted popups, or native app windows.";
+"New installs select Advertising (Balanced), Privacy and telemetry, and Cross-site tracking. These packs can block only after the Network Extension is ready." = "New installs select Advertising (Balanced), Privacy and telemetry, and Cross-site tracking. These packs can block only after the Network Extension is ready.";
+"For inspection without the Network Extension, turn off enabled packs in Managed Packs, or skip inspection for now." = "For inspection without the Network Extension, turn off enabled packs in Managed Packs, or skip inspection for now.";
+"Official packs need the Network Extension to block known destinations. New installs select Advertising (Balanced), Privacy and telemetry, and Cross-site tracking for every app. Aggressive Advertising is opt-in. Packs cannot remove page layout gaps, overlays, popups, or native app windows." = "Official packs need the Network Extension to block known destinations. New installs select Advertising (Balanced), Privacy and telemetry, and Cross-site tracking for every app. Aggressive Advertising is opt-in. Packs cannot remove page layout gaps, overlays, popups, or native app windows.";
 "Every app" = "Every app";
 "%lld selected apps" = "%lld selected apps";
 "%lld blocked" = "%lld blocked";

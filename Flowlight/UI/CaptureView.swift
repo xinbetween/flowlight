@@ -493,8 +493,12 @@ struct InstallSetupProgress {
 struct InstallSetupView: View {
     @EnvironmentObject private var monitor: TrafficMonitor
     @EnvironmentObject private var extensionManager: ExtensionManager
+    @EnvironmentObject private var nav: AppNavigation
+    @EnvironmentObject private var mainWindowPresenter: MainWindowPresenter
     @Environment(\.dismissWindow) private var dismissWindow
+    @Environment(\.openWindow) private var openWindow
     @ObservedObject var inspection: InspectionController
+    @ObservedObject var rulePacks: RulePackStore
     @State private var confirmInspection = false
     @State private var checkingInspection = false
     @State private var progress = InstallSetupProgress()
@@ -545,6 +549,19 @@ struct InstallSetupView: View {
                 }
             }
             .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
+            HStack(alignment: .top, spacing: 12) {
+                Text(L("New installs select Advertising (Balanced), Privacy and telemetry, and Cross-site tracking. These packs can block only after the Network Extension is ready."))
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button(L("Managed packs")) {
+                    nav.showPackReviews()
+                    dismissWindow(id: "install-setup")
+                    mainWindowPresenter.present { openWindow(id: "main") }
+                }
+                .controlSize(.small)
+                .accessibilityIdentifier("install-setup.managed-packs")
+            }
             HStack(alignment: .center) {
                 if !canFinish {
                     Text(L("Finish or skip each step before continuing.")).font(.caption).foregroundStyle(.secondary)
@@ -607,6 +624,9 @@ struct InstallSetupView: View {
         if inspection.working { return L("Waiting for your password…") }
         if checkingInspection { return L("Checking…") }
         if inspectionReady { return L("Active") }
+        if !inspection.policyStateReady, rulePacks.hasEnabledPacks, monitor.usingSamplerFallback || monitor.mode == .nettop {
+            return L("For inspection without the Network Extension, turn off enabled packs in Managed Packs, or skip inspection for now.")
+        }
         if let error = inspection.lastError { return error }
         if inspection.enabled, let diagnosis = inspection.diagnosis, !inspection.diagnosisIsGood { return diagnosis }
         if !inspection.policyStateReady && !DemoData.isEnabled {

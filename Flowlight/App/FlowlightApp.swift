@@ -241,6 +241,26 @@ enum InstallSetupOffer: String {
     }
 }
 
+/// Separate from the setup-window offer: an existing 0.19.6 marker is not a fresh-install grant.
+final class StarterPackOffer {
+    static let key = "onboarding.managedPackDefaults"
+    private static let pending = "0.19.7-pending"
+    private let defaults: UserDefaults
+
+    private init(defaults: UserDefaults) { self.defaults = defaults }
+
+    static func prepare(defaults: UserDefaults, hasExistingData: Bool) -> StarterPackOffer? {
+        if let marker = defaults.object(forKey: key) {
+            return marker as? String == pending ? StarterPackOffer(defaults: defaults) : nil
+        }
+        guard !hasExistingData, defaults.object(forKey: InstallSetupOffer.key) == nil else { return nil }
+        defaults.set(pending, forKey: key)
+        return StarterPackOffer(defaults: defaults)
+    }
+
+    func complete() { defaults.set("resolved", forKey: Self.key) }
+}
+
 @main
 struct FlowlightApp: App {
     /// True while the XCTest bundle is being hosted by this app.
@@ -282,12 +302,16 @@ struct FlowlightApp: App {
     init() {
         let extensionManager = ExtensionManager()
         let defaults = UserDefaults.standard
+        let liveDatabase = !DemoData.isEnabled && !Self.runningTests ? TrafficDatabase.installationDatabase() : nil
+        let starterPacks = liveDatabase.flatMap {
+            StarterPackOffer.prepare(defaults: defaults, hasExistingData: $0.hasExistingData)
+        }
         if DemoData.isEnabled {
             offerInstallSetup = extensionManager.isInApplications && DemoData.launchFlag("FLDemoInstallSetup")
         } else {
             offerInstallSetup = !Self.runningTests && InstallSetupOffer.prepare(
                 defaults: defaults, inApplications: extensionManager.isInApplications,
-                hasExistingData: FileManager.default.fileExists(atPath: TrafficDatabase.defaultURL().path)
+                hasExistingData: liveDatabase?.hasExistingData ?? true
             )
         }
         let isNewInstallation = !DemoData.isEnabled && !Self.runningTests
@@ -296,7 +320,12 @@ struct FlowlightApp: App {
             InstallSetupOffer.applyNewInstallationDefaults(defaults, domain: domain)
         }
         let requestStartupNotifications = !DemoData.isEnabled && !isNewInstallation
-        let monitor = TrafficMonitor(waitForFilterSetup: isNewInstallation)
+        let monitor = TrafficMonitor(databaseURL: liveDatabase?.url, waitForFilterSetup: isNewInstallation)
+        let starterPackCompletion: (() -> Void)? = if let starterPacks, monitor.db.url == liveDatabase?.url {
+            { starterPacks.complete() }
+        } else {
+            nil
+        }
         let nav = AppNavigation()
         let updater = UpdateChecker()
         let focus = FocusStore()
@@ -327,7 +356,7 @@ struct FlowlightApp: App {
         // Core services belong to the application lifecycle, not to either presentation path.
         guard !Self.runningTests else { return }
         AppDelegate.installStartup {
-            monitor.start(requestStartupNotifications: requestStartupNotifications)
+            monitor.start(requestStartupNotifications: requestStartupNotifications, starterPackCompletion: starterPackCompletion)
             monitor.applyFocus(focus.scope)
             extensionManager.refresh()
             extensionManager.matchExtensionToApp { check in
@@ -425,9 +454,11 @@ struct FlowlightApp: App {
         .restorationBehavior(.disabled)
 
         Window(L("Set Up Flowlight"), id: "install-setup") {
-            InstallSetupView(inspection: monitor.inspection)
+            InstallSetupView(inspection: monitor.inspection, rulePacks: monitor.rulePacks)
                 .environmentObject(monitor)
                 .environmentObject(extensionManager)
+                .environmentObject(nav)
+                .environmentObject(mainWindowPresenter)
         }
         .windowResizability(.contentSize)
         .windowStyle(.hiddenTitleBar)

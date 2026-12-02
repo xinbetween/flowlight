@@ -1184,7 +1184,9 @@
 /* UI/RulePacksView.swift */
 "%lld managed-pack decisions were omitted from activity because the extension's bounded queue was full." = "由于扩展的限容量队列已满，%lld 个托管包判定未记录到活动中。";
 "Network ad and tracker blocking" = "网络广告与跟踪器阻止";
-"Official packs refuse connections to known destinations across apps. They are off until you enable them and need the Network Extension; they cannot remove page layout gaps, browser overlays, scripted popups, or native app windows." = "官方包会在各个应用中拒绝连接已知目标。启用前它们处于关闭状态，并且需要网络扩展；它们无法移除页面布局空白、浏览器浮层、脚本弹窗或应用原生窗口。";
+"New installs select Advertising (Balanced), Privacy and telemetry, and Cross-site tracking. These packs can block only after the Network Extension is ready." = "新安装默认选择广告（均衡）、隐私与遥测和跨站跟踪。这些包仅在网络扩展就绪后才能阻止连接。";
+"For inspection without the Network Extension, turn off enabled packs in Managed Packs, or skip inspection for now." = "如需在不使用网络扩展的情况下检查 HTTPS，请在托管包中关闭已启用的包，或暂时跳过检查。";
+"Official packs need the Network Extension to block known destinations. New installs select Advertising (Balanced), Privacy and telemetry, and Cross-site tracking for every app. Aggressive Advertising is opt-in. Packs cannot remove page layout gaps, overlays, popups, or native app windows." = "新安装默认对所有应用选用广告（均衡）、隐私与遥测和跨站跟踪。强力广告包需手动开启；升级保留现有设置。 阻止连接需要网络扩展。这些包无法移除页面布局空白、叠加层、弹窗或原生应用窗口。";
 "Every app" = "所有应用";
 "%lld selected apps" = "已选择 %lld 个应用";
 "%lld blocked" = "已阻止 %lld 个";

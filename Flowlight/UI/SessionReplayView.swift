@@ -1951,45 +1951,46 @@ private struct ReplayStepGraph: View {
     let select: (Int) -> Void
     let compact: Bool
 
-    private let gap: CGFloat = 21
-    private var arcHeight: CGFloat { compact ? 15 : 27 }
-    private var cardHeight: CGFloat { compact ? 49 : 66 }
-    private var branchHeight: CGFloat { compact ? 37 : 46 }
-    private var branchRailHeight: CGFloat { compact ? 7 : 12 }
+    private var gap: CGFloat { compact ? 26 : 32 }
+    private var arcHeight: CGFloat { callPairs.isEmpty ? 0 : (compact ? 20 : 26) }
+    private var cardHeight: CGFloat { compact ? 58 : 75 }
+    private let entityCardHeight: CGFloat = 43
+    private let branchRailHeight: CGFloat = 13
+    private let entityLaneInset = Spacing.xs
+    private let rangeHeaderHeight: CGFloat = 24
 
+    private var entityLaneHeight: CGFloat { branchRailHeight + entityCardHeight + 2 * entityLaneInset }
     private var entities: [ReplayStepEntity] { events[position].stepMetadata?.entities ?? [] }
     private var showsEntityLane: Bool { events.contains { $0.stepMetadata?.entities?.isEmpty == false } }
     private var hasBranchTransitions: Bool { events.contains { $0.stepMetadata?.piBranchTransition != nil } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: Spacing.m) {
-                    executionTitle.fixedSize(horizontal: true, vertical: false)
-                    Spacer(minLength: 0)
-                    executionLegend.fixedSize(horizontal: true, vertical: false)
-                }
-                VStack(alignment: .leading, spacing: Spacing.xs) {
-                    executionTitle
-                    executionLegend
-                }
-            }
+            ReplayDiagramHeading(title: L("Execution flow"), icon: "list.bullet.indent")
+                .accessibilityIdentifier("replay.execution-flow")
             GeometryReader { geometry in
                 let availableWidth = geometry.size.width
-                let count = min(events.count, max(1, Int((availableWidth + gap) / (112 + gap))))
+                let count = min(events.count, max(1, Int((availableWidth + gap) / (116 + gap))))
                 let first = min(position / count * count, events.count - count)
                 let range = first..<(first + count)
-                let width = min(155, max(0, (availableWidth - CGFloat(count - 1) * gap) / CGFloat(count)))
+                let width = min(164, max(0, (availableWidth - CGFloat(count - 1) * gap) / CGFloat(count)))
                 let spanWidth = CGFloat(count) * width + CGFloat(count - 1) * gap
-                VStack(spacing: 0) {
+                let rangeLabel = L("Steps %lld through %lld of %lld", start + range.lowerBound + 1,
+                                   start + range.upperBound, totalCount)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(rangeLabel)
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(FL.muted)
+                        .frame(height: rangeHeaderHeight, alignment: .topLeading)
+                        .accessibilityHidden(true)
                     HStack(spacing: 0) {
                         ForEach(range, id: \.self) { index in
                             if index != range.lowerBound {
-                                // Across a recorded Pi boundary, use a break rather than imply
-                                // that the previous file entry is this entry's direct parent.
-                                Image(systemName: events[index].stepMetadata?.piBranchTransition == nil ? "arrow.right" : "ellipsis")
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(FL.muted)
+                                // A Pi branch marker occupies the gap without connecting the entries.
+                                let mark: ReplayDiagramMark = events[index].stepMetadata?.piBranchTransition == nil
+                                    ? .direction : .branch
+                                mark.symbol
+                                    .padding(.horizontal, Spacing.xs)
                                     .frame(width: gap)
                                     .accessibilityHidden(true)
                             }
@@ -1998,14 +1999,15 @@ private struct ReplayStepGraph: View {
                     }
                     .padding(.top, arcHeight)
                     .background(alignment: .topLeading) { links(in: range, cardWidth: width) }
-                    .frame(maxWidth: .infinity, alignment: .center)
+                    .frame(maxWidth: .infinity)
                     .accessibilityElement(children: .contain)
-                    .accessibilityLabel(L("Steps %lld through %lld of %lld", start + range.lowerBound + 1, start + range.upperBound, totalCount))
+                    .accessibilityLabel(rangeLabel)
                     if showsEntityLane {
                         if entities.isEmpty {
                             Text(L("No recorded entities for this step"))
                                 .font(.caption).foregroundStyle(FL.muted)
-                                .frame(height: branchHeight)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: entityLaneHeight)
                         } else {
                             let origin = (availableWidth - spanWidth) / 2
                                 + CGFloat(position - first) * (width + gap) + width / 2
@@ -2014,29 +2016,20 @@ private struct ReplayStepGraph: View {
                     }
                 }
             }
-            .frame(height: cardHeight + arcHeight + (showsEntityLane ? branchHeight : 0) + 1)
-        }
-        .padding(Spacing.m)
-        .background(FL.surfaceDeep, in: RoundedRectangle(cornerRadius: Radius.panel))
-    }
-
-    private var executionTitle: some View {
-        Text(L("Execution flow")).font(.headline)
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityIdentifier("replay.execution-flow")
-    }
-
-    private var executionLegend: some View {
-        HStack(spacing: Spacing.m) {
-            Label(L("Recorded order"), systemImage: "arrow.right")
-            if !callPairs.isEmpty {
-                Label(L("Linked call and result"), systemImage: "link")
-            }
-            if hasBranchTransitions {
-                Label(L("Recorded branch marker"), systemImage: "arrow.triangle.branch")
+            .frame(height: rangeHeaderHeight + cardHeight + arcHeight + (showsEntityLane ? entityLaneHeight : 0))
+            .padding(Spacing.s)
+            .replayDiagramGroup()
+            ReplayDiagramLegend {
+                ReplayDiagramKey(title: L("Recorded order"), mark: .direction)
+                if !callPairs.isEmpty {
+                    ReplayDiagramKey(title: L("Linked call and result"), mark: .pair)
+                }
+                if hasBranchTransitions {
+                    ReplayDiagramKey(title: L("Recorded branch marker"), mark: .branch)
+                }
             }
         }
-        .font(.caption).foregroundStyle(FL.muted)
+        .replayDiagramBoard()
     }
 
     private func node(_ index: Int, width: CGFloat) -> some View {
@@ -2045,39 +2038,43 @@ private struct ReplayStepGraph: View {
         let hasFindings = event.stepMetadata?.findings.isEmpty == false
         let tool = event.stepMetadata?.entities?.first { $0.kind == .tool }?.label
         let transition = event.stepMetadata?.piBranchTransition
-        let shape = RoundedRectangle(cornerRadius: Radius.chip)
+        let stepLabel = L("Step %lld", start + index + 1)
+        let counterpart = callPairs.lazy.compactMap { $0.counterpart(of: index) }.first
+        let pairLabel = counterpart.map { L("%@: %@", L("Linked call and result"), L("Step %lld", start + $0 + 1)) }
         return Button { select(index) } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 4) {
-                    Image(systemName: event.kind.icon)
-                    Text(L("Step %lld", start + index + 1)).monospacedDigit()
+            VStack(alignment: .leading, spacing: Spacing.xs) {
+                HStack(spacing: Spacing.xs) {
+                    Text(stepLabel).monospacedDigit().lineLimit(1)
                     Spacer(minLength: 0)
                     if let transition { Image(systemName: transition.icon) }
                     if hasFindings { Image(systemName: "exclamationmark.shield.fill").foregroundStyle(FL.warning) }
-                    if active { Image(systemName: "record.circle.fill").foregroundStyle(FL.accent) }
+                    if active { ReplayDiagramSelection() }
                 }
                 .font(.caption2.weight(.semibold)).foregroundStyle(FL.muted)
-                Text(event.replayTitle)
-                    .font(.caption.weight(.semibold)).foregroundStyle(FL.ink)
-                    .lineLimit(2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if let tool, !compact {
-                    Text(tool).font(.caption2).foregroundStyle(FL.muted).lineLimit(1)
+                HStack(alignment: .center, spacing: Spacing.xs) {
+                    ReplayDiagramIcon(name: event.kind.icon, highlighted: active)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(event.replayTitle)
+                            .font(.caption.weight(.semibold)).foregroundStyle(FL.ink)
+                            .lineLimit(2)
+                        if let tool, !compact {
+                            Text(tool).font(.caption2).foregroundStyle(FL.muted)
+                                .lineLimit(1).truncationMode(.middle)
+                        }
+                    }
                 }
             }
             .padding(.horizontal, Spacing.s)
             .frame(width: width, height: cardHeight, alignment: .leading)
-            .background(active ? FL.surface2 : FL.surface, in: shape)
-            .overlay { shape.strokeBorder(active ? FL.accent : FL.muted.opacity(0.26), lineWidth: active ? 2 : 1) }
-            .contentShape(shape)
+            .replayDiagramCard(selected: active)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L("Step %lld, %@", start + index + 1, event.replayTitle))
-        .accessibilityValue([transition?.displayTitle, hasFindings ? L("Potential security findings") : nil]
+        .accessibilityValue([transition?.displayTitle, hasFindings ? L("Potential security findings") : nil, tool, pairLabel]
             .compactMap { $0 }.joined(separator: ". "))
         .accessibilityAddTraits(active ? .isSelected : [])
         .accessibilityIdentifier("replay.graph.step.\(start + index + 1)")
-        .help(transition?.displayTitle ?? event.replayTitle)
+        .help([transition?.displayTitle ?? event.replayTitle, tool, pairLabel].compactMap { $0 }.joined(separator: ". "))
     }
 
     private func entityBranch(width: CGFloat, origin: CGFloat) -> some View {
@@ -2086,8 +2083,9 @@ private struct ReplayStepGraph: View {
             let labels = entities.filter { $0.kind == kind }.map(\.label)
             return labels.isEmpty ? nil : (kind, labels.joined(separator: ", "))
         }
-        let spacing: CGFloat = 8
-        let cardWidth = min(218, max(0, (width - CGFloat(groups.count - 1) * spacing) / CGFloat(groups.count)))
+        let spacing = Spacing.xs
+        let cardWidth = min(218, max(0, (width - 2 * entityLaneInset - CGFloat(groups.count - 1) * spacing)
+                                     / CGFloat(groups.count)))
         let leading = (width - CGFloat(groups.count) * cardWidth - CGFloat(groups.count - 1) * spacing) / 2
         let centers = groups.indices.map { leading + CGFloat($0) * (cardWidth + spacing) + cardWidth / 2 }
         return VStack(spacing: 0) {
@@ -2103,50 +2101,55 @@ private struct ReplayStepGraph: View {
                     path.move(to: CGPoint(x: center, y: rail))
                     path.addLine(to: CGPoint(x: center, y: size.height))
                 }
-                context.stroke(path, with: .color(FL.muted), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                context.stroke(path, with: .color(FL.muted),
+                               style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [3, 3]))
             }
             .frame(height: branchRailHeight)
             .accessibilityHidden(true)
+            .allowsHitTesting(false)
             HStack(spacing: spacing) {
                 ForEach(groups.indices, id: \.self) { index in
                     let group = groups[index]
-                    Label {
+                    HStack(spacing: Spacing.xs) {
+                        ReplayDiagramIcon(name: group.kind.icon, highlighted: false)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(group.kind.displayTitle).font(.caption2).foregroundStyle(FL.muted)
                             Text(group.labels).font(.caption.weight(.medium)).foregroundStyle(FL.ink)
-                                .lineLimit(1).truncationMode(.middle)
+                                .truncationMode(.middle)
                         }
-                    } icon: {
-                        Image(systemName: group.kind.icon).font(.caption).foregroundStyle(FL.accent)
+                        .lineLimit(1)
                     }
-                    .padding(.horizontal, Spacing.s)
-                    .frame(width: cardWidth, height: branchHeight - branchRailHeight, alignment: .leading)
-                    .background(FL.surface, in: RoundedRectangle(cornerRadius: Radius.chip))
-                    .help(group.labels)
+                    .padding(.horizontal, Spacing.xs)
+                    .frame(width: cardWidth, height: entityCardHeight, alignment: .leading)
+                    .replayDiagramCard()
+                    .help(L("%@: %@", group.kind.displayTitle, group.labels))
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(group.kind.displayTitle): \(group.labels)")
+                    .accessibilityLabel(L("%@: %@", group.kind.displayTitle, group.labels))
                     .accessibilityIdentifier("replay.graph.entity.\(index)")
                 }
             }
+            .padding(entityLaneInset)
+            .replayDiagramGroup()
         }
         .frame(maxWidth: .infinity)
     }
 
     private func links(in range: Range<Int>, cardWidth: CGFloat) -> some View {
         let visible = callPairs.filter { range.contains($0.call) && range.contains($0.result) }
+        let longestSpan = max(1, visible.map { $0.result - $0.call }.max() ?? 1)
         return Canvas { context, _ in
-            for (lane, pair) in visible.enumerated() {
-                let x1 = CGFloat(pair.call - range.lowerBound) * (cardWidth + gap) + cardWidth / 2
-                let x2 = CGFloat(pair.result - range.lowerBound) * (cardWidth + gap) + cardWidth / 2
-                let height = arcHeight - 1
-                let top = CGFloat(2 + lane * 5)
-                let active = pair.counterpart(of: position) != nil
-                let color = active ? FL.accent : FL.muted
-                var path = Path()
-                path.move(to: CGPoint(x: x1, y: height))
-                path.addQuadCurve(to: CGPoint(x: x2, y: height),
-                                  control: CGPoint(x: (x1 + x2) / 2, y: 2 * top - height))
-                context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: active ? 2 : 1.25, dash: [4, 3]))
+            for active in [false, true] {
+                for pair in visible where (pair.counterpart(of: position) != nil) == active {
+                    let x1 = CGFloat(pair.call - range.lowerBound) * (cardWidth + gap) + cardWidth / 2
+                    let x2 = CGFloat(pair.result - range.lowerBound) * (cardWidth + gap) + cardWidth / 2
+                    let bottom = arcHeight - 1
+                    let span = CGFloat(pair.result - pair.call) / CGFloat(longestSpan)
+                    let top = bottom - (7 + span * (bottom - 10))
+                    let path = ReplayDiagramMark.arch(from: CGPoint(x: x1, y: bottom),
+                                                      to: CGPoint(x: x2, y: bottom), top: top)
+                    context.stroke(path, with: .color(active ? FL.accent : FL.muted),
+                                   style: StrokeStyle(lineWidth: active ? 2 : 1.25, lineCap: .round))
+                }
             }
         }
         .frame(height: arcHeight)

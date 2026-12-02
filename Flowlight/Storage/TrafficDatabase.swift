@@ -1,4 +1,5 @@
 import Combine
+import CryptoKit
 import Foundation
 import os.log
 import Security
@@ -440,11 +441,24 @@ final class TrafficDatabase: @unchecked Sendable {
     /// a change of Team ID. The extension never opens the database; it only shares the group for its XPC service.
     /// A database left in the group container by an earlier build is adopted once.
     static func defaultURL() -> URL {
+        installationDatabase().url
+    }
+
+    /// Capture legacy evidence before a best-effort adoption can fail to create the destination file.
+    static func installationDatabase() -> (url: URL, hasExistingData: Bool) {
         let fm = FileManager.default
         // Touching an un-entitled group container can trigger a "would like to access data from other apps" prompt.
-        let groupURL = hasAppGroupEntitlement
+        let group = hasAppGroupEntitlement
             ? fm.containerURL(forSecurityApplicationGroupIdentifier: FlowlightConstants.appGroupIdentifier) : nil
-        return resolveURL(appSupport: fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0], group: groupURL, fm: fm)
+        return installationDatabase(appSupport: fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0],
+                                    group: group, fm: fm)
+    }
+
+    static func installationDatabase(appSupport: URL, group: URL?, fm: FileManager = .default)
+        -> (url: URL, hasExistingData: Bool) {
+        let legacyExists = group.map { fm.fileExists(atPath: $0.appendingPathComponent("traffic.sqlite").path) } ?? false
+        let url = resolveURL(appSupport: appSupport, group: group, fm: fm)
+        return (url, legacyExists || fm.fileExists(atPath: url.path))
     }
 
     /// `<appSupport>/Flowlight/traffic.sqlite`, moving an older database out of `group` if this is the first run
@@ -890,6 +904,9 @@ final class TrafficDatabase: @unchecked Sendable {
             pack_id TEXT PRIMARY KEY, configuration TEXT NOT NULL, updated INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS rule_pack_reviews (
             pack_id TEXT PRIMARY KEY, required INTEGER NOT NULL, updated INTEGER NOT NULL);
+        -- This receipt is installation state, not capture history. Keep it across history clears.
+        CREATE TABLE IF NOT EXISTS rule_pack_starter_receipts (
+            policy TEXT PRIMARY KEY, catalog_digest TEXT NOT NULL);
         -- The anti-rollback receipt is deliberately independent from the cached bytes. A corrupt or missing cache
         -- must never make a previously accepted sequence disappear and permit the bundled sequence again.
         CREATE TABLE IF NOT EXISTS rule_pack_catalog_receipts (
@@ -2593,6 +2610,33 @@ final class TrafficDatabase: @unchecked Sendable {
         return reconciled
     }
 
+    /// Apply the one released starter policy only to the exact bundled payload it was reviewed against.
+    /// Never use this path during refresh, after prior catalog acceptance, or to fill gaps in saved preferences.
+    private func seedReviewedStarterPacks(_ catalog: VerifiedRulePackCatalog, at date: Date) throws {
+        let policy = "0.19.7"
+        guard try conn.query("SELECT 1 FROM rule_pack_starter_receipts WHERE policy = ?", [.text(policy)],
+                             map: { $0.int(0) }).isEmpty,
+              try loadRulePackConfigurationsStrictly().isEmpty,
+              try loadRulePackReviewPackIDs().isEmpty,
+              try loadRulePackOverrides().isEmpty,
+              !catalog.stale, catalog.sequence == 4 else { return }
+        let digest = SHA256.hash(data: catalog.rawEnvelope).map { String(format: "%02x", $0) }.joined()
+        guard digest == "57d1eda33e5b67de34fc2a700b9139c09c61e33730dfb4cf3140fd15d0b4e100" else { return }
+
+        let enabledIDs: Set = [AdvertisingPackTierPolicy.balancedID, "official.telemetry", "official.tracking"]
+        let definitions = catalog.definitions.filter { enabledIDs.contains($0.id) }
+        guard definitions.count == enabledIDs.count else { return }
+        for definition in definitions {
+            try writeRulePackConfiguration(.init(packID: definition.id, enabled: true,
+                                                consentedVersion: definition.manifest.version,
+                                                consentedContentSHA256: definition.manifest.contentSHA256),
+                                           updatedAt: date)
+        }
+        try writeRulePackConfiguration(.init(packID: AdvertisingPackTierPolicy.aggressiveID), updatedAt: date)
+        try conn.run("INSERT INTO rule_pack_starter_receipts (policy, catalog_digest) VALUES (?, ?)",
+                     [.text(policy), .text(catalog.digest)])
+    }
+
     /// Atomically rechecks anti-rollback state, saves the exact signed bytes and validators, invalidates stale
     /// consent, and resets refresh backoff. Callers may publish the returned definitions/configurations only after
     /// this method returns successfully.
@@ -2601,7 +2645,8 @@ final class TrafficDatabase: @unchecked Sendable {
                                        etag: String? = nil,
                                        lastModified: String? = nil,
                                        checkedAt: Date,
-                                       nextEligibleAt: Date) throws -> RulePackCatalogAcceptance {
+                                       nextEligibleAt: Date,
+                                       seedStarterPacks: Bool = false) throws -> RulePackCatalogAcceptance {
         guard catalogID == RulePackCatalogVerifier.catalogID else {
             throw RulePackCatalogPersistenceError.invalidCatalogID
         }
@@ -2621,6 +2666,8 @@ final class TrafficDatabase: @unchecked Sendable {
                 if catalog.sequence == prior.sequence, catalog.digest != prior.digest {
                     throw RulePackCatalogPersistenceError.equivocation
                 }
+            } else if seedStarterPacks {
+                try seedReviewedStarterPacks(catalog, at: checkedAt)
             }
 
             let acceptedAt = Int64(checkedAt.timeIntervalSince1970)

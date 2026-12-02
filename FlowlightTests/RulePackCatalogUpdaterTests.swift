@@ -36,6 +36,103 @@ final class RulePackCatalogUpdaterTests: XCTestCase {
     }
 
     @MainActor
+    func testFreshInstallSeedsOnlyReviewedStarterPacks() async throws {
+        let fixture = try productionFixture()
+        let db = try database("starter-packs")
+        let store = RulePackStore()
+        let updater = RulePackCatalogUpdater(
+            db: db, store: store, currentAppVersion: productionAppVersion,
+            bundledCatalog: { fixture }, now: { self.now }
+        )
+
+        let resolved = await updater.bootstrap(starterPacks: true)
+        XCTAssertTrue(resolved)
+        let saved = try db.loadRulePackCatalogBootstrap(catalogID: RulePackCatalogVerifier.catalogID).configurations
+        XCTAssertEqual(Set(saved.filter(\.enabled).map(\.packID)), [
+            "official.advertising", "official.telemetry", "official.tracking"
+        ])
+        XCTAssertEqual(saved.first { $0.packID == "official.advertising-aggressive" }?.enabled, false)
+        for config in saved where config.enabled {
+            let definition = try XCTUnwrap(store.definitions.first { $0.id == config.packID })
+            XCTAssertEqual(config.scope, .allApps)
+            XCTAssertTrue(config.apps.isEmpty)
+            XCTAssertTrue(config.isConsented(to: definition))
+            XCTAssertTrue(store.configuration(for: config.packID).enabled)
+        }
+        try db.clearAll()
+        let receipt = try db.raw("SELECT policy FROM rule_pack_starter_receipts", []) { $0.text(0) }
+        XCTAssertEqual(receipt, ["0.19.7"])
+    }
+
+    @MainActor
+    func testStarterPacksAndCatalogRollbackTogetherAndRetry() async throws {
+        let fixture = try productionFixture()
+        let db = try database("starter-pack-retry")
+        let updater = RulePackCatalogUpdater(
+            db: db, store: RulePackStore(), currentAppVersion: productionAppVersion,
+            bundledCatalog: { fixture }, now: { self.now }
+        )
+        _ = try db.raw("""
+            CREATE TRIGGER reject_starter BEFORE INSERT ON rule_packs WHEN NEW.pack_id = 'official.telemetry'
+            BEGIN SELECT RAISE(ABORT, 'injected starter write failure'); END
+            """, []) { _ in 0 }
+        let failed = await updater.bootstrap(starterPacks: true)
+        XCTAssertFalse(failed)
+        let state = try db.loadRulePackCatalogBootstrap(catalogID: RulePackCatalogVerifier.catalogID)
+        XCTAssertNil(state.state.receipt)
+        XCTAssertTrue(state.configurations.isEmpty)
+        _ = try db.raw("DROP TRIGGER reject_starter", []) { _ in 0 }
+        let retried = await updater.bootstrap(starterPacks: true)
+        XCTAssertTrue(retried)
+        XCTAssertEqual(try db.loadRulePackCatalogBootstrap(catalogID: RulePackCatalogVerifier.catalogID)
+            .configurations.filter(\.enabled).count, 3)
+    }
+
+    @MainActor
+    func testPendingStarterOfferDoesNotChangeAcceptedCatalogOrSavedChoices() async throws {
+        let fixture = try productionFixture()
+        let db = try database("existing-starter-packs")
+        let store = RulePackStore()
+        let updater = RulePackCatalogUpdater(
+            db: db, store: store, currentAppVersion: productionAppVersion,
+            bundledCatalog: { fixture }, now: { self.now }
+        )
+        await updater.bootstrap() // A prior version accepted the catalog, but the user chose no packs.
+        await updater.bootstrap(starterPacks: true)
+        let catalogID = RulePackCatalogVerifier.catalogID
+        XCTAssertTrue(try db.loadRulePackCatalogBootstrap(catalogID: catalogID).configurations.isEmpty)
+
+        let savedOff = RulePackConfiguration(packID: "official.advertising", scope: .selectedApps, apps: ["com.example.app"])
+        try db.saveRulePackConfiguration(savedOff, reviewed: nil)
+        let definition = try XCTUnwrap(store.definitions.first { $0.id == AdvertisingPackTierPolicy.aggressiveID })
+        let aggressive = RulePackConfiguration(packID: definition.id, enabled: true, scope: .selectedApps,
+                                              apps: ["com.example.app"], consentedVersion: definition.manifest.version,
+                                              consentedContentSHA256: definition.manifest.contentSHA256)
+        let review = try XCTUnwrap(store.reviewReceipt(for: definition))
+        try db.saveRulePackConfiguration(aggressive, reviewed: review)
+        let exception = RulePackOverride(packID: aggressive.packID, app: "com.example.app", host: "example.com")
+        try db.saveRulePackOverride(exception)
+        await updater.bootstrap(starterPacks: true)
+        let saved = try db.loadRulePackCatalogBootstrap(catalogID: catalogID)
+        XCTAssertEqual(saved.configurations, [savedOff, aggressive])
+        XCTAssertEqual(saved.overrides, [exception])
+    }
+
+    @MainActor
+    func testStarterOfferDoesNotApproveADifferentSignedCatalog() async throws {
+        let key = P256.Signing.PrivateKey()
+        let catalog = try signedCatalog(key: key, sequence: 4, definitions: [newDefinition()])
+        let db = try database("different-starter-catalog")
+        let updater = RulePackCatalogUpdater(
+            db: db, store: RulePackStore(), currentAppVersion: productionAppVersion,
+            bundledCatalog: { catalog }, trustedSigners: [signer(key)], now: { self.now }
+        )
+        let resolved = await updater.bootstrap(starterPacks: true)
+        XCTAssertTrue(resolved)
+        XCTAssertTrue(try db.loadRulePackCatalogBootstrap(catalogID: RulePackCatalogVerifier.catalogID).configurations.isEmpty)
+    }
+
+    @MainActor
     func testConditional304ReverifiesCacheAndAdvancesSchedule() async throws {
         let fixture = try productionFixture()
         let db = try database("not-modified")

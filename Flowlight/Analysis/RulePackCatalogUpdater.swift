@@ -91,7 +91,8 @@ final class RulePackCatalogUpdater: ObservableObject {
     deinit { timer?.invalidate() }
 
     /// Establishes local trust before normal rule-pack state is loaded. It never performs network I/O.
-    func bootstrap() async {
+    @discardableResult
+    func bootstrap(starterPacks: Bool = false) async -> Bool {
         do {
             let bootstrap = try await db.asyncResult {
                 try $0.loadRulePackCatalogBootstrap(catalogID: RulePackCatalogVerifier.catalogID)
@@ -101,7 +102,7 @@ final class RulePackCatalogUpdater: ObservableObject {
             if let receipt = bootstrap.state.receipt {
                 guard let cache = bootstrap.state.cache else {
                     enterRecovery("The accepted official catalog cache is missing.")
-                    return
+                    return false
                 }
                 do {
                     let composed = try await verifyAndCompose(
@@ -118,10 +119,11 @@ final class RulePackCatalogUpdater: ObservableObject {
                     store.installCommittedCatalog(composed, acceptance: reconciled)
                     recoveryNeeded = false
                     status = composed.stale ? .stale : .current
+                    return true
                 } catch {
                     enterRecovery("The accepted official catalog cache could not be verified: \(error)")
+                    return false
                 }
-                return
             }
 
             let loadBundledCatalog = bundledCatalog
@@ -138,15 +140,18 @@ final class RulePackCatalogUpdater: ObservableObject {
                 try $0.acceptVerifiedRulePackCatalog(
                     composed.catalog,
                     checkedAt: checkedAt,
-                    nextEligibleAt: checkedAt.addingTimeInterval(Self.healthyInterval)
+                    nextEligibleAt: checkedAt.addingTimeInterval(Self.healthyInterval),
+                    seedStarterPacks: starterPacks
                 )
             }
             catalogState = acceptance.state
             store.installCommittedCatalog(composed, acceptance: acceptance)
             recoveryNeeded = false
             status = composed.stale ? .stale : .current
+            return true
         } catch {
             enterRecovery("The bundled official catalog could not be established: \(error)")
+            return false
         }
     }
 

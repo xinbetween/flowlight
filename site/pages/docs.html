@@ -458,7 +458,10 @@ open build/Build/Products/Release/Flowlight.app</pre>
         <strong>Advertising</strong> tier and opt-in <strong>Advertising — Aggressive</strong> tier are mutually exclusive;
         <strong>Cross-site tracking</strong> covers common analytics, session replay and cross-site measurement hosts; and
         <strong>Privacy and telemetry</strong> covers crash reporting, install attribution, and audited Apple advertising and analytics
-        hosts. The packs are visible from the start and <strong>all are off by default</strong>.</p>
+        hosts. New installs select <strong>Advertising (Balanced), Privacy and telemetry, and Cross-site tracking</strong> for every
+        app. Aggressive Advertising stays off until you choose it. Upgrades keep your choices. Review or turn off any pack in
+        <strong>Policies › Managed packs</strong> before approving the Network Extension. To use optional HTTPS inspection without
+        the Network Extension, turn off the enabled packs first.</p>
       <p><strong>Official-only, signed updates.</strong> Flowlight checks one fixed HTTPS source for newer publisher-signed catalogs; it
         never downloads raw GitHub, EasyList, HaGeZi, or Public Suffix List data. Every release bundles the exact signed catalog, and an
         accepted update is retained byte-for-byte as the verified last-known-good cache. A feed or GitHub Pages outage therefore delays

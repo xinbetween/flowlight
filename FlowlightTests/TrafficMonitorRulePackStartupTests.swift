@@ -60,6 +60,39 @@ final class TrafficMonitorRulePackStartupTests: XCTestCase {
     }
 
     @MainActor
+    func testFreshStarterPacksWatchOnlyUntilFilterAndCanBeTurnedOffForInspection() async throws {
+        let source = RecordingTrafficSource()
+        let monitor = TrafficMonitor(databaseURL: temporaryDatabaseURL("starter-packs-sampler"),
+                                     trafficSourceFactory: { source })
+        let didResolve = expectation(description: "starter policy committed")
+        monitor.start(starterPackCompletion: { didResolve.fulfill() })
+        await fulfillment(of: [didResolve], timeout: 30)
+        try await waitUntil(timeout: 30) { source.started }
+
+        let desired = try XCTUnwrap(source.rulePackSnapshots.last ?? nil)
+        let ids = desired.configurations.map(\.packID)
+        XCTAssertEqual(Set(ids), ["official.advertising", "official.telemetry", "official.tracking"])
+        XCTAssertEqual(monitor.rulePacks.status, .watchingOnly)
+        XCTAssertFalse(monitor.inspection.policyStateReady)
+        XCTAssertFalse(monitor.inspection.running)
+
+        for id in ids {
+            let saved = expectation(description: "turned pack off: \(id)")
+            var config = monitor.rulePacks.configuration(for: id)
+            config.enabled = false
+            monitor.rulePacks.save(config) { success in
+                XCTAssertTrue(success)
+                saved.fulfill()
+            }
+            await fulfillment(of: [saved], timeout: 10)
+        }
+        try await waitUntil { monitor.inspection.policyStateReady }
+        XCTAssertTrue(monitor.inspection.attached)
+        XCTAssertNil(monitor.inspection.lastError)
+        XCTAssertFalse(monitor.inspection.running, "policy readiness is not consent to inspect")
+    }
+
+    @MainActor
     func testPersistedGuardrailsLoadBeforeInspectionAttaches() async throws {
         let url = temporaryDatabaseURL("guardrail-barrier")
         let db = try TrafficDatabase(url: url)
