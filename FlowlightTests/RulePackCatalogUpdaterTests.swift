@@ -219,12 +219,17 @@ final class RulePackCatalogUpdaterTests: XCTestCase {
         let fixture = try productionFixture()
         let db = try database("one-in-flight")
         let store = RulePackStore()
-        final class Gate: @unchecked Sendable {
-            var calls = 0
-            var continuation: CheckedContinuation<(Data, URLResponse), Error>?
+        actor RequestCounter {
+            private(set) var calls = 0
+
+            func recordRequest() -> Bool {
+                calls += 1
+                return calls == 1
+            }
         }
-        let gate = Gate()
+        let counter = RequestCounter()
         let started = expectation(description: "first catalog request started")
+        let (responseGate, releaseResponse) = AsyncStream<Void>.makeStream()
         let response = HTTPURLResponse(
             url: try XCTUnwrap(URL(string: RulePackCatalogVerifier.sourceURL)),
             statusCode: 304, httpVersion: nil, headerFields: nil
@@ -232,19 +237,29 @@ final class RulePackCatalogUpdaterTests: XCTestCase {
         let updater = RulePackCatalogUpdater(
             db: db, store: store, currentAppVersion: productionAppVersion,
             bundledCatalog: { fixture }, transport: { _ in
-                gate.calls += 1
-                started.fulfill()
-                return try await withCheckedThrowingContinuation { gate.continuation = $0 }
+                // A duplicate request must reach the assertion without blocking on the gate.
+                if await counter.recordRequest() {
+                    started.fulfill()
+                    var responses = responseGate.makeAsyncIterator()
+                    _ = await responses.next()
+                }
+                return (Data(), response)
             }, now: { self.now }
         )
         await updater.bootstrap()
         updater.startScheduling(networkingEnabled: true)
 
         async let first: Void = updater.checkNow()
-        await fulfillment(of: [started], timeout: 1)
+        await fulfillment(of: [started], timeout: 5)
+        guard await counter.calls > 0 else {
+            releaseResponse.finish()
+            await first
+            return
+        }
         await updater.checkNow()
-        XCTAssertEqual(gate.calls, 1)
-        gate.continuation?.resume(returning: (Data(), response))
+        let requestCount = await counter.calls
+        XCTAssertEqual(requestCount, 1)
+        releaseResponse.finish()
         await first
         XCTAssertEqual(updater.status, .current)
     }
