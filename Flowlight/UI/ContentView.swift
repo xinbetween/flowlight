@@ -18,7 +18,6 @@ struct ContentView: View {
     @EnvironmentObject var focus: FocusStore
     @EnvironmentObject var mainWindowPresenter: MainWindowPresenter
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.dismissWindow) private var dismissWindow
     @State private var demoPluginReview: PluginPackageReview?
     @State private var expandedAgentActivity: AgentActivityPresentation?
 
@@ -169,10 +168,6 @@ struct ContentView: View {
         .onChange(of: updater.showWindow) { _, show in
             if show { openWindow(id: "update"); updater.showWindow = false }
         }
-        .onChange(of: monitor.showCaptureOnboarding, initial: true) { was, show in
-            // A single Window scene, so several restored main windows don't compete to present it.
-            if show { openWindow(id: "capture-onboarding") } else if was { dismissWindow(id: "capture-onboarding") }
-        }
         .alert(L("Error"), isPresented: Binding(get: { monitor.lastError != nil }, set: { if !$0 { monitor.lastError = nil } })) {
             Button(L("OK")) { monitor.lastError = nil }
         } message: {
@@ -222,7 +217,8 @@ private struct CaptureSourceStatus: View {
                     .padding(.top, 4)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(DemoData.isEnabled ? L("Demo data")
-                         : monitor.mode == .networkExtension ? L("Network Extension") : L("nettop sampler"))
+                         : monitor.mode == .networkExtension && !monitor.usingSamplerFallback
+                            ? L("Network Extension") : L("nettop sampler"))
                         .font(.caption.bold())
                     Text(monitor.status).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
                 }

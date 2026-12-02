@@ -186,7 +186,6 @@
 "Turn Focus Off" = "關閉焦點";
 "Turn Focus On" = "開啟焦點";
 "Software Update" = "軟體更新";
-"Name Your Traffic" = "為你的流量命名";
 "Check for Updates…" = "檢查更新…";
 "Every app. Every domain. Every agent." = "每個 App。每個網域。每個代理。";
 "Source code" = "原始碼";
@@ -703,15 +702,7 @@
 "Capturing on %@ · %@ hostnames learned this session" = "正在 %@ 上擷取 · 本次工作階段學到 %@ 個主機名稱";
 "Needs one-time setup" = "需要一次性設定";
 "Stopped" = "已停止";
-"See which sites your apps talk to" = "查看你的 App 連線哪些網站";
-"Without this, most traffic shows only an IP address or network owner." = "沒有這項功能，大部分流量只會顯示 IP 位址或網路擁有者。";
-"Flowlight reads DNS answers and TLS server names on your primary network interface to name connections." = "Flowlight 會讀取你主要網路介面上的 DNS 回應和 TLS 伺服器名稱，用來為連線命名。";
-"Packet contents are never stored or sent anywhere. Only hostnames are kept." = "封包內容一律不會儲存，也不會送到任何地方。只保留主機名稱。";
-"macOS only lets administrators read packets, so this asks for your password once. You can remove it any time in Sources › Collector." = "macOS 只允許管理者讀取封包，所以這會要求輸入一次密碼。你隨時可以在「來源 › 收集器」中移除它。";
-"Identify network owners when no hostname is available" = "沒有主機名稱時，辨識網路擁有者";
-"On by default. Sends public destination IPs to Team Cymru's DNS service. Turn off to keep these lookups on your Mac." = "預設開啟。會把公開的目標 IP 傳送到 Team Cymru 的 DNS 服務。關閉後，這些查詢只會在你的 Mac 上進行。";
 "Not Now" = "現在不要";
-"Enable Hostnames…" = "啟用主機名稱…";
 
 /* UI/CaptureWarning.swift */
 "The Network Extension can't capture on this Mac" = "網路延伸功能無法在這台 Mac 上擷取";
@@ -2267,3 +2258,20 @@
 
 /* Agent Overview and Replay */
 "Tool usage" = "工具使用";
+
+// Installation setup
+"Set Up Flowlight" = "設定 Flowlight";
+"Open from Applications first" = "請先從「應用程式」開啟";
+"Unavailable in this build" = "此組建版本不支援";
+"Use for Capture" = "用於擷取流量";
+"Review these settings to finish your installation." = "請檢查這些設定以完成安裝。";
+"Preferred for monitoring and required to block connections. The sampler works until you approve it." = "建議用於監控，也是封鎖連線所必需的。在你核准前，Flowlight 會使用取樣器。";
+"Review supported HTTPS requests and responses. Scope: %@." = "檢視支援的 HTTPS 請求和回應。範圍：%@。";
+"Finish or skip each step before continuing." = "完成或略過每個步驟後再繼續。";
+"macOS asks you to trust a local certificate and approve changes to network proxy settings. Flowlight can then read and record supported requests and responses on this Mac. Scope: %@." = "macOS 會要求你信任本機憑證並核准變更網路代理伺服器設定。核准後，Flowlight 可以在這部 Mac 上讀取和記錄支援的請求與回應。範圍：%@。";
+"Using the sampler until the Network Extension is enabled." = "網路延伸功能啟用前將使用取樣器。";
+"Set Up" = "設定";
+"Skipped" = "已略過";
+"Not verified" = "未驗證";
+"Waiting for network policies to load…" = "正在載入網路政策…";
+"This build uses the nettop sampler. To enable the Network Extension, install a signed, notarized Flowlight build with the Network Extension entitlement." = "此版本使用 nettop 取樣器。若要啟用網路延伸功能，請安裝已簽署、經 Apple 公證且具備網路延伸功能權限的 Flowlight 版本。";

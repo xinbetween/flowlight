@@ -5,7 +5,7 @@ Thanks for helping make network activity on macOS understandable.
 ## Getting started
 
 ```sh
-brew install xcodegen  # project regeneration supports 2.46.0, 2.47.0, and 2.48.0
+brew install xcodegen  # project regeneration supports 2.46.0 through 2.49.0
 scripts/check_xcode_project.sh --write
 scripts/check_xcode_project.sh
 scripts/build-local.sh

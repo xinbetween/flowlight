@@ -411,7 +411,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
       <p>Flowlight 用两种方式之一记录流量，在<strong>来源 › 收集器</strong>里选择。它们会漏掉的东西不同，在依赖任何
         一种之前，值得先了解清楚。</p>
       <table>
-        <tr><th></th><th>nettop 采样器（默认）</th><th>网络扩展</th></tr>
+        <tr><th></th><th>nettop 采样器</th><th>网络扩展</th></tr>
         <tr><td>需要</td><td>什么都不需要</td><td>安装一个系统扩展，以及你的批准</td></tr>
         <tr><td>它如何看到流量</td><td>每秒读取一次累计总数，并记录差值</td><td>每建立一条连接，macOS 就调用它一次</td></tr>
         <tr><td>长时间传输</td><td>精确计数，无论多么突发</td><td>会计入</td></tr>

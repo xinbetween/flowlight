@@ -3,14 +3,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-supported_xcodegen_versions='2.46.0, 2.47.0, or 2.48.0'
+supported_xcodegen_versions='2.46.0, 2.47.0, 2.48.0, or 2.49.0'
 command -v xcodegen >/dev/null || {
   echo "XcodeGen $supported_xcodegen_versions is required before regenerating the project." >&2
   exit 1
 }
 xcodegen_version=$(xcodegen --version | sed -n 's/^Version: //p')
 case "$xcodegen_version" in
-  2.46.0|2.47.0|2.48.0) ;;
+  2.46.0|2.47.0|2.48.0|2.49.0) ;;
   *)
     echo "XcodeGen $supported_xcodegen_versions is required, found ${xcodegen_version:-unknown}." >&2
     exit 1

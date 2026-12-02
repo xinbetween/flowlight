@@ -186,7 +186,6 @@
 "Turn Focus Off" = "집중 끄기";
 "Turn Focus On" = "집중 켜기";
 "Software Update" = "소프트웨어 업데이트";
-"Name Your Traffic" = "트래픽에 이름 붙이기";
 "Check for Updates…" = "업데이트 확인…";
 "Every app. Every domain. Every agent." = "모든 앱. 모든 도메인. 모든 에이전트.";
 "Source code" = "소스 코드";
@@ -703,15 +702,7 @@
 "Capturing on %@ · %@ hostnames learned this session" = "%@에서 캡처 중 · 이 세션에서 호스트 이름 %@개 확인";
 "Needs one-time setup" = "한 번의 설정이 필요합니다";
 "Stopped" = "중지됨";
-"See which sites your apps talk to" = "앱이 어떤 사이트와 통신하는지 확인";
-"Without this, most traffic shows only an IP address or network owner." = "이 기능이 없으면 대부분의 트래픽은 IP 주소나 네트워크 소유자만 표시됩니다.";
-"Flowlight reads DNS answers and TLS server names on your primary network interface to name connections." = "Flowlight는 연결에 이름을 붙이기 위해 주 네트워크 인터페이스에서 DNS 응답과 TLS 서버 이름을 읽습니다.";
-"Packet contents are never stored or sent anywhere. Only hostnames are kept." = "패킷 내용은 저장하지도, 어디로 전송하지도 않습니다. 호스트 이름만 보관합니다.";
-"macOS only lets administrators read packets, so this asks for your password once. You can remove it any time in Sources › Collector." = "macOS는 관리자만 패킷을 읽을 수 있게 하므로 암호를 한 번 요청합니다. 소스 › 수집기에서 언제든 다시 해제할 수 있습니다.";
-"Identify network owners when no hostname is available" = "호스트 이름이 없을 때 네트워크 소유자 식별";
-"On by default. Sends public destination IPs to Team Cymru's DNS service. Turn off to keep these lookups on your Mac." = "기본적으로 켜져 있습니다. 공인 목적지 IP를 Team Cymru의 DNS 서비스로 보냅니다. 끄면 이 조회를 Mac 안에서만 수행합니다.";
 "Not Now" = "나중에";
-"Enable Hostnames…" = "호스트 이름 사용…";
 
 /* UI/CaptureWarning.swift */
 "The Network Extension can't capture on this Mac" = "이 Mac에서는 네트워크 확장 프로그램으로 캡처할 수 없습니다";
@@ -2267,3 +2258,20 @@
 
 /* Agent Overview and Replay */
 "Tool usage" = "도구 사용";
+
+// Installation setup
+"Set Up Flowlight" = "Flowlight 설정";
+"Open from Applications first" = "먼저 응용 프로그램 폴더에서 열기";
+"Unavailable in this build" = "이 빌드에서는 사용할 수 없음";
+"Use for Capture" = "트래픽 수집에 사용";
+"Review these settings to finish your installation." = "설치를 완료하려면 다음 설정을 확인하세요.";
+"Preferred for monitoring and required to block connections. The sampler works until you approve it." = "모니터링에 권장되며 연결을 차단하려면 필요합니다. 승인하기 전까지는 샘플러를 사용합니다.";
+"Review supported HTTPS requests and responses. Scope: %@." = "지원되는 HTTPS 요청과 응답을 확인합니다. 범위: %@.";
+"Finish or skip each step before continuing." = "계속하려면 각 단계를 완료하거나 건너뛰세요.";
+"macOS asks you to trust a local certificate and approve changes to network proxy settings. Flowlight can then read and record supported requests and responses on this Mac. Scope: %@." = "macOS에서 로컬 인증서 신뢰와 네트워크 프록시 설정 변경을 승인하도록 요청합니다. 승인하면 Flowlight가 이 Mac에서 지원되는 요청과 응답을 읽고 기록할 수 있습니다. 범위: %@.";
+"Using the sampler until the Network Extension is enabled." = "네트워크 확장이 활성화될 때까지 샘플러를 사용합니다.";
+"Set Up" = "설정";
+"Skipped" = "건너뜀";
+"Not verified" = "확인되지 않음";
+"Waiting for network policies to load…" = "네트워크 정책을 불러오는 중…";
+"This build uses the nettop sampler. To enable the Network Extension, install a signed, notarized Flowlight build with the Network Extension entitlement." = "이 빌드는 nettop 샘플러를 사용합니다. 네트워크 확장을 활성화하려면 해당 권한이 있는 서명 및 공증된 Flowlight 빌드를 설치하세요.";

@@ -186,7 +186,6 @@
 "Turn Focus Off" = "Desactivar el foco";
 "Turn Focus On" = "Activar el foco";
 "Software Update" = "Actualización de software";
-"Name Your Traffic" = "Poner nombre a tu tráfico";
 "Check for Updates…" = "Buscar actualizaciones…";
 "Every app. Every domain. Every agent." = "Todas las apps. Todos los dominios. Todos los agentes.";
 "Source code" = "Código fuente";
@@ -700,15 +699,7 @@
 "Capturing on %@ · %@ hostnames learned this session" = "Capturando en %@ · %@ nombres de host aprendidos en esta sesión";
 "Needs one-time setup" = "Requiere una configuración única";
 "Stopped" = "Detenido";
-"See which sites your apps talk to" = "Ver con qué sitios hablan tus apps";
-"Without this, most traffic shows only an IP address or network owner." = "Sin esto, la mayor parte del tráfico solo muestra una dirección IP o el propietario de la red.";
-"Flowlight reads DNS answers and TLS server names on your primary network interface to name connections." = "Flowlight lee las respuestas DNS y los nombres de servidor TLS de tu interfaz de red principal para dar nombre a las conexiones.";
-"Packet contents are never stored or sent anywhere. Only hostnames are kept." = "El contenido de los paquetes nunca se guarda ni se envía a ningún sitio. Solo se conservan los nombres de host.";
-"macOS only lets administrators read packets, so this asks for your password once. You can remove it any time in Sources › Collector." = "macOS solo permite leer los paquetes a los administradores, así que esto pide tu contraseña una vez. Puedes quitarlo en cualquier momento en Fuentes › Colector.";
-"Identify network owners when no hostname is available" = "Identificar el propietario de la red cuando no hay nombre de host";
-"On by default. Sends public destination IPs to Team Cymru's DNS service. Turn off to keep these lookups on your Mac." = "Activado por omisión. Envía las IP públicas de destino al servicio DNS de Team Cymru. Si se desactiva, estas consultas no salen de tu Mac.";
 "Not Now" = "Ahora no";
-"Enable Hostnames…" = "Activar los nombres de host…";
 
 /* UI/CaptureWarning.swift */
 "The Network Extension can't capture on this Mac" = "La extensión de red no puede capturar en este Mac";
@@ -2268,3 +2259,20 @@
 
 /* Agent Overview and Replay */
 "Tool usage" = "Uso de herramientas";
+
+// Installation setup
+"Set Up Flowlight" = "Configurar Flowlight";
+"Open from Applications first" = "Primero abre la copia de Aplicaciones";
+"Unavailable in this build" = "No disponible en esta compilación";
+"Use for Capture" = "Usar para la captura";
+"Review these settings to finish your installation." = "Revisa estos ajustes para completar la instalación.";
+"Preferred for monitoring and required to block connections. The sampler works until you approve it." = "Se recomienda para supervisar el tráfico y se necesita para bloquear conexiones. El muestreador funciona hasta que la autorices.";
+"Review supported HTTPS requests and responses. Scope: %@." = "Revisa las solicitudes y respuestas HTTPS compatibles. Alcance: %@.";
+"Finish or skip each step before continuing." = "Completa u omite cada paso antes de continuar.";
+"macOS asks you to trust a local certificate and approve changes to network proxy settings. Flowlight can then read and record supported requests and responses on this Mac. Scope: %@." = "macOS te pide que confíes en un certificado local y autorices cambios en los ajustes del proxy de red. Flowlight podrá leer y registrar las solicitudes y respuestas compatibles en este Mac. Alcance: %@.";
+"Using the sampler until the Network Extension is enabled." = "Se usa el muestreador hasta que se active la extensión de red.";
+"Set Up" = "Configurar";
+"Skipped" = "Omitido";
+"Not verified" = "Sin verificar";
+"Waiting for network policies to load…" = "Cargando las políticas de red…";
+"This build uses the nettop sampler. To enable the Network Extension, install a signed, notarized Flowlight build with the Network Extension entitlement." = "Esta versión utiliza el muestreador nettop. Para activar la extensión de red, instala una versión de Flowlight firmada, certificada por Apple y con el permiso de extensión de red.";

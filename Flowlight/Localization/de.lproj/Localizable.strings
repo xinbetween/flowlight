@@ -243,7 +243,6 @@
 "Turn Focus Off" = "Fokus aus";
 "Turn Focus On" = "Fokus ein";
 "Software Update" = "Softwareupdate";
-"Name Your Traffic" = "Datenverkehr benennen";
 "Check for Updates…" = "Nach Updates suchen…";
 "Every app. Every domain. Every agent." = "Jede App. Jede Domain. Jeder Agent.";
 "Source code" = "Quellcode";
@@ -757,15 +756,7 @@
 "Capturing on %@ · %@ hostnames learned this session" = "Erfassung auf %@ · %@ Hostnamen in dieser Sitzung gelernt";
 "Needs one-time setup" = "Einmalige Einrichtung nötig";
 "Stopped" = "Gestoppt";
-"See which sites your apps talk to" = "Sehen, mit welchen Sites Ihre Apps sprechen";
-"Without this, most traffic shows only an IP address or network owner." = "Ohne dies zeigt der meiste Datenverkehr nur eine IP-Adresse oder einen Netzbetreiber.";
-"Flowlight reads DNS answers and TLS server names on your primary network interface to name connections." = "Flowlight liest DNS-Antworten und TLS-Servernamen auf Ihrer primären Netzwerkschnittstelle, um Verbindungen zu benennen.";
-"Packet contents are never stored or sent anywhere. Only hostnames are kept." = "Paketinhalte werden nie gespeichert oder irgendwohin gesendet. Nur Hostnamen werden behalten.";
-"macOS only lets administrators read packets, so this asks for your password once. You can remove it any time in Sources › Collector." = "macOS erlaubt nur Administratoren das Lesen von Paketen, daher wird einmal nach Ihrem Passwort gefragt. Sie können dies jederzeit unter „Quellen › Collector“ entfernen.";
-"Identify network owners when no hostname is available" = "Netzbetreiber ermitteln, wenn kein Hostname verfügbar ist";
-"On by default. Sends public destination IPs to Team Cymru's DNS service. Turn off to keep these lookups on your Mac." = "Standardmäßig aktiv. Sendet öffentliche Ziel-IPs an den DNS-Dienst von Team Cymru. Ausschalten, damit diese Abfragen auf dem Mac bleiben.";
 "Not Now" = "Jetzt nicht";
-"Enable Hostnames…" = "Hostnamen aktivieren…";
 
 /* UI/CaptureWarning.swift */
 "The Network Extension can't capture on this Mac" = "Die Netzwerkerweiterung kann auf diesem Mac nicht erfassen";
@@ -2268,3 +2259,20 @@
 
 /* Agent Overview and Replay */
 "Tool usage" = "Werkzeugnutzung";
+
+// Installation setup
+"Set Up Flowlight" = "Flowlight einrichten";
+"Open from Applications first" = "Zuerst aus „Programme“ öffnen";
+"Unavailable in this build" = "In dieser Version nicht verfügbar";
+"Use for Capture" = "Zur Erfassung verwenden";
+"Review these settings to finish your installation." = "Prüfe diese Einstellungen, um die Installation abzuschließen.";
+"Preferred for monitoring and required to block connections. The sampler works until you approve it." = "Für die Überwachung empfohlen und zum Blockieren von Verbindungen erforderlich. Bis zur Genehmigung erfasst der Sampler den Verkehr.";
+"Review supported HTTPS requests and responses. Scope: %@." = "Prüfe unterstützte HTTPS-Anfragen und -Antworten. Umfang: %@.";
+"Finish or skip each step before continuing." = "Schließe jeden Schritt ab oder überspringe ihn, bevor du fortfährst.";
+"macOS asks you to trust a local certificate and approve changes to network proxy settings. Flowlight can then read and record supported requests and responses on this Mac. Scope: %@." = "macOS bittet dich, einem lokalen Zertifikat zu vertrauen und Änderungen an den Netzwerk-Proxy-Einstellungen zu genehmigen. Danach kann Flowlight unterstützte Anfragen und Antworten auf diesem Mac lesen und aufzeichnen. Umfang: %@.";
+"Using the sampler until the Network Extension is enabled." = "Der Sampler erfasst den Verkehr, bis die Netzwerkerweiterung aktiviert ist.";
+"Set Up" = "Einrichten";
+"Skipped" = "Übersprungen";
+"Not verified" = "Nicht überprüft";
+"Waiting for network policies to load…" = "Netzwerkrichtlinien werden geladen …";
+"This build uses the nettop sampler. To enable the Network Extension, install a signed, notarized Flowlight build with the Network Extension entitlement." = "Diese Version verwendet den nettop-Sampler. Für die Netzwerkerweiterung brauchst du eine signierte und notarisierte Flowlight-Version mit der entsprechenden Berechtigung.";

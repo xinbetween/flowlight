@@ -39,6 +39,100 @@ final class AppLifecycleTests: XCTestCase {
         XCTAssertEqual(starts, 1)
     }
 
+    func testInstallSetupWaitsForTheInstalledCopyAndResumesUntilCompleted() {
+        let suite = "InstallSetupOfferTests.\(UUID())"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        XCTAssertFalse(InstallSetupOffer.prepare(defaults: defaults, inApplications: false, hasExistingData: false))
+        XCTAssertEqual(defaults.string(forKey: InstallSetupOffer.key), InstallSetupOffer.pending.rawValue)
+        XCTAssertFalse(InstallSetupOffer.prepare(defaults: defaults, inApplications: false, hasExistingData: true))
+        XCTAssertTrue(InstallSetupOffer.prepare(defaults: defaults, inApplications: true, hasExistingData: true))
+        XCTAssertTrue(InstallSetupOffer.prepare(defaults: defaults, inApplications: true, hasExistingData: true),
+                      "Closing the setup window without continuing should keep the offer")
+        InstallSetupOffer.complete(defaults: defaults)
+        XCTAssertFalse(InstallSetupOffer.prepare(defaults: defaults, inApplications: true, hasExistingData: true))
+    }
+
+    func testInstallSetupDoesNotInterruptAnExistingInstallation() {
+        let suite = "InstallSetupOfferTests.\(UUID())"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        XCTAssertFalse(InstallSetupOffer.prepare(defaults: defaults, inApplications: true, hasExistingData: true))
+        XCTAssertNil(defaults.string(forKey: InstallSetupOffer.key))
+        InstallSetupOffer.applyNewInstallationDefaults(defaults, domain: suite)
+        XCTAssertNil(defaults.persistentDomain(forName: suite))
+    }
+
+    func testNewInstallationPrefersFilterAndBroadInspectionWithoutEnablingInspection() {
+        let suite = "InstallSetupOfferTests.\(UUID())"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        XCTAssertTrue(InstallSetupOffer.prepare(defaults: defaults, inApplications: true, hasExistingData: false))
+        InstallSetupOffer.applyNewInstallationDefaults(defaults, domain: suite)
+        XCTAssertEqual(defaults.string(forKey: AnomalySettings.Keys.captureMode), CaptureMode.networkExtension.rawValue)
+        XCTAssertEqual(defaults.string(forKey: InspectionController.Keys.scope), InspectionController.Scope.all.rawValue)
+        XCTAssertFalse(defaults.bool(forKey: InspectionController.Keys.enabled))
+        XCTAssertFalse(defaults.bool(forKey: InspectionController.Keys.systemProxy))
+
+        defaults.set(CaptureMode.nettop.rawValue, forKey: AnomalySettings.Keys.captureMode)
+        defaults.set(InspectionController.Scope.agents.rawValue, forKey: InspectionController.Keys.scope)
+        InstallSetupOffer.applyNewInstallationDefaults(defaults, domain: suite)
+        XCTAssertEqual(defaults.string(forKey: AnomalySettings.Keys.captureMode), CaptureMode.nettop.rawValue)
+        XCTAssertEqual(defaults.string(forKey: InspectionController.Keys.scope), InspectionController.Scope.agents.rawValue)
+    }
+
+    func testSetupRequiresApplicationsAndAChoiceForEveryStep() {
+        var progress = InstallSetupProgress()
+        XCTAssertFalse(progress.canFinish(installed: false, filter: true, inspection: true))
+        XCTAssertFalse(progress.canFinish(installed: true, filter: false, inspection: true))
+        XCTAssertFalse(progress.canFinish(installed: true, filter: true, inspection: false))
+        XCTAssertTrue(progress.canFinish(installed: true, filter: true, inspection: true))
+
+        progress.skipped = [.filter]
+        XCTAssertTrue(progress.canFinish(installed: true, filter: false, inspection: true))
+        XCTAssertFalse(progress.canFinish(installed: true, filter: false, inspection: false))
+        progress.skipped.insert(.inspection)
+        XCTAssertTrue(progress.canFinish(installed: true, filter: false, inspection: false))
+        XCTAssertFalse(progress.canFinish(installed: false, filter: false, inspection: false))
+    }
+
+    func testNewInstallationUsesSamplerUntilTheFilterCanRun() throws {
+        let suite = "InstallSetupOfferTests.\(UUID())"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        XCTAssertTrue(InstallSetupOffer.prepare(defaults: defaults, inApplications: true, hasExistingData: false))
+        InstallSetupOffer.applyNewInstallationDefaults(defaults, domain: suite)
+        let monitor = TrafficMonitor(
+            databaseURL: directory.appendingPathComponent("traffic.sqlite"),
+            trafficSourceFactory: { UnavailableTrafficSource(message: "Test capture source") },
+            captureDefaults: defaults, waitForFilterSetup: true, isExtensionEntitled: true
+        )
+        monitor.filterSetupChanged(.awaitingApproval)
+        XCTAssertEqual(monitor.mode, .networkExtension)
+        XCTAssertTrue(monitor.usingSamplerFallback)
+        XCTAssertFalse(monitor.canBlock)
+
+        monitor.filterSetupChanged(.enabled)
+        XCTAssertFalse(monitor.usingSamplerFallback)
+        monitor.filterSetupChanged(.disabled)
+        XCTAssertTrue(monitor.usingSamplerFallback)
+        XCTAssertEqual(defaults.string(forKey: AnomalySettings.Keys.captureMode), CaptureMode.networkExtension.rawValue)
+
+        let wasWaitingForSetup = monitor.waitingForFilterSetup
+        monitor.setMode(.nettop)
+        monitor.filterSetupChanged(.enabled)
+        monitor.filterActivationCompleted(wasWaitingForSetup: wasWaitingForSetup)
+        XCTAssertEqual(monitor.mode, .nettop)
+        XCTAssertEqual(defaults.string(forKey: AnomalySettings.Keys.captureMode), CaptureMode.nettop.rawValue)
+    }
+
     func testNotificationAuthorizationStatesKeepDenialDistinctFromNoRequest() {
         XCTAssertEqual(NotificationAuthorizationState(.notDetermined), .notRequested)
         XCTAssertEqual(NotificationAuthorizationState(.denied), .denied)

@@ -122,10 +122,14 @@ final class ExtensionManager: NSObject, ObservableObject {
         }
     }
 
-    @Published private var lifecycle = Lifecycle()
+    @Published private var lifecycle = Lifecycle() {
+        didSet {
+            if state != oldValue.state { onStateChanged?(state) }
+        }
+    }
     var state: State { lifecycle.state }
+    var onStateChanged: ((State) -> Void)?
     var onRebootDeferred: (() -> Void)?
-    var onFilterEnabled: (() -> Void)?
     var canChangeFilter: Bool { blocker == nil && state.allowsFilterChanges }
 
     func recoveryNotice(for incident: ExtensionUpdateIncident? = nil) -> String? {
@@ -157,7 +161,7 @@ final class ExtensionManager: NSObject, ObservableObject {
     private var deactivation: OSSystemExtensionRequest?
     /// Set while `reinstall()` is deactivating, so the deactivation's completion re-activates instead of stopping.
     private var reinstalling = false
-    private var activation: (request: OSSystemExtensionRequest, purpose: ActivationPurpose)?
+    private var activation: (request: OSSystemExtensionRequest, purpose: ActivationPurpose, onEnabled: (() -> Void)?)?
     private var reinstallApprovalRequired: (() -> Void)?
     private var reinstallCompletion: ((ReinstallResult) -> Void)?
 
@@ -305,22 +309,22 @@ final class ExtensionManager: NSObject, ObservableObject {
         !pendingRebootVersions(in: extensions, expected: expected).isEmpty
     }
 
-    func activate() {
-        activate(for: .installAndEnable)
+    func activate(onEnabled: (() -> Void)? = nil) {
+        activate(for: .installAndEnable, onEnabled: onEnabled)
     }
 
-    private func activate(for purpose: ActivationPurpose) {
+    private func activate(for purpose: ActivationPurpose, onEnabled: (() -> Void)? = nil) {
         guard canChangeFilter else { return }
         lifecycle.begin()
-        submitActivation(for: purpose)
+        submitActivation(for: purpose, onEnabled: onEnabled)
     }
 
-    private func submitActivation(for purpose: ActivationPurpose) {
+    private func submitActivation(for purpose: ActivationPurpose, onEnabled: (() -> Void)? = nil) {
         let request = OSSystemExtensionRequest.activationRequest(
             forExtensionWithIdentifier: FlowlightConstants.extensionBundleIdentifier, queue: .main
         )
         request.delegate = self
-        activation = (request, purpose)
+        activation = (request, purpose, onEnabled)
         OSSystemExtensionManager.shared.submitRequest(request)
     }
 
@@ -477,7 +481,7 @@ extension ExtensionManager: OSSystemExtensionRequestDelegate {
                 case .succeeded(let state):
                     self.lifecycle.finish(state)
                     if self.reinstalling { self.finishReinstall(.started) }
-                    else if state == .enabled { self.onFilterEnabled?() }
+                    else if state == .enabled { activation.onEnabled?() }
                 case .failed(let message):
                     self.lifecycle.finish(.failed(message))
                     self.finishReinstall(.failed(message))

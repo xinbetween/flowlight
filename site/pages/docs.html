@@ -84,15 +84,19 @@ open build/Build/Products/Release/Flowlight.app</pre>
       <p>Releases from 0.1.6 are signed with a Developer ID certificate and notarized by Apple, so the first launch just works. You can check
         it yourself: <code>spctl -a -vvv /Applications/Flowlight.app</code> should answer <em>Notarized Developer ID</em>.
         Versions up to 0.1.5 were unsigned; those need <strong>System Settings › Privacy &amp; Security › Open Anyway</strong> once.</p>
-      <p>Traffic starts appearing within a second. The ↓↑ figures in your menu bar are live download and upload rates.</p>
+      <p>After copying Flowlight to Applications, open the installed copy. On a new installation, <strong>Set Up Flowlight</strong>
+        guides you through the Network Extension and optional HTTPS inspection. Finish or skip each step; closing the window keeps
+        setup pending. To reopen it, choose <strong>Help › Set Up Flowlight</strong>.</p>
+      <p>Flowlight uses the nettop sampler while the Network Extension is not enabled. The ↓↑ figures in your menu bar are live download and upload rates.</p>
 
       <h2 id="hostnames">Hostnames: the one-time setup</h2>
       <p>By default macOS only tells Flowlight the IP address each app talks to. To show real hostnames, Flowlight reads two
         things from network packets: DNS answers, and the server name a client asks for when it opens an HTTPS connection (TLS SNI).
         A filter in the kernel drops every other packet before Flowlight sees it, and packet contents are never stored.</p>
-      <p>macOS only lets administrators read packets, so the <strong>Name Your Traffic</strong> window asks for your password once. It installs
+      <p>The Network Extension can name connections without this extra setup. If you use the sampler and want more hostnames,
+        enable optional packet capture in <strong>Sources › Collector</strong>. macOS asks for an administrator password to install
         <code>/Library/LaunchDaemons/com.flowlight.bpf-access.plist</code>, which gives the <code>access_bpf</code> group read access to
-        <code>/dev/bpf*</code> at each boot, the same approach Wireshark uses. Remove it any time from <strong>Sources › Collector › Remove Packet Capture Access</strong>.</p>
+        <code>/dev/bpf*</code> at each boot, the same approach Wireshark uses. Remove it from the same screen.</p>
       <p><strong>Identify network owners</strong> labels traffic with no hostname by who operates the address
         (<em>Cloudflare, Inc. · AS13335</em>). It's on by default and sends those public IP addresses (never private ones) to Team Cymru's
         DNS service. Turn it off in <strong>Sources › Collector</strong>.</p>
@@ -294,8 +298,10 @@ open build/Build/Products/Release/Flowlight.app</pre>
         easiest to quietly leave out.</p>
 
       <h2 id="inspection">HTTPS inspection (optional)</h2>
-      <p>Off by default. When you turn it on in <strong>Inspect</strong>, Flowlight runs a local proxy on <code>127.0.0.1:8877</code> with its own
-        certificate authority, created on your Mac. For apps you route through it, it decrypts HTTPS and shows each request and response:
+      <p>Inspection starts only if you turn it on and approve the macOS prompts in first-launch setup or <strong>Inspect</strong>.
+        New installations preselect <strong>Every app that uses the proxy</strong> instead of AI agents only. Flowlight runs a local
+        proxy on <code>127.0.0.1:8877</code> with its own certificate authority, created on your Mac. It decrypts supported HTTPS traffic
+        routed through that proxy and shows each request and response:
         headers, bodies, status and timing. From an AI agent's model responses it reads every <strong>tool call</strong> the model asked for
         (Anthropic, OpenAI Chat and Responses, Gemini, and MCP <code>tools/call</code> requests) and the result the agent sent back, and it
         links each request a tool makes back to the call that caused it: curl's request to <em>paste.example</em> shows
@@ -540,10 +546,10 @@ open build/Build/Products/Release/Flowlight.app</pre>
       <p><strong>Sources</strong> uses the same focused segmented navigation as Policies: <strong>Collector</strong>,
         <strong>Devices</strong>, and <strong>Coverage</strong>. Status notices, Ask answers, restored windows, and deep links select the
         exact segment while shared health and remediation context remains available across all three.</p>
-      <p>Flowlight records traffic one of two ways, chosen under <strong>Sources › Collector</strong>. They differ in what they can miss, which is worth
-        understanding before you rely on either.</p>
+      <p>Flowlight records traffic one of two ways, chosen under <strong>Sources › Collector</strong>. New installations prefer the Network
+        Extension and use the sampler until macOS enables it. Upgrading does not change your saved collector.</p>
       <table>
-        <tr><th></th><th>nettop sampler (default)</th><th>Network Extension</th></tr>
+        <tr><th></th><th>nettop sampler</th><th>Network Extension</th></tr>
         <tr><td>Needs</td><td>Nothing</td><td>Installing a system extension, and your approval</td></tr>
         <tr><td>How it sees traffic</td><td>Reads running totals once a second and records the difference</td><td>macOS calls it as each connection is made</td></tr>
         <tr><td>Long transfers</td><td>Counted exactly, however bursty</td><td>Counted</td></tr>
@@ -677,7 +683,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
         <dd>Only because you pointed it at a project folder inside one of them. By default Flowlight reads agent configuration from the folders in
           your home folder and never touches those three.</dd>
         <dt><strong>Does Flowlight see all my traffic, or does it miss some?</strong></dt>
-        <dd>It depends which capture engine you use, and the difference is not subtle. The default sampler reads macOS's running
+        <dd>It depends which capture engine you use, and the difference is not subtle. The nettop sampler reads macOS's running
           byte counters once a second and records the change, so a long transfer is counted exactly — but a connection that opens and
           closes between two readings never appears at all. The Network Extension is called by macOS as each connection is made, so
           even a five-millisecond request is recorded. If you're watching an AI agent that fires many short requests, install the

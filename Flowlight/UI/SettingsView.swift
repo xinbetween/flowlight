@@ -460,6 +460,11 @@ private struct NotificationSettingsRow: View {
         }
         if authorization == .denied {
             Button(L("Open System Settings")) { Notifier.openSystemNotificationSettings() }
+        } else if enabled && authorization == .notRequested {
+            Button(L("Allow")) {
+                Task { authorization = await Notifier.requestAuthorizationAndWait() }
+            }
+            .accessibilityIdentifier("settings.notifications.allow")
         }
     }
 

@@ -44,7 +44,7 @@ struct CaptureView: View {
     /// The dot beside the status line. Three states, because there are three: nothing arriving, arriving from the
     /// source that was chosen, and arriving from the one that stepped in when that source gave up.
     private var statusColor: Color {
-        if monitor.extensionFellBack { return .yellow }
+        if monitor.usingSamplerFallback { return .yellow }
         return liveState.isReceiving ? FL.good : FL.warning
     }
 
@@ -162,7 +162,7 @@ struct CaptureView: View {
     }
 
     private var statusHeadline: String {
-        if monitor.extensionFellBack { return L("Arriving from nettop, not the extension") }
+        if monitor.usingSamplerFallback && liveState.isReceiving { return L("Arriving from nettop, not the extension") }
         if liveState.isReceiving { return L("Data is arriving") }
         return L("Nothing is arriving")
     }
@@ -481,67 +481,215 @@ private func captureToggleHeader(_ title: String, _ detail: String, isOn: Bindin
     }
 }
 
-/// Shown once on first launch when packet capture has not been set up.
-struct CaptureOnboardingView: View {
-    @EnvironmentObject var monitor: TrafficMonitor
-    @AppStorage(AnomalySettings.Keys.ownerLookup) private var ownerLookup = true
-    @State private var working = false
-    @State private var message: String?
+struct InstallSetupProgress {
+    enum Step: Hashable { case filter, inspection }
+    var skipped: Set<Step> = []
+
+    func canFinish(installed: Bool, filter: Bool, inspection: Bool) -> Bool {
+        installed && (filter || skipped.contains(.filter)) && (inspection || skipped.contains(.inspection))
+    }
+}
+
+struct InstallSetupView: View {
+    @EnvironmentObject private var monitor: TrafficMonitor
+    @EnvironmentObject private var extensionManager: ExtensionManager
+    @Environment(\.dismissWindow) private var dismissWindow
+    @ObservedObject var inspection: InspectionController
+    @State private var confirmInspection = false
+    @State private var checkingInspection = false
+    @State private var progress = InstallSetupProgress()
+
+    private var installed: Bool { extensionManager.isInApplications }
+    private var filterEnabled: Bool { installed && extensionManager.hasEntitlement && extensionManager.state == .enabled }
+    private var inspectionScope: InspectionController.Scope { DemoData.isEnabled ? .all : inspection.scope }
+    private var inspectionReady: Bool {
+        inspection.enabled && inspection.running && inspection.trusted && inspection.systemProxyOn && inspection.diagnosisIsGood
+    }
+    private var canFinish: Bool {
+        progress.canFinish(installed: installed, filter: filterEnabled || !extensionManager.hasEntitlement,
+                           inspection: inspectionReady)
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 14) {
-                Image(systemName: "network.badge.shield.half.filled")
-                    .font(.system(size: 38)).foregroundStyle(FL.accent)
+                Image(nsImage: NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath))
+                    .resizable().frame(width: 52, height: 52)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(L("See which sites your apps talk to")).font(.title2.bold())
-                    Text(L("Without this, most traffic shows only an IP address or network owner."))
+                    Text(L("Set Up Flowlight")).font(.title2.bold())
+                    Text(L("Review these settings to finish your installation."))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-
-            VStack(alignment: .leading, spacing: 10) {
-                point("text.magnifyingglass", L("Flowlight reads DNS answers and TLS server names on your primary network interface to name connections."))
-                point("lock.shield", L("Packet contents are never stored or sent anywhere. Only hostnames are kept."))
-                point("key", L("macOS only lets administrators read packets, so this asks for your password once. You can remove it any time in Sources › Collector."))
-            }
-
-            Toggle(isOn: $ownerLookup) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L("Identify network owners when no hostname is available"))
-                    Text(L("On by default. Sends public destination IPs to Team Cymru's DNS service. Turn off to keep these lookups on your Mac."))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-
-            if let message { Text(message).font(.callout).foregroundStyle(.secondary) }
-
-            HStack {
-                Button(L("Not Now")) { monitor.dismissCaptureOnboarding() }
-                    .keyboardShortcut(.cancelAction)
-                Spacer()
-                if working { ProgressView().controlSize(.small) }
-                Button(L("Enable Hostnames…")) {
-                    working = true
-                    DispatchQueue.main.async {
-                        message = monitor.performCaptureSetup(.install)
-                        working = false
-                        if case .running = monitor.captureState { monitor.dismissCaptureOnboarding() }
+            VStack(spacing: 0) {
+                setupRow("shield.lefthalf.filled", title: L("Network Extension"),
+                         detail: extensionManager.hasEntitlement
+                            ? L("Preferred for monitoring and required to block connections. The sampler works until you approve it.")
+                            : L("This build uses the nettop sampler. To enable the Network Extension, install a signed, notarized Flowlight build with the Network Extension entitlement."),
+                         status: stepStatus(.filter, complete: filterEnabled, status: filterStatus), complete: filterEnabled) {
+                    if installed, extensionManager.hasEntitlement, !filterEnabled {
+                        stepActions(.filter, canSkip: extensionManager.state != .installing) { filterAction }
+                    } else {
+                        filterAction
                     }
                 }
+                Divider().padding(.leading, 50)
+                setupRow("lock.open.display", title: L("HTTPS inspection"),
+                         detail: L("Review supported HTTPS requests and responses. Scope: %@.", inspectionScope.title),
+                         status: stepStatus(.inspection, complete: inspectionReady, status: inspectionStatus), complete: inspectionReady) {
+                    if installed, !inspectionReady {
+                        stepActions(.inspection, canSkip: !inspection.working) { inspectionAction }
+                    }
+                }
+            }
+            .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
+            HStack(alignment: .center) {
+                if !canFinish {
+                    Text(L("Finish or skip each step before continuing.")).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button(L("Continue")) {
+                    if !DemoData.isEnabled, !FlowlightApp.runningTests { InstallSetupOffer.complete(defaults: .standard) }
+                    dismissWindow(id: "install-setup")
+                }
                 .keyboardShortcut(.defaultAction)
-                .disabled(working)
+                .buttonStyle(.borderedProminent)
+                .disabled(!canFinish)
+                .accessibilityIdentifier("install-setup.continue")
             }
         }
         .padding(24)
-        .frame(width: 480)
+        .frame(width: 600)
+        .confirmationDialog(L("Turn on HTTPS inspection"), isPresented: $confirmInspection) {
+            Button(L("Turn on HTTPS inspection")) {
+                guard inspection.policyStateReady, !inspection.working else { return }
+                inspection.setEnabled(true)
+            }
+            Button(L("Cancel"), role: .cancel) {}
+        } message: {
+            Text(L("macOS asks you to trust a local certificate and approve changes to network proxy settings. Flowlight can then read and record supported requests and responses on this Mac. Scope: %@.", inspectionScope.title))
+        }
+        .task(id: inspection.running) {
+            if !DemoData.isEnabled, !FlowlightApp.runningTests, inspection.running, inspection.enabled, !inspection.working {
+                await inspection.checkSetup()
+            }
+        }
+        .task {
+            guard !DemoData.isEnabled, !FlowlightApp.runningTests else { return }
+            extensionManager.refresh()
+        }
     }
 
-    private func point(_ icon: String, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: icon).frame(width: 20).foregroundStyle(.secondary)
-            Text(text).fixedSize(horizontal: false, vertical: true)
+    private func stepStatus(_ step: InstallSetupProgress.Step, complete: Bool, status: String) -> String {
+        !complete && progress.skipped.contains(step) ? L("Skipped") : status
+    }
+
+    private func stepActions<Action: View>(_ step: InstallSetupProgress.Step, canSkip: Bool,
+                                           @ViewBuilder action: () -> Action) -> some View {
+        VStack(alignment: .trailing, spacing: 5) {
+            if progress.skipped.contains(step) {
+                Button(L("Set Up")) { progress.skipped.remove(step) }
+            } else {
+                action()
+                if canSkip {
+                    Button(L("Not Now")) { progress.skipped.insert(step) }
+                        .buttonStyle(.borderless)
+                        .accessibilityIdentifier("install-setup.\(step).skip")
+                }
+            }
         }
+    }
+
+    private var inspectionStatus: String {
+        if !installed { return L("Open from Applications first") }
+        if inspection.working { return L("Waiting for your password…") }
+        if checkingInspection { return L("Checking…") }
+        if inspectionReady { return L("Active") }
+        if let error = inspection.lastError { return error }
+        if inspection.enabled, let diagnosis = inspection.diagnosis, !inspection.diagnosisIsGood { return diagnosis }
+        if !inspection.policyStateReady && !DemoData.isEnabled {
+            return L("Waiting for network policies to load…")
+        }
+        return inspection.enabled ? L("Not verified") : L("Off")
+    }
+
+    @ViewBuilder private var inspectionAction: some View {
+        if !DemoData.isEnabled {
+            if inspection.working || checkingInspection {
+                ProgressView().controlSize(.small)
+            } else if inspection.enabled {
+                Button(L("Check Setup")) {
+                    checkingInspection = true
+                    Task {
+                        await inspection.checkSetup()
+                        checkingInspection = false
+                    }
+                }
+            } else {
+                Button(L("Turn on HTTPS inspection")) { confirmInspection = true }
+                    .disabled(!inspection.policyStateReady)
+            }
+        }
+    }
+
+    private var filterStatus: String {
+        if !extensionManager.hasEntitlement { return L("Unavailable in this build") }
+        if !extensionManager.isInApplications { return L("Open from Applications first") }
+        if extensionManager.state == .unknown { return L("Checking…") }
+        return extensionManager.state.label
+    }
+
+    @ViewBuilder private var filterAction: some View {
+        if !DemoData.isEnabled, extensionManager.hasEntitlement, extensionManager.isInApplications {
+            switch extensionManager.state {
+            case .awaitingApproval:
+                Button(L("Open System Settings")) {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+            case .enabled:
+                if monitor.mode != .networkExtension {
+                    Button(L("Use for Capture")) { monitor.setMode(.networkExtension) }
+                }
+            case .notInstalled, .disabled, .failed:
+                Button(L("Install & Enable Filter")) { [weak monitor] in
+                    guard let monitor else { return }
+                    let wasWaitingForSetup = monitor.waitingForFilterSetup
+                    extensionManager.activate { [weak monitor] in
+                        monitor?.filterActivationCompleted(wasWaitingForSetup: wasWaitingForSetup)
+                    }
+                }
+            case .unknown, .installing:
+                ProgressView().controlSize(.small)
+            case .needsReboot:
+                EmptyView()
+            }
+        }
+    }
+
+    private func setupRow<Action: View>(_ icon: String, title: String, detail: String, status: String,
+                                        complete: Bool, @ViewBuilder action: () -> Action) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            CaptureGlyph(symbol: icon, tint: FL.accent)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.body.weight(.semibold))
+                Text(detail).font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Label(status, systemImage: complete ? "checkmark.circle.fill" : "circle.dotted")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(complete ? FL.good : .secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            action()
+                .fixedSize()
+                .controlSize(.small)
+                .padding(.top, 2)
+        }
+        .padding(12)
     }
 }
