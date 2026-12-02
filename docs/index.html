@@ -157,7 +157,7 @@
         <p class="lede">Follow the execution flow, find a recorded command such as <code>npm run build</code>, and review messages, tool calls, and results. Open retained activity in History or Inspect directly from the step.</p>
       </div>
       <figure class="detail-shot">
-        <div class="frame"><img src="assets/screenshots/session-replay.png?v=71e1d800" width="1000" height="712" loading="lazy"
+        <div class="frame"><img src="assets/screenshots/session-replay.png?v=5d48ddf4" width="1600" height="994" loading="lazy"
           alt="Codex Session Replay shows a color-coded execution flow, the selected assistant response, and links to nearby records in History and Inspect."></div>
         <figcaption>A synthetic Codex session. Replay reads approved recordings locally. Nearby links show activity for the same agent around the selected step.</figcaption>
       </figure>
@@ -167,7 +167,7 @@
 
   <section class="shot" aria-label="Screenshot">
     <div class="wrap">
-      <div class="frame"><img src="assets/screenshots/always-monitor.png?v=65e4cdc7" width="1600" height="994" loading="lazy"
+      <div class="frame"><img src="assets/screenshots/always-monitor.png?v=dd8a4cb3" width="1600" height="994" loading="lazy"
         alt="The AI Agents view offering to always monitor Windsurf, and confirming Flowlight is keeping Claude Code and Cursor routed through it on every launch, each with a one-click Stop Monitoring."></div>
       <p class="caption">Always monitor an agent: Flowlight writes the proxy into the agent's own settings so it routes through on every launch, and says what it's keeping — stop any of it in a click. Shown with demo data.</p>
     </div>
@@ -211,23 +211,23 @@
         </div>
         <div class="showcase-panels">
           <figure id="showcase-agents">
-            <div class="frame"><img src="assets/screenshots/agents.png?v=8c6c9382" width="1600" height="994" loading="lazy" alt="Agent traffic grouped by model provider and other destinations, with flags for unusual activity."></div>
+            <div class="frame"><img src="assets/screenshots/agents.png?v=7debbb94" width="1600" height="994" loading="lazy" alt="Agent traffic grouped by model provider and other destinations, with flags for unusual activity."></div>
             <figcaption>See the providers and other destinations Flowlight observed for each agent. Risk badges flag activity such as a large upload or a connection to a raw IP.</figcaption>
           </figure>
           <figure id="showcase-inspect">
-            <div class="frame"><img src="assets/screenshots/inspect.png?v=4aa45e9e" width="1600" height="994" loading="lazy" alt="Inspect shows recorded requests from applications routed through the local proxy."></div>
+            <div class="frame"><img src="assets/screenshots/inspect.png?v=497a34e3" width="1600" height="994" loading="lazy" alt="Inspect shows recorded requests from applications routed through the local proxy."></div>
             <figcaption>Review requests from apps you route through the local HTTPS proxy. When Flowlight can link a request to a tool call, you can follow that link.</figcaption>
           </figure>
           <figure id="showcase-connections">
-            <div class="frame"><img src="assets/screenshots/visualize.png?v=fa9c7aa8" width="1600" height="994" loading="lazy" alt="A connection map traces observed traffic from agents and tools through gateways to providers and other destinations."></div>
+            <div class="frame"><img src="assets/screenshots/visualize.png?v=5380e59f" width="1600" height="994" loading="lazy" alt="A connection map traces observed traffic from agents and tools through gateways to providers and other destinations."></div>
             <figcaption>Trace observed paths through agents, tools, and gateways. Wider ribbons represent more bytes in the selected period.</figcaption>
           </figure>
           <figure id="showcase-alerts">
-            <div class="frame"><img src="assets/screenshots/alerts.png?v=2e8e73d6" width="1600" height="994" loading="lazy" alt="Alerts lists unusual traffic and the apps and destinations involved."></div>
+            <div class="frame"><img src="assets/screenshots/alerts.png?v=9b8e0f34" width="1600" height="994" loading="lazy" alt="Alerts lists unusual traffic and the apps and destinations involved."></div>
             <figcaption>See which app, destination, and threshold triggered an alert. Review unusual uploads, SMTP activity, and other traffic that matches your alert settings.</figcaption>
           </figure>
           <figure id="showcase-history">
-            <div class="frame"><img src="assets/screenshots/reports.png?v=cbcfc7df" width="1600" height="994" loading="lazy" alt="History shows a traffic timeline and breakdown for the selected range."></div>
+            <div class="frame"><img src="assets/screenshots/reports.png?v=c1b20906" width="1600" height="994" loading="lazy" alt="History shows a traffic timeline and breakdown for the selected range."></div>
             <figcaption>Group retained traffic by app, destination, or IP. Set a time range, inspect a spike, or save the breakdown to a local CSV.</figcaption>
           </figure>
         </div>
@@ -244,10 +244,10 @@
         <p class="lede">Flowlight checks supported agent settings locally without running tools. It also compares observed software versions with a signed advisory catalog.</p>
       </div>
       <div class="screens">
-        <figure><div class="frame"><img src="assets/screenshots/advisories-agent.png?v=7f6e0275" width="1600" height="994" loading="lazy"
+        <figure><div class="frame"><img src="assets/screenshots/advisories-agent.png?v=699182ce" width="1600" height="994" loading="lazy"
           alt="Agent settings findings with severity and the affected setting."></div>
           <figcaption>Agent. Review configuration findings and see which settings Flowlight inspected.</figcaption></figure>
-        <figure><div class="frame"><img src="assets/screenshots/advisories-software.png?v=08b56d2b" width="1600" height="994" loading="lazy"
+        <figure><div class="frame"><img src="assets/screenshots/advisories-software.png?v=fc4fa1d2" width="1600" height="994" loading="lazy"
           alt="Software inventory with version evidence and advisory match status."></div>
           <figcaption>Software. See what was inventoried, how versions were identified, and which entries match a known advisory.</figcaption></figure>
       </div>
@@ -481,16 +481,16 @@
           Mac. Start an agent from an inspected Terminal and supported HTTP traffic from the agent and its tools is decrypted, with tool calls the
           model asked for and the results that went back.</p>
       </div>
-      <figure class="detail-shot"><div class="frame"><img src="assets/screenshots/inspect.png?v=4aa45e9e" width="1600" height="994" loading="lazy"
+      <figure class="detail-shot"><div class="frame"><img src="assets/screenshots/inspect.png?v=497a34e3" width="1600" height="994" loading="lazy"
         alt="Flowlight's Inspect view: a list of decrypted Claude Code requests with their tool calls, and the detail of curl's upload to paste.example, made by the Bash tool call that ran it, with the uploaded notes in the request body"></div>
         <figcaption><b>Where did my notes go?</b> curl's upload to paste.example, traced to the Bash command the model asked for, with the
           body it sent.</figcaption></figure>
       <div class="screens" style="margin-top:32px">
-        <figure><div class="frame"><img src="assets/screenshots/agent-tools.png?v=180dabea" width="1600" height="712" loading="lazy"
+        <figure><div class="frame"><img src="assets/screenshots/agent-tools.png?v=d066d2a7" width="1600" height="712" loading="lazy"
           alt="The Tools tab for Claude Code: Bash, Read and two MCP tools with descriptions and how often the model called each"></div>
           <figcaption><b>Every tool an agent offers the model.</b> Agents declare their tools on each turn, so Flowlight lists them all, with the
             ones the model actually used and the ones it never touched.</figcaption></figure>
-        <figure><div class="frame"><img src="assets/screenshots/mcp-servers.png?v=63ef133b" width="1600" height="712" loading="lazy"
+        <figure><div class="frame"><img src="assets/screenshots/mcp-servers.png?v=8131a353" width="1600" height="712" loading="lazy"
           alt="The MCP servers tab for Codex: a sentry server marked via provider, its URL, approval set to never, allowed tools and the tools it offers"></div>
           <figcaption><b>Including the ones you can't see on the wire.</b> When an agent asks the provider to connect to an MCP server, that traffic
             never reaches your Mac. Its request does, so the server, its URL, its approval setting and its tools still show up.</figcaption></figure>
@@ -536,7 +536,7 @@
 
   <section class="band" id="agent-detail" aria-label="Agent detail screenshot">
     <div class="wrap">
-      <figure class="detail-shot"><div class="frame"><img src="assets/screenshots/agent-detail.png?v=5b86937b" width="1600" height="994" loading="lazy"
+      <figure class="detail-shot"><div class="frame"><img src="assets/screenshots/agent-detail.png?v=ca29d4d4" width="1600" height="994" loading="lazy"
         alt="Claude Code's detail in Flowlight: Tools and MCP servers with call counts and one failure, an allowlist, and the Tool calls tab listing a failed git push, a curl upload to paste.example with its response and request, npm install, a GitHub issue, a docs search and a file read, each with its result"></div>
         <figcaption><b>One agent, every tool call.</b> Traffic from the git, curl and MCP servers Claude Code started counts as Claude Code's.
           With HTTPS inspection on, the <em>Tool calls</em> tab shows what the model asked for, what came back, and the requests each tool made:
@@ -546,10 +546,10 @@
 
   <section class="band" aria-label="More screenshots">
     <div class="wrap screens">
-      <figure><div class="frame"><img src="assets/screenshots/reports.png?v=cbcfc7df" width="1600" height="994" loading="lazy"
+      <figure><div class="frame"><img src="assets/screenshots/reports.png?v=c1b20906" width="1600" height="994" loading="lazy"
         alt="History view with hourly received and sent bars and donut charts of apps, destinations and protocols"></div>
         <figcaption><b>History.</b> Preset ranges, a draggable navigator, three groupings, and charts that stay readable with hundreds of apps.</figcaption></figure>
-      <figure><div class="frame"><img src="assets/screenshots/alerts.png?v=2e8e73d6" width="1600" height="994" loading="lazy"
+      <figure><div class="frame"><img src="assets/screenshots/alerts.png?v=9b8e0f34" width="1600" height="994" loading="lazy"
         alt="Alerts view listing agent exfiltration, email, FTP, while-away and traffic spike alerts"></div>
         <figcaption><b>Alerts.</b> Each one names the app, the destination and the number that tripped it.</figcaption></figure>
     </div>
