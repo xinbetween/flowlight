@@ -249,7 +249,8 @@ final class TrafficMonitor: ObservableObject {
          liveRulePacks: LiveRulePacks = LiveRulePacks(),
          captureDefaults: UserDefaults = .standard,
          waitForFilterSetup: Bool = false,
-         isExtensionEntitled: Bool = ExtensionManager.isEntitled) {
+         isExtensionEntitled: Bool? = nil) {
+        let isExtensionEntitled = isExtensionEntitled ?? ExtensionManager.isEntitled
         AnomalySettings.registerDefaults()
         LocalRiskSettings.registerDefaults()
         InspectionBudget.registerDefaults()
