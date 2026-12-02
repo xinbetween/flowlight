@@ -310,6 +310,8 @@ struct VisualizeView: View {
     @State private var resolvedGateways: [ResolvedAgentGateway] = []
     @State private var completeSnapshot = TrafficGraphSnapshot.empty
     @State private var mapSnapshot = TrafficGraphSnapshot.empty
+    @State private var startIndex = TrafficGraphStartIndex()
+    @State private var startLanes: [TrafficGraphEdgeID: TrafficGraphStartLanes] = [:]
     @State private var expandedGroupIDs: Set<TrafficGraphNodeID> = []
     @State private var expandedEdgeGroupIDs: Set<TrafficGraphEdgeID> = []
     @State private var listVisibleCount = TrafficGraphListPager.pageSize
@@ -564,8 +566,10 @@ struct VisualizeView: View {
                 selectedNode: $selectedNode,
                 selectedEdge: $selectedEdge,
                 reduceMotion: reduceMotion || Motion.isStaticFixture,
+                startLanes: startLanes,
                 onToggleGroup: expandGroup
             )
+            .onReceive(monitor.connectionStartFrames) { updateStartLanes(from: $0) }
             .frame(minWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
             TrafficGraphInspector(
                 selection: selection,
@@ -629,6 +633,13 @@ struct VisualizeView: View {
         rebuildID = UUID()
         completeSnapshot = .empty
         mapSnapshot = .empty
+        startIndex = TrafficGraphStartIndex()
+        startLanes = [:]
+    }
+
+    private func updateStartLanes(from starts: [TrafficRecord]) {
+        let lanes = startIndex.lanes(for: starts)
+        if startLanes != lanes { startLanes = lanes }
     }
 
     @MainActor
@@ -687,6 +698,8 @@ struct VisualizeView: View {
             loadedID = requestID
             completeSnapshot = .empty
             mapSnapshot = .empty
+            startIndex = TrafficGraphStartIndex()
+            startLanes = [:]
             loading = false
             monitor.lastError = error.localizedDescription
         }
@@ -711,7 +724,7 @@ struct VisualizeView: View {
             destinations: selectedDestinations
         )
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let built = await Task.detached(priority: .userInitiated) {
+        let (built, motionIndex) = await Task.detached(priority: .userInitiated) {
             let gatewayRows = LocalGatewaySupportLegReconciler.partition(
                 source,
                 gateways: resolvedGateways
@@ -730,9 +743,10 @@ struct VisualizeView: View {
                 query: query,
                 focus: focusScope
             )
+            let built: TrafficGraphBuild
             switch mode {
             case .traffic:
-                return TrafficGraphBuilder.buildForPresentation(
+                built = TrafficGraphBuilder.buildForPresentation(
                     rows: visibleRows,
                     blockedAttempts: visibleEnforcement,
                     endpointQuery: endpointQuery,
@@ -741,7 +755,7 @@ struct VisualizeView: View {
                 )
             case .ai:
                 let scopedGateways = gatewayScope.gateways
-                return AITrafficGraphBuilder.buildForPresentation(
+                built = AITrafficGraphBuilder.buildForPresentation(
                     rows: gatewayRows.observed,
                     visibleRows: visibleRows,
                     lineageRows: gatewayRows.support,
@@ -756,6 +770,8 @@ struct VisualizeView: View {
                     expandedEdgeGroupIDs: expandedEdgeGroupIDs
                 )
             }
+            let index = TrafficGraphStartIndex(complete: built.complete, map: built.map, includesAgentIdentity: mode == .ai)
+            return (built, index)
         }.value
         guard ConnectionsRenderPolicy.canCommit(
             requestID: requestID,
@@ -779,6 +795,8 @@ struct VisualizeView: View {
         }
         completeSnapshot = built.complete
         mapSnapshot = built.map
+        startIndex = motionIndex
+        updateStartLanes(from: monitor.currentConnectionStarts)
         sourceOptions = built.sourceOptions
         destinationOptions = built.destinationOptions
         let selectionSnapshot = presentation == .map ? built.map : built.complete
@@ -1043,6 +1061,7 @@ struct TrafficGraphCanvas: View {
     @Binding var selectedNode: TrafficGraphNodeID?
     @Binding var selectedEdge: TrafficGraphEdgeID?
     var reduceMotion: Bool
+    var startLanes: [TrafficGraphEdgeID: TrafficGraphStartLanes]? = nil
     var onToggleGroup: (TrafficGraphNodeID) -> Void
     @State private var hoveredNode: TrafficGraphNodeID?
     @State private var hoveredEdge: TrafficGraphEdgeID?
@@ -1380,12 +1399,15 @@ struct TrafficGraphCanvas: View {
         _ layout: TrafficGraphLayoutSnapshot,
         visible: TrafficGraphVisibleRegion
     ) -> some View {
+        let drawableEdges = reduceMotion || startLanes?.isEmpty == true ? []
+            : snapshot.edges.filter { layout.edgeCurves[$0.id] != nil && isEdgeRelated($0) }
         let activeEdgeIDs = TrafficGraphMotionPolicy.activeEdgeIDs(
-            edges: snapshot.edges,
+            edges: drawableEdges,
             visibleEdgeIDs: visible.edgeIDs,
             selectedNode: selectedNode,
             selectedEdge: selectedEdge,
-            hoveredEdge: hoveredEdge
+            hoveredEdge: hoveredEdge,
+            startLanes: startLanes
         )
         if TrafficGraphMotionPolicy.animatesFlow(
             reduceMotion: reduceMotion,
@@ -1395,8 +1417,7 @@ struct TrafficGraphCanvas: View {
             let edgeSpeeds = TrafficGraphFlowDash.speeds(for: activeEdgeIDs)
             let laneGeometry = Dictionary(uniqueKeysWithValues: snapshot.edges.compactMap {
                 edge -> (TrafficGraphEdgeID, TrafficGraphAnimatedLaneGeometry)? in
-                guard active.contains(edge.id), isEdgeRelated(edge),
-                      let curve = layout.edgeCurves[edge.id],
+                guard active.contains(edge.id), let curve = layout.edgeCurves[edge.id],
                       let width = layout.edgeWidths[edge.id] else { return nil }
                 let lanes = TrafficGraphFlowDash.lanes(
                     counters: edge.displayedCounters,
@@ -1414,13 +1435,14 @@ struct TrafficGraphCanvas: View {
                     preferredWidth: TrafficGraphFlowDash.strokeWidth,
                     laneWidth: lanes.received.width
                 )
+                let starts = startLanes?[edge.id] ?? [.sent, .received]
                 return (
                     edge.id,
                     TrafficGraphAnimatedLaneGeometry(
-                        sentPath: lanes.sent.width > 0
+                        sentPath: lanes.sent.width > 0 && starts.contains(.sent)
                             ? path(curve.offset(by: sentPaint.offset))
                             : nil,
-                        receivedPath: lanes.received.width > 0
+                        receivedPath: lanes.received.width > 0 && starts.contains(.received)
                             ? path(curve.offset(by: receivedPaint.offset))
                             : nil,
                         sentWidth: sentPaint.width,

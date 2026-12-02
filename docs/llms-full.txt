@@ -1812,6 +1812,8 @@ December 2, 2026Latest
 
  Distinguish roles at a glance. The Replay diagrams, Connections map, and AI Agents Activity flow share role colors and selection outlines. Traffic ribbons show received and sent volume.
 
+ See when connections start. Connections pulses in the directions where Flowlight first observes traffic on a new connection.
+
  0.19.7
 December 2, 2026
 
