@@ -107,7 +107,7 @@ Documentation
 
  Using Flowlight
 
- Everything from the first launch to tuning the agent rules. Flowlight 0.19.5, macOS 15 or later.
+ Everything from the first launch to tuning the agent rules. Flowlight 0.19.6, macOS 15 or later.
 
  On this page
 
@@ -179,7 +179,11 @@ open build/Build/Products/Release/Flowlight.app
  it yourself: spctl -a -vvv /Applications/Flowlight.app should answer Notarized Developer ID.
  Versions up to 0.1.5 were unsigned; those need System Settings › Privacy & Security › Open Anyway once.
 
- Traffic starts appearing within a second. The ↓↑ figures in your menu bar are live download and upload rates.
+ After copying Flowlight to Applications, open the installed copy. On a new installation, Set Up Flowlight
+ guides you through the Network Extension and optional HTTPS inspection. Finish or skip each step; closing the window keeps
+ setup pending. To reopen it, choose Help › Set Up Flowlight.
+
+ Flowlight uses the nettop sampler while the Network Extension is not enabled. The ↓↑ figures in your menu bar are live download and upload rates.
 
  Hostnames: the one-time setup
 
@@ -187,9 +191,10 @@ open build/Build/Products/Release/Flowlight.app
  things from network packets: DNS answers, and the server name a client asks for when it opens an HTTPS connection (TLS SNI).
  A filter in the kernel drops every other packet before Flowlight sees it, and packet contents are never stored.
 
- macOS only lets administrators read packets, so the Name Your Traffic window asks for your password once. It installs
+ The Network Extension can name connections without this extra setup. If you use the sampler and want more hostnames,
+ enable optional packet capture in Sources › Collector. macOS asks for an administrator password to install
  /Library/LaunchDaemons/com.flowlight.bpf-access.plist, which gives the access_bpf group read access to
- /dev/bpf* at each boot, the same approach Wireshark uses. Remove it any time from Sources › Collector › Remove Packet Capture Access.
+ /dev/bpf* at each boot, the same approach Wireshark uses. Remove it from the same screen.
 
  Identify network owners labels traffic with no hostname by who operates the address
  (Cloudflare, Inc. · AS13335). It's on by default and sends those public IP addresses (never private ones) to Team Cymru's
@@ -460,8 +465,10 @@ open build/Build/Products/Release/Flowlight.app
 
  HTTPS inspection (optional)
 
- Off by default. When you turn it on in Inspect, Flowlight runs a local proxy on 127.0.0.1:8877 with its own
- certificate authority, created on your Mac. For apps you route through it, it decrypts HTTPS and shows each request and response:
+ Inspection starts only if you turn it on and approve the macOS prompts in first-launch setup or Inspect.
+ New installations preselect Every app that uses the proxy instead of AI agents only. Flowlight runs a local
+ proxy on 127.0.0.1:8877 with its own certificate authority, created on your Mac. It decrypts supported HTTPS traffic
+ routed through that proxy and shows each request and response:
  headers, bodies, status and timing. From an AI agent's model responses it reads every tool call the model asked for
  (Anthropic, OpenAI Chat and Responses, Gemini, and MCP tools/call requests) and the result the agent sent back, and it
  links each request a tool makes back to the call that caused it: curl's request to paste.example shows
@@ -756,10 +763,10 @@ open build/Build/Products/Release/Flowlight.app
  Devices, and Coverage. Status notices, Ask answers, restored windows, and deep links select the
  exact segment while shared health and remediation context remains available across all three.
 
- Flowlight records traffic one of two ways, chosen under Sources › Collector. They differ in what they can miss, which is worth
- understanding before you rely on either.
+ Flowlight records traffic one of two ways, chosen under Sources › Collector. New installations prefer the Network
+ Extension and use the sampler until macOS enables it. Upgrading does not change your saved collector.
 
- nettop sampler (default)Network Extension
+ nettop samplerNetwork Extension
 
  NeedsNothingInstalling a system extension, and your approval
 
@@ -928,7 +935,7 @@ open build/Build/Products/Release/Flowlight.app
  Only because you pointed it at a project folder inside one of them. By default Flowlight reads agent configuration from the folders in
  your home folder and never touches those three.
  Does Flowlight see all my traffic, or does it miss some?
- It depends which capture engine you use, and the difference is not subtle. The default sampler reads macOS's running
+ It depends which capture engine you use, and the difference is not subtle. The nettop sampler reads macOS's running
  byte counters once a second and records the change, so a long transfer is counted exactly — but a connection that opens and
  closes between two readings never appears at all. The Network Extension is called by macOS as each connection is made, so
  even a five-millisecond request is recorded. If you're watching an AI agent that fires many short requests, install the
@@ -998,7 +1005,7 @@ Open-source network intelligence · macOS 15+ · GPL-3.0 · No usage telemetry
 
  brew install --cask xinbetween/tap/flowlightCopy
 
- Apple notarizedLocal SQLiteUniversalv0.19.5
+ Apple notarizedLocal SQLiteUniversalv0.19.6
 
  connectionslive
 
@@ -1792,8 +1799,17 @@ Releases
 
  Downloads, checksums and full notes for each version are on GitHub Releases.
 
+ 0.19.6
+December 1, 2026Latest
+
+ Finish setup on first launch. Open Flowlight from Applications to set up the Network Extension and optional HTTPS inspection. Complete or skip each step; you can reopen setup from the Help menu.
+
+ Start monitoring before approval. New installs prefer the Network Extension and use the nettop sampler until macOS enables it. Upgrades keep your chosen collector.
+
+ Inspect supported traffic from more apps. New installs preselect every app that uses Flowlight’s local proxy. Inspection starts only after you approve the certificate and proxy changes.
+
  0.19.5
-November 29, 2026Latest
+November 29, 2026
 
  Replay Pi Coding Agent from custom folders. Approve a Pi session directory in Session settings. Replay shows recorded messages, tool events, and branch changes in file order.
 
