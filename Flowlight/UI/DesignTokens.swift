@@ -37,7 +37,7 @@ enum FL {
     static let graphSent       = Color(light: 0xc43c6e, dark: 0xc44568)
     static let graphInvocation = Color(light: 0xa26c16, dark: 0xc08432)
 
-    // Replay role colors are fixed across both diagrams. Use the full color for symbols and borders.
+    // Replay and Connections share role colors. Use the full color for symbols and borders.
     static let replayUser      = Color(light: 0x207bc8, dark: 0x2d98e5)
     static let replayAgent     = Color(light: 0x1f8867, dark: 0x45a281)
     static let replayTool      = Color(light: 0x613bda, dark: 0x7d62fd)
@@ -68,7 +68,6 @@ enum GraphStyle {
     static let maximumAnimatedEdges = 12
     static let staticLaneWidth: CGFloat = 1.15
     static let flowPulseWidth: CGFloat = 2.2
-    static let selectedSignalWidth: CGFloat = 5
 }
 
 extension Color {

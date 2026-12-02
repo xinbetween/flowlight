@@ -1810,7 +1810,7 @@ December 2, 2026Latest
 
  Find words in the recording. Fuzzy search matches recorded messages, shell commands, and other visible excerpts across the session.
 
- Distinguish roles at a glance. Session relationships and Execution flow share colors and symbols for users, agents, tools, destinations, and MCP servers.
+ Distinguish roles at a glance. Session relationships, Execution flow, and the Connections map share role colors and selection outlines. Connections still uses its ribbons to show received and sent traffic.
 
  0.19.7
 December 2, 2026

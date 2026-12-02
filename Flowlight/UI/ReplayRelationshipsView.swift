@@ -248,7 +248,7 @@ struct ReplayRelationshipsView: View {
                         .padding(.top, Spacing.xs)
                 }
             }
-            .replayDiagramCard(role: node.diagramRole, selected: active)
+            .diagramRoleCard(node.diagramRole.color, selected: active)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(longTitle)
@@ -568,13 +568,13 @@ extension View {
         self.replayDiagramSurface(FL.ground, outline: role?.color ?? FL.line, radius: Radius.card)
     }
 
-    func replayDiagramCard(role: ReplayDiagramRole?, selected: Bool = false) -> some View {
+    func diagramRoleCard(_ color: Color?, selected: Bool = false, hovered: Bool = false) -> some View {
         let shape = RoundedRectangle(cornerRadius: Radius.chip)
         return self.background {
-            if let role { shape.fill(role.color.opacity(FL.replayCardTintOpacity)) }
+            if let color { shape.fill(color.opacity(FL.replayCardTintOpacity)) }
         }
-        .replayDiagramSurface(FL.surface, outline: selected ? FL.ink : (role?.color ?? FL.muted),
-                              radius: Radius.chip, lineWidth: selected ? 2 : 1)
+        .replayDiagramSurface(FL.surface, outline: selected ? FL.ink : (color ?? FL.muted),
+                              radius: Radius.chip, lineWidth: selected || hovered ? 2 : 1)
         .contentShape(shape)
     }
 

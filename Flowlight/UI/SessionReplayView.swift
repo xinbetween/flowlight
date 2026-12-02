@@ -2230,7 +2230,7 @@ private struct ReplayStepGraph: View {
             }
             .padding(.horizontal, Spacing.s)
             .frame(width: width, height: cardHeight, alignment: .leading)
-            .replayDiagramCard(role: role, selected: active)
+            .diagramRoleCard(role?.color, selected: active)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L("Step %lld, %@", start + index + 1, event.replayTitle))
@@ -2282,7 +2282,7 @@ private struct ReplayStepGraph: View {
                     }
                     .padding(.horizontal, Spacing.xs)
                     .frame(width: row.itemWidth, height: entityCardHeight, alignment: .leading)
-                    .replayDiagramCard(role: role)
+                    .diagramRoleCard(role.color)
                     .help(L("%@: %@", group.kind.displayTitle, group.labels))
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(L("%@: %@", group.kind.displayTitle, group.labels))

@@ -2290,3 +2290,4 @@
 "Finding nearby traffic…" = "前後の通信を検索中…";
 "Open verified exchange in Inspect" = "検査で確認済みの通信を開く";
 "View model traffic window in Inspect" = "検査でモデル通信の時間範囲を表示";
+"Proxy or gateway" = "プロキシまたはゲートウェイ";

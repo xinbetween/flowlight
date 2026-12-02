@@ -559,14 +559,25 @@ struct VisualizeView: View {
 
     private var graphAndInspector: some View {
         HSplitView {
-            TrafficGraphCanvas(
-                snapshot: mapSnapshot,
-                selectedNode: $selectedNode,
-                selectedEdge: $selectedEdge,
-                reduceMotion: reduceMotion || Motion.isStaticFixture,
-                onToggleGroup: expandGroup
-            )
-                .frame(minWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
+            VStack(spacing: 0) {
+                TrafficGraphCanvas(
+                    snapshot: mapSnapshot,
+                    selectedNode: $selectedNode,
+                    selectedEdge: $selectedEdge,
+                    reduceMotion: reduceMotion || Motion.isStaticFixture,
+                    onToggleGroup: expandGroup
+                )
+                let roles = Set(mapSnapshot.nodes.map { $0.kind.diagramRole })
+                if roles.count > 1 {
+                    Divider()
+                    TrafficGraphRoleLegend(roles: roles)
+                        .padding(.horizontal, Spacing.m)
+                        .padding(.vertical, Spacing.s)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(FL.surfaceDeep)
+                }
+            }
+            .frame(minWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
             TrafficGraphInspector(
                 selection: selection,
                 granularity: granularity,
@@ -1569,6 +1580,75 @@ struct TrafficGraphCanvas: View {
     }
 }
 
+private enum TrafficGraphDiagramRole: CaseIterable {
+    case app, agent, tool, mcp, proxy, destination
+
+    var title: String {
+        switch self {
+        case .app: L("App")
+        case .agent: L("Agent")
+        case .tool: L("Tool")
+        case .mcp: L("MCP server")
+        case .proxy: L("Proxy or gateway")
+        case .destination: L("Destination")
+        }
+    }
+
+    var palette: ReplayDiagramRole? {
+        switch self {
+        case .app: .user
+        case .agent: .agent
+        case .tool: .tool
+        case .mcp: .named
+        case .proxy: nil
+        case .destination: .requested
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .app: "app.dashed"
+        case .proxy: "arrow.triangle.branch"
+        default: palette?.icon ?? "globe"
+        }
+    }
+}
+
+private extension TrafficGraphNode.Kind {
+    var diagramRole: TrafficGraphDiagramRole {
+        switch self {
+        case .app, .launcher: .app
+        case .agent: .agent
+        case .tool: .tool
+        case .mcp: .mcp
+        case .proxy: .proxy
+        case .destination, .service: .destination
+        }
+    }
+}
+
+private struct TrafficGraphRoleLegend: View {
+    let roles: Set<TrafficGraphDiagramRole>
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Spacing.m) { items }.fixedSize(horizontal: true, vertical: false)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 122), spacing: Spacing.s, alignment: .leading)],
+                      alignment: .leading, spacing: Spacing.xs) { items }
+        }
+    }
+
+    private var items: some View {
+        ForEach(TrafficGraphDiagramRole.allCases.filter(roles.contains), id: \.self) { role in
+            HStack(spacing: Spacing.xs) {
+                ReplayDiagramIcon(name: role.icon, role: role.palette, size: 18)
+                Text(role.title).font(.caption).foregroundStyle(FL.muted)
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+}
+
 private struct TrafficGraphNodeView: View {
     var node: TrafficGraphNode
     var selected: Bool
@@ -1576,28 +1656,28 @@ private struct TrafficGraphNodeView: View {
     var dimmed: Bool
     var action: () -> Void
 
+    private var role: TrafficGraphDiagramRole { node.kind.diagramRole }
+
     var body: some View {
         Button(action: action) {
-            if node.kind == .app || node.kind == .agent || node.kind == .launcher || node.kind == .proxy {
-                appContent
-            } else {
-                destinationContent
+            HStack(spacing: 6) {
+                if !node.appPath.isEmpty && !node.isCollapsedGroup {
+                    AppIconView(path: node.appPath, size: 24)
+                } else {
+                    ReplayDiagramIcon(name: nodeIcon, role: role.palette, size: 20)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(node.title).font(.caption.bold()).foregroundStyle(FL.ink).lineLimit(2)
+                    Text(subtitle).font(.caption2).foregroundStyle(FL.muted).lineLimit(1)
+                }
+                if selected { ReplayDiagramSelection() }
             }
+            .padding(Spacing.s)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .diagramRoleCard(role.palette?.color, selected: selected, hovered: hovered)
         }
         .buttonStyle(.plain)
-        .contentShape(Rectangle())
         .opacity(dimmed ? 0.28 : 1)
-        .overlay {
-            if selected {
-                RoundedRectangle(cornerRadius: Radius.card)
-                    .strokeBorder(FL.accent.opacity(0.13), lineWidth: GraphStyle.selectedSignalWidth)
-                RoundedRectangle(cornerRadius: Radius.card)
-                    .strokeBorder(FL.accent.opacity(0.92), lineWidth: 1.7)
-            } else if hovered {
-                RoundedRectangle(cornerRadius: Radius.card)
-                    .strokeBorder(FL.accent.opacity(0.45), lineWidth: 1)
-            }
-        }
         .accessibilityLabel(accessibilityLabel)
         .accessibilityHint(node.isCollapsedGroup
                            ? L("Reveal the exact chart items in this group")
@@ -1605,73 +1685,29 @@ private struct TrafficGraphNodeView: View {
         .accessibilityAddTraits(selected ? AccessibilityTraits.isSelected : [])
     }
 
-    private var appContent: some View {
-        HStack(spacing: 9) {
-            if node.isCollapsedGroup {
-                Image(systemName: "square.grid.2x2")
-                    .font(.title2)
-                    .foregroundStyle(FL.accent)
-                    .frame(width: 30, height: 30)
-            } else {
-                AppIconView(path: node.appPath, size: 30)
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(node.title).font(.caption.bold()).foregroundStyle(FL.ink).lineLimit(2)
-                if let role = roleLabel {
-                    Text(role).font(.caption2).foregroundStyle(FL.faint).lineLimit(1)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(7)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(FL.surface, in: RoundedRectangle(cornerRadius: Radius.card))
-        .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(FL.line, lineWidth: 1))
-    }
-
-    private var destinationContent: some View {
-        HStack(spacing: 7) {
-            Image(systemName: nodeIcon).foregroundStyle(node.kind == .tool || node.kind == .mcp ? FL.tool : FL.accent)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(node.title).font(.caption.bold()).foregroundStyle(FL.ink).lineLimit(2)
-                if !node.detail.isEmpty { Text(node.detail).font(.caption2).foregroundStyle(FL.faint).lineLimit(1) }
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(9)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background(FL.surface, in: RoundedRectangle(cornerRadius: Radius.card))
-        .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(FL.line, lineWidth: 1))
-    }
-
-    private var roleLabel: String? {
-        var labels = node.roleEvidence.map(\.detail)
+    private var subtitle: String {
         switch node.kind {
-        case .launcher: labels.insert(L("Started agent"), at: 0)
-        case .agent: labels.insert(L("Agent"), at: 0)
-        case .proxy: labels.insert(node.detail, at: 0)
-        default: break
+        case .launcher: L("Started agent")
+        case .app: node.roleEvidence.first?.detail ?? role.title
+        case .proxy, .service, .destination, .mcp, .tool: node.detail.isEmpty ? role.title : node.detail
+        case .agent: role.title
         }
-        let unique = labels.reduce(into: [String]()) { result, label in
-            guard !label.isEmpty, !result.contains(label) else { return }
-            result.append(label)
-        }
-        return unique.isEmpty ? nil : unique.joined(separator: " · ")
     }
 
     private var nodeIcon: String {
         if node.isCollapsedGroup { return "square.grid.2x2" }
         switch node.kind {
+        case .launcher: return "terminal"
         case .service: return "sparkles"
-        case .tool: return "hammer"
-        case .mcp: return "shippingbox"
-        default: return "network"
+        default: return role.icon
         }
     }
 
     private var accessibilityLabel: String {
-        let title = roleLabel.map { "\(node.title), \($0)" } ?? node.title
+        let details = ([role.title, subtitle] + node.roleEvidence.map(\.detail)).reduce(into: [String]()) { result, label in
+            if !label.isEmpty && !result.contains(label) { result.append(label) }
+        }
+        let title = ([node.title] + details).joined(separator: ", ")
         return L("%@, received %@, sent %@, %lld connections", title, ByteFormat.string(node.counters.bytesIn),
                  ByteFormat.string(node.counters.bytesOut), node.counters.flows)
     }
