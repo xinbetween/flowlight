@@ -107,7 +107,7 @@ Documentation
 
  Using Flowlight
 
- Everything from the first launch to tuning the agent rules. Flowlight 0.19.6, macOS 15 or later.
+ Everything from the first launch to tuning the agent rules. Flowlight 0.19.7, macOS 15 or later.
 
  On this page
 
@@ -653,7 +653,10 @@ open build/Build/Products/Release/Flowlight.app
  Advertising tier and opt-in Advertising — Aggressive tier are mutually exclusive;
  Cross-site tracking covers common analytics, session replay and cross-site measurement hosts; and
  Privacy and telemetry covers crash reporting, install attribution, and audited Apple advertising and analytics
- hosts. The packs are visible from the start and all are off by default.
+ hosts. New installs select Advertising (Balanced), Privacy and telemetry, and Cross-site tracking for every
+ app. Aggressive Advertising stays off until you choose it. Upgrades keep your choices. Review or turn off any pack in
+ Policies › Managed packs before approving the Network Extension. To use optional HTTPS inspection without
+ the Network Extension, turn off the enabled packs first.
 
  Official-only, signed updates. Flowlight checks one fixed HTTPS source for newer publisher-signed catalogs; it
  never downloads raw GitHub, EasyList, HaGeZi, or Public Suffix List data. Every release bundles the exact signed catalog, and an
@@ -1005,7 +1008,7 @@ Open-source network intelligence · macOS 15+ · GPL-3.0 · No usage telemetry
 
  brew install --cask xinbetween/tap/flowlightCopy
 
- Apple notarizedLocal SQLiteUniversalv0.19.6
+ Apple notarizedLocal SQLiteUniversalv0.19.7
 
  connectionslive
 
@@ -1172,11 +1175,12 @@ Open-source network intelligence · macOS 15+ · GPL-3.0 · No usage telemetry
 
  Cursor ⇥ raw.githubusercontent.com · refused 4 times · weekdays 18:00–09:00
 
- ⛔ Opt-in
+ ⛔ With the Network Extension
  Managed ad and tracker packs
 
- Three official packs — Advertising, Cross-site tracking, and Privacy and telemetry — are built in, visible and off by
- default. Flowlight checks one fixed HTTPS feed for signed updates; new or changed content remains out of enforcement until
+ New installs select Advertising (Balanced), Privacy and telemetry, and Cross-site tracking for every app.
+ Aggressive Advertising stays opt-in, and upgrades keep your choices. Flowlight checks one fixed HTTPS feed for signed
+ updates; new or changed content remains out of enforcement until
  you review that exact version and press Save. During an outage, verified accepted content is visibly stale last-known-good.
 
  With the Network Extension, apply one to every app or only selected apps; preview it against retained traffic,
@@ -1799,8 +1803,15 @@ Releases
 
  Downloads, checksums and full notes for each version are on GitHub Releases.
 
+ 0.19.7
+December 2, 2026Latest
+
+ Start with three managed packs. New installs select Balanced Advertising, Privacy and telemetry, and Cross-site tracking for every app. Aggressive Advertising stays off, and upgrades keep your selections and exceptions. Blocking starts only after the Network Extension is active and ready.
+
+ Read Session Replay at a glance. Redesigned Execution flow and Session relationships diagrams group recorded steps and entities, distinguish verified links from associations, and keep the click-to-jump controls.
+
  0.19.6
-December 1, 2026Latest
+December 1, 2026
 
  Finish setup on first launch. Open Flowlight from Applications to set up the Network Extension and optional HTTPS inspection. Complete or skip each step; you can reopen setup from the Help menu.
 
