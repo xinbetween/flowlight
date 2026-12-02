@@ -559,24 +559,13 @@ struct VisualizeView: View {
 
     private var graphAndInspector: some View {
         HSplitView {
-            VStack(spacing: 0) {
-                TrafficGraphCanvas(
-                    snapshot: mapSnapshot,
-                    selectedNode: $selectedNode,
-                    selectedEdge: $selectedEdge,
-                    reduceMotion: reduceMotion || Motion.isStaticFixture,
-                    onToggleGroup: expandGroup
-                )
-                let roles = Set(mapSnapshot.nodes.map { $0.kind.diagramRole })
-                if roles.count > 1 {
-                    Divider()
-                    TrafficGraphRoleLegend(roles: roles)
-                        .padding(.horizontal, Spacing.m)
-                        .padding(.vertical, Spacing.s)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(FL.surfaceDeep)
-                }
-            }
+            TrafficGraphCanvas(
+                snapshot: mapSnapshot,
+                selectedNode: $selectedNode,
+                selectedEdge: $selectedEdge,
+                reduceMotion: reduceMotion || Motion.isStaticFixture,
+                onToggleGroup: expandGroup
+            )
             .frame(minWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
             TrafficGraphInspector(
                 selection: selection,
@@ -1066,6 +1055,23 @@ struct TrafficGraphCanvas: View {
     @AccessibilityFocusState private var accessibilityFocus: TrafficGraphAccessibilityFocus?
 
     var body: some View {
+        VStack(spacing: 0) {
+            map
+            let roles = Set(snapshot.nodes.map { $0.kind.diagramRole })
+            if roles.count > 1 {
+                Divider()
+                TrafficGraphRoleLegend(roles: roles)
+                    .padding(.horizontal, Spacing.m)
+                    .padding(.vertical, Spacing.s)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(FL.surfaceDeep)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("traffic-graph.role-legend")
+            }
+        }
+    }
+
+    private var map: some View {
         GeometryReader { geometry in
             let graphSize = CGSize(
                 width: max(TrafficGraphLayout.minimumCanvasWidth(for: snapshot), geometry.size.width),
