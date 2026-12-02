@@ -90,7 +90,7 @@ not read your normal Flowlight history.
 Flowlight recognizes these clients by stable application or process identity:
 
 **Claude · Claude Code · ChatGPT · Codex · Cursor · Windsurf · Zed · GitHub Copilot · Gemini CLI · Aider · Goose ·
-OpenCode · Ollama · LM Studio · Perplexity · ZCode**
+OpenCode · Pi Coding Agent · Ollama · LM Studio · Perplexity · ZCode**
 
 It can also classify a non-browser process that contacts a known LLM API provider. That is a visibility heuristic—not a
 claim that the process is autonomous or unsafe. Browsers are excluded so opening a chat website does not turn the browser
@@ -102,32 +102,40 @@ started them instead of inventing relationships later from names alone.
 
 ## How it fits together
 
+[Open the animated architecture diagram](https://flowlight.xinbetween.com/docs/architecture/) to follow each path from capture to the Mac app.
+
 ```mermaid
-flowchart LR
-    subgraph Capture
-        N[nettop sampler]
-        E[Network Extension]
-        H[DNS + TLS hostname helper]
-    end
+flowchart TD
+    C[nettop sampler or approved Network Extension] -->|per-second batches| A[Normalize traffic and attribute child tools]
+    A -->|current rates| V[Live]
+    A -->|retained traffic and refusals| D[(Local SQLite)]
+    D -->|scoped traffic and route context| H[History · Connections · AI Agents]
+    D -->|traffic baselines and refusals| L[Alerts]
+    P[Policies] -.->|eligible enabled rules| C
+    P -.->|eligible request and response controls| X[Local Inspect proxy]
+    C -->|recorded decisions| P
+    R[Explicitly routed apps] -.->|opt-in HTTP or HTTPS| X
+    X -->|retains exchanges| I[Inspect]
+    X -->|records policy effects| P
+    F[Approved local agent recordings] -->|indexed metadata and on-demand excerpts| S[AI Agents · Sessions · Replay]
+    S -.->|nearby traffic| H
+    S -.->|nearby or verified exchange| I
+    Q[Ask] -->|model requests bounded local queries| D
+    N[Collector state and optional device signals] -->|coverage and device evidence| U[Sources]
+    G[Local config and version evidence plus signed catalog] -->|local checks| J[Advisories]
 
-    N --> B[Per-second app traffic]
-    E --> B
-    H --> B
-    B --> DB[(Local SQLite history)]
-    B --> A[Agent attribution + analysis]
-    A --> P[Policies + alerts]
-    DB --> UI[Live · History · Connections · Ask]
-
-    T[Terminal] -. launched .-> S[Supervisor]
-    S -. launched .-> C[AI agent]
-    C -. configured gateway .-> G[Local gateway]
-    G -. routed through .-> F[Flowlight inspection]
-    F --> D[Observed destination]
+    classDef source fill:#e8f3ff,stroke:#1d76bb,color:#172032
+    classDef processing fill:#fff3df,stroke:#a45f00,color:#172032
+    classDef storage fill:#e4f5ed,stroke:#087f5d,color:#172032
+    classDef view fill:#f0ebfb,stroke:#4a3aa7,color:#172032
+    class C,R,F,N,G source
+    class A,X processing
+    class D storage
+    class V,H,L,P,I,S,Q,U,J view
 ```
 
-Relationship-only edges carry no duplicate byte or flow totals. In a proved
-`terminal → supervisor → agent → gateway → Flowlight → destination` route, the final observed edge owns the traffic
-counters once; launcher, configuration, and route edges explain how it got there.
+Observed traffic is counted once. Process lineage, configured gateways, and verified proxy hops explain the route.
+Replay’s nearby links provide time context. A verified provider tool reference can identify a specific Inspect exchange.
 
 Two capture engines feed the same storage and UI model:
 

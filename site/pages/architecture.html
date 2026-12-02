@@ -1,0 +1,197 @@
+<!--
+title: How Flowlight fits together
+description: Follow app traffic, HTTPS inspection, and agent recordings through Flowlight’s local architecture and every view in the Mac app.
+path: /docs/architecture/
+nav: docs
+-->
+<main id="main">
+  <section class="page-head"><div class="wrap">
+    <p class="eyebrow"><a href="{{link:docs}}">Documentation</a> · Flowlight {{version}}</p>
+    <h1>How Flowlight fits together</h1>
+    <p class="lede">Follow traffic and agent recordings from their source to the views that use them. Each row traces a different path through the Mac app.</p>
+  </div></section>
+
+  <section class="wrap architecture" aria-label="Flowlight architecture">
+    <div class="architecture-controls" hidden>
+      <div class="architecture-buttons" role="group" aria-label="Diagram playback">
+        <button type="button" class="btn btn-ghost btn-sm" data-previous>Previous</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-play>Pause</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-next>Next</button>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm" data-overview aria-controls="architecture-paths" aria-pressed="false">Show all paths</button>
+      <p class="architecture-position" aria-live="off"></p>
+      <span class="architecture-announcement" aria-live="polite"></span>
+    </div>
+    <figure class="architecture-board">
+      <ol id="architecture-paths" class="architecture-paths" role="list">
+        <li class="architecture-path">
+          <h2>Capture traffic</h2>
+          <div class="architecture-node" data-role="source"><strong>App and tool connections</strong><span>Process identity, addresses, and byte counts</span></div>
+          <div class="architecture-edge">observed by</div>
+          <div class="architecture-node" data-role="processing"><strong>Selected collector</strong><span>nettop sampler or approved Network Extension. The sampler can use a DNS/TLS hostname helper.</span></div>
+          <div class="architecture-edge">batches into</div>
+          <div class="architecture-node" data-role="storage"><strong>Live state and local SQLite</strong><span>Capture-time agent, tool, and MCP attribution. History rolls up to minutes, hours, and days.</span></div>
+        </li>
+        <li class="architecture-path">
+          <h2>Read activity</h2>
+          <div class="architecture-node" data-role="storage"><strong>Live state and retained traffic</strong><span>Observed connections, process lineage, and recorded refusals</span></div>
+          <div class="architecture-edge">combined with</div>
+          <div class="architecture-node" data-role="processing"><strong>App and route context</strong><span>Agent inventory, approved configuration, and verified proxy hops. Focus scopes traffic views.</span></div>
+          <div class="architecture-edge">shown in</div>
+          <div class="architecture-node" data-role="view"><strong>Live · History · Connections · AI Agents</strong><span>Rates, timelines, dependency maps, and Activity flow. History can also open read-only imported datasets.</span></div>
+        </li>
+        <li class="architecture-path">
+          <h2>Apply rules and flag activity</h2>
+          <div class="architecture-node" data-role="view"><strong>Policies</strong><span>Rules, agent allowlists, signed packs, and reviewed inspection controls</span></div>
+          <div class="architecture-edge architecture-edge-optional">when enabled</div>
+          <div class="architecture-node" data-role="processing"><strong>Network Extension or Inspect proxy</strong><span>Eligible connection rules run in the filter. The proxy evaluates supported controls for routed requests.</span></div>
+          <div class="architecture-edge">records effects</div>
+          <div class="architecture-node" data-role="view"><strong>Policies Activity · Alerts</strong><span>Alerts also use traffic baselines and can notify you about unusual uploads, warnings, and refusals.</span></div>
+        </li>
+        <li class="architecture-path">
+          <h2>Inspect selected HTTP(S)</h2>
+          <div class="architecture-node" data-role="source"><strong>Explicitly routed apps</strong><span>System proxy or scoped app and terminal routing. HTTPS needs local certificate trust.</span></div>
+          <div class="architecture-edge architecture-edge-optional">opt in to route</div>
+          <div class="architecture-node" data-role="processing"><strong>Local Inspect proxy</strong><span>Applies eligible request and response controls. Redacts credential values and bounds body capture.</span></div>
+          <div class="architecture-edge">retains exchanges for</div>
+          <div class="architecture-node" data-role="view"><strong>Inspect</strong><span>Search requests and responses, review supported tool and MCP evidence, and run optional local analysis.</span></div>
+        </li>
+        <li class="architecture-path">
+          <h2>Replay an agent session</h2>
+          <div class="architecture-node" data-role="source"><strong>Approved local recordings</strong><span>Supported agent folders and selected exports</span></div>
+          <div class="architecture-edge">provides metadata and excerpts</div>
+          <div class="architecture-node" data-role="view"><strong>AI Agents › Sessions › Replay</strong><span>Execution flow, relationships, step search, and excerpts read on demand</span></div>
+          <div class="architecture-edge architecture-edge-optional">links when retained</div>
+          <div class="architecture-node" data-role="storage"><strong>History and Inspect evidence</strong><span>Nearby records give time context. A verified provider tool reference can open one exact exchange.</span></div>
+        </li>
+        <li class="architecture-path">
+          <h2>Ask about traffic</h2>
+          <div class="architecture-node" data-role="view"><strong>Ask</strong><span>Question, answer, visible queries and results, and drill-downs</span></div>
+          <div class="architecture-edge">uses</div>
+          <div class="architecture-node" data-role="processing"><strong>Selected model</strong><span>Apple on-device when available, a Mac-local endpoint, or an explicitly chosen remote provider</span></div>
+          <div class="architecture-edge">requests local reads</div>
+          <div class="architecture-node" data-role="storage"><strong>Bounded local tools</strong><span>Read-only queries over traffic, settings context, and the feature guide</span></div>
+        </li>
+        <li class="architecture-path">
+          <h2>Understand capture coverage</h2>
+          <div class="architecture-node" data-role="source"><strong>Collector state and device signals</strong><span>Engine and hostname coverage. Optional Bluetooth, USB and storage, and camera state.</span></div>
+          <div class="architecture-edge">feeds</div>
+          <div class="architecture-node" data-role="processing"><strong>Coverage and device evidence</strong><span>Named traffic share, inspection evidence, device snapshots, and local device events</span></div>
+          <div class="architecture-edge">shown in</div>
+          <div class="architecture-node" data-role="view"><strong>Sources</strong><span>Collector · Devices · Coverage</span></div>
+        </li>
+        <li class="architecture-path">
+          <h2>Check agent and software advisories</h2>
+          <div class="architecture-node" data-role="source"><strong>Local settings and versions</strong><span>Supported agent configurations and installed app, executable, and package versions</span></div>
+          <div class="architecture-edge">examined by</div>
+          <div class="architecture-node" data-role="processing"><strong>Local scanners</strong><span>Agent configuration checks and version matching against a verified signed advisory catalog</span></div>
+          <div class="architecture-edge">shows findings in</div>
+          <div class="architecture-node" data-role="view"><strong>Advisories</strong><span>Agent · Software</span></div>
+        </li>
+      </ol>
+      <figcaption>
+        <span><i class="architecture-key" aria-hidden="true"></i>Data flow</span>
+        <span><i class="architecture-key architecture-key-optional" aria-hidden="true"></i>Conditional path</span>
+        <span><i class="architecture-role" data-role="source" aria-hidden="true"></i>Source</span>
+        <span><i class="architecture-role" data-role="processing" aria-hidden="true"></i>Processing</span>
+        <span><i class="architecture-role" data-role="storage" aria-hidden="true"></i>Local data</span>
+        <span><i class="architecture-role" data-role="view" aria-hidden="true"></i>App view</span>
+      </figcaption>
+    </figure>
+  </section>
+
+  <article class="wrap architecture-notes" aria-label="Architecture details">
+    <section>
+      <h2>What a connection can prove</h2>
+      <p>A recorded connection owns its bytes once. Process lineage can identify a launcher or child tool. A configured gateway shows intended routing. An observed proxy hop requires matching local connection evidence. A refusal records an attempted connection with zero traffic counters.</p>
+    </section>
+    <section>
+      <h2>What stays on the Mac</h2>
+      <p>Traffic, retained exchanges, alerts, and Replay indexes are stored locally. Ask executes queries locally. If you choose a remote model, that provider receives your question and the tool results supplied to it.</p>
+    </section>
+    <section>
+      <h2>Settings and upcoming work</h2>
+      <p>Focus scopes traffic views, Demo uses an isolated dataset, and updates are verified separately from signed rule-pack and advisory catalogs. The upcoming Local activity feature requires Apple’s Endpoint Security approval for live capture.</p>
+    </section>
+  </article>
+</main>
+<script>
+  (() => {
+    const diagram = document.querySelector('.architecture');
+    const paths = [...diagram.querySelectorAll('.architecture-path')];
+    const board = diagram.querySelector('.architecture-board');
+    const controls = diagram.querySelector('.architecture-controls');
+    const play = controls.querySelector('[data-play]');
+    const overview = controls.querySelector('[data-overview]');
+    const position = controls.querySelector('.architecture-position');
+    const announcement = controls.querySelector('.architecture-announcement');
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    let current = 0;
+    let playing = !reducedMotion.matches;
+    let inView = !('IntersectionObserver' in window);
+    let timer;
+
+    function show(index) {
+      paths[current].classList.remove('is-current');
+      paths[current].removeAttribute('aria-current');
+      current = (index + paths.length) % paths.length;
+      paths[current].classList.add('is-current');
+      paths[current].setAttribute('aria-current', 'step');
+      position.textContent = `${current + 1} of ${paths.length} · ${paths[current].querySelector('h2').textContent}`;
+    }
+
+    function schedule() {
+      clearTimeout(timer);
+      if (playing && inView && !document.hidden) {
+        timer = setTimeout(() => {
+          show(current + 1);
+          schedule();
+        }, 2000);
+      }
+    }
+
+    function setOverview(value) {
+      board.classList.toggle('is-walkthrough', !value);
+      overview.setAttribute('aria-pressed', String(value));
+    }
+
+    function setPlaying(value) {
+      playing = value;
+      play.textContent = playing ? 'Pause' : 'Play';
+      if (playing) setOverview(false);
+      schedule();
+    }
+
+    function step(delta) {
+      setPlaying(false);
+      setOverview(false);
+      show(current + delta);
+      announcement.textContent = position.textContent;
+    }
+
+    controls.querySelector('[data-previous]').addEventListener('click', () => step(-1));
+    controls.querySelector('[data-next]').addEventListener('click', () => step(1));
+    play.addEventListener('click', () => setPlaying(!playing));
+    overview.addEventListener('click', () => {
+      setPlaying(false);
+      setOverview(overview.getAttribute('aria-pressed') === 'false');
+    });
+    reducedMotion.addEventListener('change', event => {
+      if (event.matches) {
+        setPlaying(false);
+        setOverview(true);
+      }
+    });
+    document.addEventListener('visibilitychange', schedule);
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(([entry]) => {
+        inView = entry.isIntersecting;
+        schedule();
+      }).observe(board);
+    }
+    show(0);
+    setOverview(reducedMotion.matches);
+    setPlaying(playing);
+    controls.hidden = false;
+  })();
+</script>

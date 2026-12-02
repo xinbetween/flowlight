@@ -572,6 +572,77 @@
   .compare tr:last-child td { border-bottom: 0; }
   .yes { color: #1a9a68; } .no { color: var(--faint); } .part { color: var(--warning); }
 
+  /* Architecture walkthrough */
+  .architecture-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 18px; margin-bottom: 16px; }
+  .architecture-controls[hidden] { display: none; }
+  .architecture-buttons { display: flex; gap: 6px; }
+  .architecture-controls button { justify-content: center; color: var(--ink); cursor: pointer; }
+  .architecture-buttons [data-play] { min-width: 74px; }
+  .architecture-controls [aria-pressed="true"] { border-color: var(--accent); }
+  .architecture-position { margin: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .architecture-announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .architecture-board { margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
+  .architecture-paths { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; }
+  .architecture-path {
+    display: grid; grid-template-columns: minmax(0, 1fr) 94px minmax(0, 1fr) 94px minmax(0, 1fr);
+    gap: 5px; padding: 14px; border: 2px solid transparent; border-radius: 12px;
+  }
+  .architecture-path:nth-child(odd) { background: color-mix(in srgb, var(--surface-2) 52%, var(--surface)); }
+  .architecture-board.is-walkthrough .architecture-path { grid-area: 1 / 1; visibility: hidden; }
+  .architecture-path.is-current { border-color: var(--accent); }
+  .architecture-board.is-walkthrough .architecture-path.is-current { visibility: visible; }
+  .architecture-path h2 { grid-column: 1 / -1; font-size: 19px; margin-bottom: 5px; text-wrap: wrap; }
+  .architecture-node {
+    display: grid; align-content: start; gap: 4px; min-width: 0;
+    padding: 11px 12px; border: 1px solid color-mix(in srgb, var(--role-color) 45%, var(--surface));
+    border-inline-start: 4px solid var(--role-color); border-radius: 8px;
+    background: color-mix(in srgb, var(--role-color) 9%, var(--surface)); line-height: 1.4;
+  }
+  .architecture [data-role="source"] { --role-color: light-dark(#1d76bb, #3598e2); }
+  .architecture [data-role="processing"] { --role-color: light-dark(#a45f00, #c98729); }
+  .architecture [data-role="storage"] { --role-color: light-dark(#087f5d, #32ae83); }
+  .architecture [data-role="view"] { --role-color: light-dark(#4a3aa7, #d66aca); }
+  .architecture-node span, .architecture-board figcaption { color: var(--muted); font-size: 14px; }
+  .architecture-edge {
+    --trace-start: scaleX(0); --trace-origin: left center;
+    position: relative; align-self: center; padding: 0 1px 11px; text-align: center;
+    color: var(--muted); font-size: 12px; line-height: 1.25;
+  }
+  .architecture-edge::before, .architecture-key { border-block-end: 1px solid currentColor; }
+  .architecture-edge::before { content: ""; position: absolute; inset: auto 3px 5px 0; }
+  .architecture-edge::after {
+    content: ""; position: absolute; right: 3px; bottom: 3px; width: 5px; height: 5px;
+    border: solid currentColor; border-width: 1px 1px 0 0; transform: rotate(45deg);
+  }
+  .architecture-edge-optional::before, .architecture-key-optional { border-block-end-style: dashed; }
+  .architecture-board figcaption { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 12px 14px 2px; }
+  .architecture-board figcaption span { display: flex; align-items: center; gap: 6px; }
+  .architecture-key { width: 20px; }
+  .architecture-role { width: 9px; height: 9px; border: 4.5px solid var(--role-color); border-radius: 3px; }
+  .architecture-notes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 26px; padding-block: 32px 64px; }
+  .architecture-notes h2 { font-size: 21px; text-wrap: wrap; }
+  .architecture-notes p { margin: 8px 0 0; color: var(--muted); }
+  @media (prefers-reduced-motion: no-preference) {
+    .architecture-board.is-walkthrough .is-current .architecture-edge::before {
+      animation: architecture-trace 160ms ease-out both; transform-origin: var(--trace-origin);
+    }
+    @keyframes architecture-trace {
+      from { transform: var(--trace-start); }
+      to { transform: none; }
+    }
+  }
+  @media (max-width: 760px) {
+    .architecture-path { grid-template-columns: minmax(0, 1fr); gap: 3px; padding: 10px; }
+    .architecture-edge { --trace-start: scaleY(0); --trace-origin: center top; padding: 4px 0 4px 20px; text-align: start; }
+    .architecture-edge::before { inset: 0 auto 0 7px; border: 0; border-inline-start: 1px solid currentColor; }
+    .architecture-edge::after { inset: auto auto 1px 5px; transform: rotate(135deg); }
+    .architecture-edge-optional::before { border-inline-start-style: dashed; }
+    .architecture-notes { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (forced-colors: active) {
+    .architecture-path.is-current { border-color: Highlight; }
+  }
+
   /* Prose pages (docs, privacy, releases, about) */
   .page-head { padding-block: 64px 32px; }
   .page-head h1 { font-size: clamp(36px, 5vw, 56px); font-weight: 800; }

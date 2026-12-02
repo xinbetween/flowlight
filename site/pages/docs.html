@@ -21,7 +21,8 @@ nav: docs
         </div>
         <div class="toc-group">
           <strong>Traffic</strong>
-          <a href="#views">The views</a><a href="#agents">AI agents</a><a href="#tools">Tools &amp; MCP</a>
+          <a href="#views">The views</a><a href="{{link:architecture}}">How Flowlight fits together</a>
+          <a href="#agents">AI agents</a><a href="#tools">Tools &amp; MCP</a>
           <a href="#agent-configuration">Agent configuration</a><a href="#worth-a-look">Worth a look</a>
           <a href="#channels">Which way the bytes left</a><a href="#alerts">Alerts</a>
         </div>
@@ -133,7 +134,7 @@ open build/Build/Products/Release/Flowlight.app</pre>
       <p>In <strong>History</strong>, choose 15 min, 1h, 6h, 1d, 1w, 1 mo, 6 mo, 1y, or All. Hover-only bars open a cursor-following, scrollable card with the bucket totals and contributing apps; they never change the selected range. The navigator below the chart starts with <strong>Nearby context</strong> and can switch to <strong>All history</strong>: drag the brush to pan the selected window, or drag either edge to resize it. Double-click any breakdown row to narrow History to it.</p>
 
       <h2 id="visualize">Connections</h2>
-      <p><strong>Connections</strong> draws every app, exact destination, and observed relationship in the current time, Search, and Focus scope. Path width follows total bytes. Sparse rose and blue dashes travel in opposite sent and received directions; every edge has its own stable speed, and Reduce Motion keeps the same truthful static paths.</p>
+      <p><strong>Connections</strong> draws every app, exact destination, and observed relationship in the current time, Search, and Focus scope. Path width follows total bytes in the selected period. When the collector first observes traffic on a connection, rose and blue dashes pulse along the lanes with sent or received bytes in that sample. Reduce Motion keeps the paths still.</p>
       <p>Choose <strong>Traffic</strong> for every observed application, or <strong>AI activity</strong> for proved agent clients, their attributed tools and MCP servers, launchers, gateways, Flowlight's inspection proxy, LLM services, and every other destination they reached. Process-lineage and configured-route relationships stay visually distinct from observed traffic and never invent byte totals or invocations.</p>
       <p>By default, Traffic shows the ten busiest applications and AI activity shows the ten busiest proved agent roots, ranked by complete received-plus-sent traffic. Use the optional searchable source and destination selectors for any-to-any, one-to-any, any-to-one, or one-to-one investigation. Each choice limits the opposite selector to endpoints with observed or blocked evidence, while Any stays available; Reset returns both selectors to Any. A focused Map includes every connected launcher, agent, tool or MCP service, gateway, Flowlight proxy stage, destination, and observed or blocked relationship. Only an unusually large focused neighborhood groups progressively; each group retains every exact member ID. <strong>List</strong> and History remain complete and numerically identical.</p>
       <p>Select a node or connection for exact values, then continue to History, Inspect, or an unsaved blocking-rule editor with the same app and exact destination. <strong>List</strong> exposes the same complete graph 25 relationships at a time for keyboard, VoiceOver, and anyone who prefers no spatial view. “Connections” means network flows, not HTTP requests. “Observed” means traffic exists; it is not an allow verdict.</p>
@@ -172,7 +173,8 @@ open build/Build/Products/Release/Flowlight.app</pre>
         <tr><td>ZCode</td><td>Unavailable</td><td>No verified local recording or session export.</td></tr>
         <tr><td>Zed</td><td>Unavailable</td><td>Native threads use a local database. Zed can also open a thread as Markdown.</td></tr>
       </table>
-      <p>Use <strong>Execution flow</strong>, <strong>Relationships</strong> and <strong>Search steps</strong> to explore recorded events. When a captured provider exchange contains a uniquely matching recorded tool call or result, Replay links to that exchange in <strong>Inspect</strong>. Nearby links show traffic from the corresponding time window without attributing it to a specific step.</p>
+      <p>Use <strong>Execution flow</strong> and <strong>Relationships</strong> to explore recorded events. <strong>Search steps</strong> can find terms in recorded excerpts, including a command such as <code>npm run build</code>.</p>
+      <p>In the selected step’s <strong>Captured activity</strong> section, open retained <strong>History</strong> and <strong>Inspect</strong> records for the same agent within 30 seconds of the step. When the recording names a destination, the nearby lookup matches it. These links give time context and leave step attribution unverified. A uniquely verified provider tool call or result can open the exact retained exchange in Inspect.</p>
       <p>Playback starts at the first indexed step. Scroll to load more events. Replay reads local recordings in bounded batches and retrieves excerpts from the authorized source on demand. Playback is read-only. Removing a folder also clears its local Replay index.</p>
 
       <h2 id="tools">Tools &amp; MCP servers</h2>
@@ -517,8 +519,8 @@ open build/Build/Products/Release/Flowlight.app</pre>
         traffic. A blocked Mac is a worse outcome than a blocked agent, so where there is doubt the connection is allowed and recorded.
         Enforcement also lapses a few seconds after Flowlight stops running — a refusal nobody can see is worse than none, and the way
         to undo one lives in the app.</p>
-      <p>HTTPS inspection and blocking don't combine: traffic routed through Flowlight's proxy leaves as Flowlight's own, which is
-        never refused.</p>
+      <p>When an app uses Inspect, the local proxy evaluates eligible rules using the original app’s identity. The Network Extension
+        exempts the proxy’s own upstream connection.</p>
 
       <h2 id="guardrails">Agent guardrails: block a tool, a server or a resource</h2>
       <p><em>Which tools may this agent use</em> is a different question from <em>which hosts may it reach</em>, so it has its own

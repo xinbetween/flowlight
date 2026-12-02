@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>How Flowlight fits together</title>
+<meta name="description" content="Follow app traffic, HTTPS inspection, and agent recordings through Flowlight’s local architecture and every view in the Mac app.">
+<link rel="canonical" href="https://flowlight.xinbetween.com/docs/architecture/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Flowlight">
+<meta property="og:locale" content="en">
+<meta property="og:title" content="How Flowlight fits together">
+<meta property="og:description" content="Follow app traffic, HTTPS inspection, and agent recordings through Flowlight’s local architecture and every view in the Mac app.">
+<meta property="og:url" content="https://flowlight.xinbetween.com/docs/architecture/">
+<meta property="og:image" content="https://flowlight.xinbetween.com/assets/social-card.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Flowlight — application-aware network monitoring for macOS, with focused visibility into AI agents">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="How Flowlight fits together">
+<meta name="twitter:description" content="Follow app traffic, HTTPS inspection, and agent recordings through Flowlight’s local architecture and every view in the Mac app.">
+<meta name="twitter:image" content="https://flowlight.xinbetween.com/assets/social-card.png">
+<meta name="twitter:image:alt" content="Flowlight — application-aware network monitoring for macOS, with focused visibility into AI agents">
+<meta name="theme-color" content="#f4f5f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d0f16" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../../assets/icon.png">
+<link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
+
+<link rel="stylesheet" href="../../assets/site.css?v=6d5e002b">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://flowlight.xinbetween.com/#website", "url": "https://flowlight.xinbetween.com/", "name": "Flowlight", "inLanguage": "en", "publisher": {"@id": "https://flowlight.xinbetween.com/#publisher"}}, {"@type": "Organization", "@id": "https://flowlight.xinbetween.com/#publisher", "name": "xinbetween", "url": "https://flowlight.xinbetween.com/", "logo": "https://flowlight.xinbetween.com/assets/icon.png", "sameAs": ["https://github.com/xinbetween/flowlight"]}, {"@type": "WebPage", "@id": "https://flowlight.xinbetween.com/docs/architecture/#webpage", "url": "https://flowlight.xinbetween.com/docs/architecture/", "name": "How Flowlight fits together", "description": "Follow app traffic, HTTPS inspection, and agent recordings through Flowlight’s local architecture and every view in the Mac app.", "inLanguage": "en", "isPartOf": {"@id": "https://flowlight.xinbetween.com/#website"}, "dateModified": "2026-12-02"}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Flowlight", "item": "https://flowlight.xinbetween.com/"}, {"@type": "ListItem", "position": 2, "name": "How Flowlight fits together", "item": "https://flowlight.xinbetween.com/docs/architecture/"}]}]}</script>
+</head>
+<body>
+<a class="skip" href="#main" style="position:absolute;left:-999px">Skip to content</a>
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="../../"><img src="../../assets/icon.png" alt="">Flowlight</a>
+    <nav class="nav-links" aria-label="Site">
+      <a href="../../#agents">AI agents</a>
+      <a href="../../docs/" aria-current="page">Docs</a>
+      <a href="../../plugins/">Plugins</a>
+      <a href="../../privacy/">Privacy</a>
+      <a href="../../threat-model/">Threat model</a>
+      <a href="../../releases/">Releases</a>
+      <a href="../../about/">About</a>
+      <a href="https://github.com/xinbetween/flowlight">GitHub</a>
+    </nav>
+    <details class="lang">
+      <summary aria-label="Language" title="Language"><span class="lang-current"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 2.5 15.4 0 18M12 3c-2.5 2.6-2.5 15.4 0 18"/></svg><span class="lang-name">English</span><svg class="lang-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span></summary>
+      <div class="lang-menu"><span lang="en" aria-current="true">English</span><a href="../../de/" hreflang="de" lang="de">Deutsch</a><a href="../../es/" hreflang="es" lang="es">Español</a><a href="../../fr/" hreflang="fr" lang="fr">Français</a><a href="../../it/" hreflang="it" lang="it">Italiano</a><a href="../../pt-PT/" hreflang="pt-PT" lang="pt-PT">Português</a><a href="../../ja/" hreflang="ja" lang="ja">日本語</a><a href="../../zh-Hans/" hreflang="zh-Hans" lang="zh-Hans">简体中文</a><a href="../../zh-Hant/" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a><a href="../../ko/" hreflang="ko" lang="ko">한국어</a></div>
+    </details>
+    <a class="btn btn-primary btn-sm" href="https://github.com/xinbetween/flowlight/releases/latest/download/Flowlight.dmg">Download</a>
+  </div>
+</header>
+<main id="main">
+  <section class="page-head"><div class="wrap">
+    <p class="eyebrow"><a href="../../docs/">Documentation</a> · Flowlight 0.19.8</p>
+    <h1>How Flowlight fits together</h1>
+    <p class="lede">Follow traffic and agent recordings from their source to the views that use them. Each row traces a different path through the Mac app.</p>
+  </div></section>
+
+  <section class="wrap architecture" aria-label="Flowlight architecture">
+    <div class="architecture-controls" hidden>
+      <div class="architecture-buttons" role="group" aria-label="Diagram playback">
+        <button type="button" class="btn btn-ghost btn-sm" data-previous>Previous</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-play>Pause</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-next>Next</button>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm" data-overview aria-controls="architecture-paths" aria-pressed="false">Show all paths</button>
+      <p class="architecture-position" aria-live="off"></p>
+      <span class="architecture-announcement" aria-live="polite"></span>
+    </div>
+    <figure class="architecture-board">
+      <ol id="architecture-paths" class="architecture-paths" role="list">
+        <li class="architecture-path">
+          <h2>Capture traffic</h2>
+          <div class="architecture-node" data-role="source"><strong>App and tool connections</strong><span>Process identity, addresses, and byte counts</span></div>
+          <div class="architecture-edge">observed by</div>
+          <div class="architecture-node" data-role="processing"><strong>Selected collector</strong><span>nettop sampler or approved Network Extension. The sampler can use a DNS/TLS hostname helper.</span></div>
+          <div class="architecture-edge">batches into</div>
+          <div class="architecture-node" data-role="storage"><strong>Live state and local SQLite</strong><span>Capture-time agent, tool, and MCP attribution. History rolls up to minutes, hours, and days.</span></div>
+        </li>
+        <li class="architecture-path">
+          <h2>Read activity</h2>
+          <div class="architecture-node" data-role="storage"><strong>Live state and retained traffic</strong><span>Observed connections, process lineage, and recorded refusals</span></div>
+          <div class="architecture-edge">combined with</div>
+          <div class="architecture-node" data-role="processing"><strong>App and route context</strong><span>Agent inventory, approved configuration, and verified proxy hops. Focus scopes traffic views.</span></div>
+          <div class="architecture-edge">shown in</div>
+          <div class="architecture-node" data-role="view"><strong>Live · History · Connections · AI Agents</strong><span>Rates, timelines, dependency maps, and Activity flow. History can also open read-only imported datasets.</span></div>
+        </li>
+        <li class="architecture-path">
+          <h2>Apply rules and flag activity</h2>
+          <div class="architecture-node" data-role="view"><strong>Policies</strong><span>Rules, agent allowlists, signed packs, and reviewed inspection controls</span></div>
+          <div class="architecture-edge architecture-edge-optional">when enabled</div>
+          <div class="architecture-node" data-role="processing"><strong>Network Extension or Inspect proxy</strong><span>Eligible connection rules run in the filter. The proxy evaluates supported controls for routed requests.</span></div>
+          <div class="architecture-edge">records effects</div>
+          <div class="architecture-node" data-role="view"><strong>Policies Activity · Alerts</strong><span>Alerts also use traffic baselines and can notify you about unusual uploads, warnings, and refusals.</span></div>
+        </li>
+        <li class="architecture-path">
+          <h2>Inspect selected HTTP(S)</h2>
+          <div class="architecture-node" data-role="source"><strong>Explicitly routed apps</strong><span>System proxy or scoped app and terminal routing. HTTPS needs local certificate trust.</span></div>
+          <div class="architecture-edge architecture-edge-optional">opt in to route</div>
+          <div class="architecture-node" data-role="processing"><strong>Local Inspect proxy</strong><span>Applies eligible request and response controls. Redacts credential values and bounds body capture.</span></div>
+          <div class="architecture-edge">retains exchanges for</div>
+          <div class="architecture-node" data-role="view"><strong>Inspect</strong><span>Search requests and responses, review supported tool and MCP evidence, and run optional local analysis.</span></div>
+        </li>
+        <li class="architecture-path">
+          <h2>Replay an agent session</h2>
+          <div class="architecture-node" data-role="source"><strong>Approved local recordings</strong><span>Supported agent folders and selected exports</span></div>
+          <div class="architecture-edge">provides metadata and excerpts</div>
+          <div class="architecture-node" data-role="view"><strong>AI Agents › Sessions › Replay</strong><span>Execution flow, relationships, step search, and excerpts read on demand</span></div>
+          <div class="architecture-edge architecture-edge-optional">links when retained</div>
+          <div class="architecture-node" data-role="storage"><strong>History and Inspect evidence</strong><span>Nearby records give time context. A verified provider tool reference can open one exact exchange.</span></div>
+        </li>
+        <li class="architecture-path">
+          <h2>Ask about traffic</h2>
+          <div class="architecture-node" data-role="view"><strong>Ask</strong><span>Question, answer, visible queries and results, and drill-downs</span></div>
+          <div class="architecture-edge">uses</div>
+          <div class="architecture-node" data-role="processing"><strong>Selected model</strong><span>Apple on-device when available, a Mac-local endpoint, or an explicitly chosen remote provider</span></div>
+          <div class="architecture-edge">requests local reads</div>
+          <div class="architecture-node" data-role="storage"><strong>Bounded local tools</strong><span>Read-only queries over traffic, settings context, and the feature guide</span></div>
+        </li>
+        <li class="architecture-path">
+          <h2>Understand capture coverage</h2>
+          <div class="architecture-node" data-role="source"><strong>Collector state and device signals</strong><span>Engine and hostname coverage. Optional Bluetooth, USB and storage, and camera state.</span></div>
+          <div class="architecture-edge">feeds</div>
+          <div class="architecture-node" data-role="processing"><strong>Coverage and device evidence</strong><span>Named traffic share, inspection evidence, device snapshots, and local device events</span></div>
+          <div class="architecture-edge">shown in</div>
+          <div class="architecture-node" data-role="view"><strong>Sources</strong><span>Collector · Devices · Coverage</span></div>
+        </li>
+        <li class="architecture-path">
+          <h2>Check agent and software advisories</h2>
+          <div class="architecture-node" data-role="source"><strong>Local settings and versions</strong><span>Supported agent configurations and installed app, executable, and package versions</span></div>
+          <div class="architecture-edge">examined by</div>
+          <div class="architecture-node" data-role="processing"><strong>Local scanners</strong><span>Agent configuration checks and version matching against a verified signed advisory catalog</span></div>
+          <div class="architecture-edge">shows findings in</div>
+          <div class="architecture-node" data-role="view"><strong>Advisories</strong><span>Agent · Software</span></div>
+        </li>
+      </ol>
+      <figcaption>
+        <span><i class="architecture-key" aria-hidden="true"></i>Data flow</span>
+        <span><i class="architecture-key architecture-key-optional" aria-hidden="true"></i>Conditional path</span>
+        <span><i class="architecture-role" data-role="source" aria-hidden="true"></i>Source</span>
+        <span><i class="architecture-role" data-role="processing" aria-hidden="true"></i>Processing</span>
+        <span><i class="architecture-role" data-role="storage" aria-hidden="true"></i>Local data</span>
+        <span><i class="architecture-role" data-role="view" aria-hidden="true"></i>App view</span>
+      </figcaption>
+    </figure>
+  </section>
+
+  <article class="wrap architecture-notes" aria-label="Architecture details">
+    <section>
+      <h2>What a connection can prove</h2>
+      <p>A recorded connection owns its bytes once. Process lineage can identify a launcher or child tool. A configured gateway shows intended routing. An observed proxy hop requires matching local connection evidence. A refusal records an attempted connection with zero traffic counters.</p>
+    </section>
+    <section>
+      <h2>What stays on the Mac</h2>
+      <p>Traffic, retained exchanges, alerts, and Replay indexes are stored locally. Ask executes queries locally. If you choose a remote model, that provider receives your question and the tool results supplied to it.</p>
+    </section>
+    <section>
+      <h2>Settings and upcoming work</h2>
+      <p>Focus scopes traffic views, Demo uses an isolated dataset, and updates are verified separately from signed rule-pack and advisory catalogs. The upcoming Local activity feature requires Apple’s Endpoint Security approval for live capture.</p>
+    </section>
+  </article>
+</main>
+<script>
+  (() => {
+    const diagram = document.querySelector('.architecture');
+    const paths = [...diagram.querySelectorAll('.architecture-path')];
+    const board = diagram.querySelector('.architecture-board');
+    const controls = diagram.querySelector('.architecture-controls');
+    const play = controls.querySelector('[data-play]');
+    const overview = controls.querySelector('[data-overview]');
+    const position = controls.querySelector('.architecture-position');
+    const announcement = controls.querySelector('.architecture-announcement');
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    let current = 0;
+    let playing = !reducedMotion.matches;
+    let inView = !('IntersectionObserver' in window);
+    let timer;
+
+    function show(index) {
+      paths[current].classList.remove('is-current');
+      paths[current].removeAttribute('aria-current');
+      current = (index + paths.length) % paths.length;
+      paths[current].classList.add('is-current');
+      paths[current].setAttribute('aria-current', 'step');
+      position.textContent = `${current + 1} of ${paths.length} · ${paths[current].querySelector('h2').textContent}`;
+    }
+
+    function schedule() {
+      clearTimeout(timer);
+      if (playing && inView && !document.hidden) {
+        timer = setTimeout(() => {
+          show(current + 1);
+          schedule();
+        }, 2000);
+      }
+    }
+
+    function setOverview(value) {
+      board.classList.toggle('is-walkthrough', !value);
+      overview.setAttribute('aria-pressed', String(value));
+    }
+
+    function setPlaying(value) {
+      playing = value;
+      play.textContent = playing ? 'Pause' : 'Play';
+      if (playing) setOverview(false);
+      schedule();
+    }
+
+    function step(delta) {
+      setPlaying(false);
+      setOverview(false);
+      show(current + delta);
+      announcement.textContent = position.textContent;
+    }
+
+    controls.querySelector('[data-previous]').addEventListener('click', () => step(-1));
+    controls.querySelector('[data-next]').addEventListener('click', () => step(1));
+    play.addEventListener('click', () => setPlaying(!playing));
+    overview.addEventListener('click', () => {
+      setPlaying(false);
+      setOverview(overview.getAttribute('aria-pressed') === 'false');
+    });
+    reducedMotion.addEventListener('change', event => {
+      if (event.matches) {
+        setPlaying(false);
+        setOverview(true);
+      }
+    });
+    document.addEventListener('visibilitychange', schedule);
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(([entry]) => {
+        inView = entry.isIntersecting;
+        schedule();
+      }).observe(board);
+    }
+    show(0);
+    setOverview(reducedMotion.matches);
+    setPlaying(playing);
+    controls.hidden = false;
+  })();
+</script>
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div class="footer-brand">
+        <a class="brand" href="../../"><img src="../../assets/icon.png" alt="">Flowlight</a>
+        <p>Application-aware network monitoring for macOS, with focused visibility into AI agents.</p>
+      </div>
+      <div><h4>Product</h4><ul>
+        <li><a href="https://github.com/xinbetween/flowlight/releases/latest/download/Flowlight.dmg">Download for macOS</a></li>
+        <li><a href="../../docs/#install">Install with Homebrew</a></li>
+        <li><a href="../../releases/">Release notes</a></li>
+        <li><a href="../../docs/">Documentation</a></li>
+      </ul></div>
+      <div><h4>Project</h4><ul>
+        <li><a href="https://github.com/xinbetween/flowlight">Source code</a></li>
+        <li><a href="https://github.com/xinbetween/flowlight/blob/main/CONTRIBUTING.md">Contributing</a></li>
+        <li><a href="https://github.com/xinbetween/flowlight/issues">Report an issue</a></li>
+      </ul></div>
+      <div><h4>Trust</h4><ul>
+        <li><a href="../../privacy/">Privacy</a></li>
+        <li><a href="https://github.com/xinbetween/flowlight/blob/main/LICENSE">License (GPL-3.0)</a></li>
+        <li><a href="../../about/">About</a></li>
+      </ul></div>
+      <div><h4>For AI agents</h4><ul>
+        <li><a href="../../llms.txt">llms.txt</a></li>
+        <li><a href="../../llms-full.txt">llms-full.txt</a></li>
+        <li><a href="../../sitemap.xml">Sitemap</a></li>
+      </ul></div>
+    </div>
+    <div class="legal">
+      <span>© 2026 The Flowlight contributors. Flowlight is free software, released under the
+        <a href="https://github.com/xinbetween/flowlight/blob/main/LICENSE">GNU General Public License v3.0</a>.</span>
+      <span>Version 0.19.8 · Not affiliated with Apple or any AI provider named on this site.</span>
+    </div>
+  </div>
+</footer>
+<script>
+  // Copy buttons for the install command. Falls back to selecting the text when the clipboard isn't available.
+  document.querySelectorAll("button.copy").forEach(function (button) {
+    button.addEventListener("click", function () {
+      var done = function () {
+        button.textContent = "Copied";
+        button.setAttribute("data-copied", "");
+        setTimeout(function () { button.textContent = "Copy"; button.removeAttribute("data-copied"); }, 1600);
+      };
+      var text = button.getAttribute("data-copy");
+      if (navigator.clipboard) { navigator.clipboard.writeText(text).then(done, select); } else { select(); }
+      function select() {
+        var range = document.createRange();
+        range.selectNodeContents(button.parentNode.querySelector("code"));
+        var selection = getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
+    });
+  });
+
+  // Without JavaScript, all five screenshots remain readable and the links jump to them.
+  document.querySelectorAll(".ui-showcase").forEach(function (showcase) {
+    var list = showcase.querySelector(".showcase-tabs");
+    var tabs = Array.from(list.querySelectorAll("a"));
+    var panels = tabs.map(function (tab) { return document.getElementById(tab.hash.slice(1)); });
+    if (!tabs.length || panels.some(function (panel) { return !panel || !showcase.contains(panel); })) return;
+
+    var desktop = matchMedia("(min-width: 761px)");
+    list.setAttribute("role", "tablist");
+    list.setAttribute("aria-labelledby", showcase.getAttribute("aria-labelledby"));
+    function setOrientation() {
+      list.setAttribute("aria-orientation", desktop.matches ? "vertical" : "horizontal");
+    }
+    setOrientation();
+    desktop.addEventListener("change", setOrientation);
+    showcase.setAttribute("data-enhanced", "");
+
+    function select(index, focus) {
+      tabs.forEach(function (tab, position) {
+        var active = position === index;
+        tab.setAttribute("aria-selected", String(active));
+        tab.tabIndex = active ? 0 : -1;
+        panels[position].hidden = !active;
+      });
+      if (focus) tabs[index].focus();
+    }
+
+    tabs.forEach(function (tab, index) {
+      var panel = panels[index];
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-controls", panel.id);
+      panel.setAttribute("role", "tabpanel");
+      panel.setAttribute("aria-labelledby", tab.id);
+      panel.tabIndex = 0;
+      tab.addEventListener("click", function (event) {
+        event.preventDefault();
+        select(index, false);
+      });
+      tab.addEventListener("keydown", function (event) {
+        var next;
+        if (event.key === "Home") next = 0;
+        if (event.key === "End") next = tabs.length - 1;
+        if (event.key === " ") next = index;
+        if (event.key === (desktop.matches ? "ArrowDown" : "ArrowRight")) next = (index + 1) % tabs.length;
+        if (event.key === (desktop.matches ? "ArrowUp" : "ArrowLeft")) next = (index + tabs.length - 1) % tabs.length;
+        if (next === undefined) return;
+        event.preventDefault();
+        select(next, true);
+      });
+    });
+
+    var initial = tabs.findIndex(function (tab) { return tab.hash === location.hash; });
+    select(Math.max(0, initial), false);
+    window.addEventListener("hashchange", function () {
+      var index = tabs.findIndex(function (tab) { return tab.hash === location.hash; });
+      if (index >= 0) select(index, false);
+    });
+  });
+
+  // The table of contents starts collapsed on a phone. It is marked open in the markup so that without
+  // JavaScript — or on a desktop, where the summary is hidden — it is simply a list.
+  (function () {
+    var sheet = document.querySelector(".toc-sheet");
+    if (sheet && matchMedia("(max-width: 900px)").matches) sheet.removeAttribute("open");
+  })();
+
+  // Sections reveal as they come into view — once each, never on the way back up, and never for anyone who has
+  // asked for less motion. Without IntersectionObserver nothing is hidden in the first place, so the page reads
+  // exactly the same.
+  (function () {
+    var reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    if (reduced.matches || document.querySelector(".ui-showcase") || !("IntersectionObserver" in window)) return;
+    var targets = document.querySelectorAll("section.band > .wrap, .shot .wrap");
+    if (!targets.length) return;
+    var observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        entry.target.classList.add("shown");
+        observer.unobserve(entry.target);
+      });
+    }, { rootMargin: "0px 0px -8% 0px", threshold: 0.05 });
+    targets.forEach(function (target) {
+      target.classList.add("reveal");
+      observer.observe(target);
+    });
+  })();
+
+  // The language menu closes when the pointer goes elsewhere, the way a menu should.
+  (function () {
+    var menu = document.querySelector("details.lang");
+    if (!menu) return;
+    document.addEventListener("click", function (event) {
+      if (menu.open && !menu.contains(event.target)) menu.open = false;
+    });
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && menu.open) { menu.open = false; menu.querySelector("summary").focus(); }
+    });
+  })();
+</script>
+
+</body>
+</html>
