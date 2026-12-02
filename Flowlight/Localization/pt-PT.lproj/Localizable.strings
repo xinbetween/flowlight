@@ -186,7 +186,6 @@
 "Turn Focus Off" = "Desativar o Foco";
 "Turn Focus On" = "Ativar o Foco";
 "Software Update" = "Atualização de software";
-"Name Your Traffic" = "Dar nome ao seu tráfego";
 "Check for Updates…" = "Procurar atualizações…";
 "Every app. Every domain. Every agent." = "Todas as apps. Todos os domínios. Todos os agentes.";
 "Source code" = "Código-fonte";
@@ -703,15 +702,7 @@
 "Capturing on %@ · %@ hostnames learned this session" = "A capturar em %@ · %@ nomes de anfitrião aprendidos nesta sessão";
 "Needs one-time setup" = "Requer configuração única";
 "Stopped" = "Parado";
-"See which sites your apps talk to" = "Veja com que sites as suas apps falam";
-"Without this, most traffic shows only an IP address or network owner." = "Sem isto, a maior parte do tráfego mostra apenas um endereço IP ou o proprietário da rede.";
-"Flowlight reads DNS answers and TLS server names on your primary network interface to name connections." = "O Flowlight lê as respostas DNS e os nomes de servidor TLS na sua interface de rede principal para dar nome às ligações.";
-"Packet contents are never stored or sent anywhere. Only hostnames are kept." = "O conteúdo dos pacotes nunca é guardado nem enviado para nenhum sítio. Só são guardados os nomes de anfitrião.";
-"macOS only lets administrators read packets, so this asks for your password once. You can remove it any time in Sources › Collector." = "O macOS só permite que os administradores leiam pacotes, por isso isto pede a sua palavra-passe uma vez. Pode removê-lo em qualquer momento em Origens › Coletor.";
-"Identify network owners when no hostname is available" = "Identificar os proprietários da rede quando não há nome de anfitrião";
-"On by default. Sends public destination IPs to Team Cymru's DNS service. Turn off to keep these lookups on your Mac." = "Ativado por predefinição. Envia os IPs públicos de destino para o serviço DNS da Team Cymru. Desative para manter estas consultas no seu Mac.";
 "Not Now" = "Não agora";
-"Enable Hostnames…" = "Ativar os nomes de anfitrião…";
 
 /* UI/CaptureWarning.swift */
 "The Network Extension can't capture on this Mac" = "A extensão de rede não consegue capturar neste Mac";
@@ -2267,3 +2258,20 @@
 
 /* Agent Overview and Replay */
 "Tool usage" = "Utilização de ferramentas";
+
+// Installation setup
+"Set Up Flowlight" = "Configurar o Flowlight";
+"Open from Applications first" = "Abra primeiro a partir de Aplicações";
+"Unavailable in this build" = "Indisponível nesta compilação";
+"Use for Capture" = "Usar para captura";
+"Review these settings to finish your installation." = "Reveja estas definições para concluir a instalação.";
+"Preferred for monitoring and required to block connections. The sampler works until you approve it." = "Recomendada para a monitorização e necessária para bloquear ligações. O amostrador funciona até autorizar a extensão.";
+"Review supported HTTPS requests and responses. Scope: %@." = "Consulte os pedidos e as respostas HTTPS compatíveis. Âmbito: %@.";
+"Finish or skip each step before continuing." = "Conclua ou ignore cada passo antes de continuar.";
+"macOS asks you to trust a local certificate and approve changes to network proxy settings. Flowlight can then read and record supported requests and responses on this Mac. Scope: %@." = "O macOS pede que confie num certificado local e autorize alterações às definições de proxy de rede. O Flowlight pode então ler e registar pedidos e respostas compatíveis neste Mac. Âmbito: %@.";
+"Using the sampler until the Network Extension is enabled." = "A usar o amostrador até que a extensão de rede seja ativada.";
+"Set Up" = "Configurar";
+"Skipped" = "Ignorado";
+"Not verified" = "Não verificado";
+"Waiting for network policies to load…" = "A carregar políticas de rede…";
+"This build uses the nettop sampler. To enable the Network Extension, install a signed, notarized Flowlight build with the Network Extension entitlement." = "Esta versão utiliza o amostrador nettop. Para ativar a extensão de rede, instale uma versão do Flowlight assinada, autenticada pela Apple e com a autorização de extensão de rede.";

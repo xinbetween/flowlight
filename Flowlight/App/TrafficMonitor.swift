@@ -115,9 +115,6 @@ final class TrafficMonitor: ObservableObject {
     /// Share of traffic in the last hour with a hostname / with at least a network owner, plus whether the window has evidence.
     @Published private(set) var coverage: (named: Double, owned: Double, hasTraffic: Bool) = (0, 0, false)
     let sniffer = PacketSniffer()
-    /// First-launch offer to enable packet capture.
-    @Published var showCaptureOnboarding = false
-    private static let onboardingKey = "onboarding.captureOffered"
     private var lastDataAt: Date?
     @Published private(set) var dataVersion = 0 // bumps after each rollup so reports can refresh
     lazy var historyArchives = HistoryArchiveStore(liveDatabaseURL: db.url)
@@ -127,6 +124,11 @@ final class TrafficMonitor: ObservableObject {
     /// The selected extension exhausted its recovery ladder or hit an update barrier. This never changes the
     /// saved source selection.
     @Published private(set) var extensionFellBack = false
+    // New installations use the sampler immediately until macOS confirms the selected filter is enabled.
+    @Published private(set) var waitingForFilterSetup = false
+    var usingSamplerFallback: Bool {
+        mode == .networkExtension && (waitingForFilterSetup || extensionFellBack || !ExtensionManager.isEntitled)
+    }
     /// Ground-truth held-copy evidence can arrive before or after the reconnect ladder's version probe.
     private var heldCopiesExpectedVersion: String?
     /// True only after the selected Network Extension has actually failed; startup held-copy evidence stays quiet.
@@ -244,13 +246,15 @@ final class TrafficMonitor: ObservableObject {
          trafficSourceFactory: (() -> TrafficSource)? = nil,
          policyLoader: @escaping @Sendable (TrafficDatabase) throws -> [String: AgentPolicy] = { try $0.loadPolicies() },
          liveRulePacks: LiveRulePacks = LiveRulePacks(),
-         captureDefaults: UserDefaults = .standard) {
+         captureDefaults: UserDefaults = .standard,
+         waitForFilterSetup: Bool = false) {
         AnomalySettings.registerDefaults()
         LocalRiskSettings.registerDefaults()
         InspectionBudget.registerDefaults()
         DemoData.prepareUITestDefaults()
         let defaultMode = CaptureMode.nettop
         mode = captureDefaults.string(forKey: AnomalySettings.Keys.captureMode).flatMap(CaptureMode.init(rawValue:)) ?? defaultMode
+        waitingForFilterSetup = waitForFilterSetup && ExtensionManager.isEntitled
         self.captureDefaults = captureDefaults
         self.trafficSourceFactory = trafficSourceFactory
         self.policyLoader = policyLoader
@@ -382,7 +386,7 @@ final class TrafficMonitor: ObservableObject {
         inspection.attach(db: db)
     }
 
-    func start() {
+    func start(requestStartupNotifications: Bool = false) {
         guard !started else { return }
         started = true
         if DemoData.forcesExtensionUpdateWarning {
@@ -404,7 +408,6 @@ final class TrafficMonitor: ObservableObject {
         if DemoData.isEnabled {
             IPOwnerLookup.shared.isEnabled = { false }
             IPOwnerLookup.shared.preload(DemoData.owners())
-            UserDefaults.standard.set(true, forKey: Self.onboardingKey)
         }
         // Geometry-level UI tests seed only the exact policy controls they exercise. The full 90-day demo fixture
         // would otherwise occupy the shared SQLite queue while those tests save a managed-pack review.
@@ -531,11 +534,11 @@ final class TrafficMonitor: ObservableObject {
             Task { @MainActor in self?.guardrails.record([event]) }
         }
         Notifier.configure()
-        // Either kind of notification needs permission: anomaly alerts, or "a new version is available".
+        // Existing installations keep their startup behavior. New installations ask in the setup window.
         let defaults = UserDefaults.standard
         let wantsNotifications = defaults.bool(forKey: AnomalySettings.Keys.notifications)
             || defaults.bool(forKey: UpdateChecker.Keys.automatic)
-        if wantsNotifications { Notifier.requestAuthorization() }
+        if requestStartupNotifications && wantsNotifications { Notifier.requestAuthorization() }
         // Establish the signed catalog before loading saved consent and exceptions. Starting capture waits for both,
         // so a corrupt higher cache can never briefly enforce bundled content, and enabled packs never omit exceptions.
         Task { [weak self] in
@@ -554,12 +557,6 @@ final class TrafficMonitor: ObservableObject {
             }
         }
         updatePacketCapture()
-        // Not yet: the first thing someone sees should be their own traffic, not a request for a password.
-        // Hostnames are a refinement, and the offer explains itself better once there are rows on screen to
-        // refine. See `offerCaptureSetupIfNeeded`.
-        timers.append(Timer.scheduledTimer(withTimeInterval: Self.onboardingDelay, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.offerCaptureSetupIfNeeded() }
-        })
         timers.append(Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tickLive() }
         })
@@ -594,6 +591,19 @@ final class TrafficMonitor: ObservableObject {
         }
         refreshAlertCount()
         runMaintenance()
+    }
+
+    func filterSetupChanged(_ state: ExtensionManager.State) {
+        guard ExtensionManager.isEntitled else { return }
+        let waiting: Bool
+        switch state {
+        case .enabled: waiting = false
+        case .notInstalled, .disabled: waiting = true
+        default: return // In-flight approval and errors aren't new evidence about the saved configuration.
+        }
+        guard waiting != waitingForFilterSetup else { return }
+        waitingForFilterSetup = waiting
+        if mode == .networkExtension { reconnectSource() }
     }
 
     /// Drops the capture source and starts it again. The extension source recovers a lost connection by itself
@@ -648,7 +658,7 @@ final class TrafficMonitor: ObservableObject {
     var canBlock: Bool {
         return CaptureEnforcementAvailability.canBlock(
             mode: mode,
-            extensionFellBack: extensionFellBack,
+            extensionFellBack: usingSamplerFallback,
             isEntitled: ExtensionManager.isEntitled,
             hasCaptureWarning: captureWarning != nil,
             hasUpdateIncident: extensionUpdateIncident != nil,
@@ -660,12 +670,12 @@ final class TrafficMonitor: ObservableObject {
     var coverageCapture: AppCoverage.Capture {
         if DemoData.isEnabled { return .demo }
         if mode == .nettop { return .sampler }
-        return extensionFellBack || !ExtensionManager.isEntitled ? .fellBack : .filter
+        return usingSamplerFallback ? .fellBack : .filter
     }
 
     /// Passive hostname capture is only needed for the nettop source; the extension sees payloads itself.
     func updatePacketCapture() {
-        let onSampler = mode == .nettop || extensionFellBack
+        let onSampler = mode == .nettop || usingSamplerFallback
         let wanted = !DemoData.isEnabled && onSampler && UserDefaults.standard.bool(forKey: AnomalySettings.Keys.packetCapture)
         if wanted {
             if case .running = captureState { return }
@@ -674,33 +684,6 @@ final class TrafficMonitor: ObservableObject {
             sniffer.stop()
         }
         captureState = sniffer.state
-    }
-
-    /// How long the first run is left alone before hostname setup is offered.
-    static let onboardingDelay: TimeInterval = 45
-
-    private func offerCaptureSetupIfNeeded() {
-        let defaults = UserDefaults.standard
-        // `-FLForceCaptureOnboarding YES` shows the offer regardless (for testing the flow).
-        if defaults.bool(forKey: "FLForceCaptureOnboarding") { showCaptureOnboarding = true; return }
-        guard !defaults.bool(forKey: Self.onboardingKey), mode == .nettop,
-              defaults.bool(forKey: AnomalySettings.Keys.packetCapture),
-              captureState == .noPermission, !CaptureAccess.isInstalled else { return }
-        // Only while someone is actually looking. Asking for an administrator password over whatever they are
-        // doing, at a window they may not even have open, is how a monitor gets quit instead of set up — and the
-        // offer keeps: it is made again next launch until taken or dismissed.
-        guard uiVisible else { return }
-        showCaptureOnboarding = true
-    }
-
-    /// Once seen, the offer is not repeated (closing the window counts as "Not Now").
-    func markCaptureOnboardingShown() {
-        UserDefaults.standard.set(true, forKey: Self.onboardingKey)
-    }
-
-    func dismissCaptureOnboarding() {
-        UserDefaults.standard.set(true, forKey: Self.onboardingKey)
-        showCaptureOnboarding = false
     }
 
     /// Runs the admin-approved setup (or removal) and restarts capture. Returns a message for the UI.
@@ -729,7 +712,7 @@ final class TrafficMonitor: ObservableObject {
         let sourceRun = UUID()
         self.sourceRun = sourceRun
         let newSource: TrafficSource
-        let canUseExtension = ExtensionManager.isEntitled && !extensionFellBack
+        let canUseExtension = !usingSamplerFallback
         var fallbackNote: String?
         if let trafficSourceFactory {
             newSource = trafficSourceFactory()
@@ -740,12 +723,16 @@ final class TrafficMonitor: ObservableObject {
         } else if canUseExtension {
             newSource = ExtensionTrafficSource()
         } else {
-            fallbackNote = extensionFellBack
-                ? L("Couldn't reach the filter extension — sampling with nettop instead. Press Try the Extension Again under Content filter.")
-                : L("This build isn't signed for the Network Extension — sampling with nettop instead.")
+            if waitingForFilterSetup {
+                fallbackNote = L("Using the sampler until the Network Extension is enabled.")
+            } else {
+                fallbackNote = extensionFellBack
+                    ? L("Couldn't reach the filter extension — sampling with nettop instead. Press Try the Extension Again under Content filter.")
+                    : L("This build isn't signed for the Network Extension — sampling with nettop instead.")
+            }
             newSource = NettopTrafficSource()
         }
-        // Same idea as FLForceCaptureOnboarding: a way to see this state on a Mac where the filter works.
+        // A way to preview the warning on a Mac where the filter works.
         if extensionUpdateIncident == nil {
             captureWarning = mode == .networkExtension && UserDefaults.standard.bool(forKey: "FLForceFilterWarning")
                 ? L("macOS hasn't started Flowlight's filter. It runs one content filter at a time, and another one — a VPN or a security agent such as Palo Alto Networks GlobalProtect or CrowdStrike Falcon — already has that slot. The extension can't capture anything on this Mac until that changes.")
@@ -1484,7 +1471,7 @@ final class TrafficMonitor: ObservableObject {
     }
 
     private var askCaptureSource: String {
-        return mode == .networkExtension && !extensionFellBack ? "Network Extension" : "nettop sampler"
+        return mode == .networkExtension && !usingSamplerFallback ? "Network Extension" : "nettop sampler"
     }
 
     /// Snapshot settings on the main actor so Ask queries can run without reading live state or credentials.
@@ -1495,9 +1482,7 @@ final class TrafficMonitor: ObservableObject {
             captureStatus: status,
             receiving: isReceiving,
             extensionState: ExtensionManager.current?.state.label ?? "unknown",
-            fellBackToSampler: {
-                extensionFellBack
-            }(),
+            fellBackToSampler: usingSamplerFallback,
             canBlock: canBlock,
             inspecting: inspection.enabled && inspection.running,
             inspectionScope: inspection.scope.title,

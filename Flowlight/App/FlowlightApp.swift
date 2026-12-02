@@ -201,6 +201,40 @@ final class MainWindowPresenter: ObservableObject {
     }
 }
 
+/// Remember an interrupted disk-image launch until the installed copy is opened. A database created by an
+/// earlier release keeps existing installations out of the first-launch flow.
+enum InstallSetupOffer: String {
+    case pending, waitingForApplications, shown
+
+    static let key = "onboarding.installSetup"
+
+    static func prepare(defaults: UserDefaults, inApplications: Bool, hasExistingData: @autoclosure () -> Bool) -> Bool {
+        if let value = defaults.string(forKey: key), let offer = Self(rawValue: value) {
+            return inApplications && offer != .shown
+        }
+        guard !hasExistingData() else { return false }
+        defaults.set(Self.pending.rawValue, forKey: key)
+        return inApplications
+    }
+
+    static func complete(defaults: UserDefaults) {
+        guard defaults.string(forKey: key) != nil else { return }
+        defaults.set(Self.shown.rawValue, forKey: key)
+    }
+
+    static func applyNewInstallationDefaults(_ defaults: UserDefaults, domain: String) {
+        guard defaults.string(forKey: key).flatMap(Self.init(rawValue:)) != nil else { return }
+        // Registered defaults are visible across suites, including before the user has saved a choice.
+        let saved = defaults.persistentDomain(forName: domain)
+        if saved?[AnomalySettings.Keys.captureMode] == nil {
+            defaults.set(CaptureMode.networkExtension.rawValue, forKey: AnomalySettings.Keys.captureMode)
+        }
+        if saved?[InspectionController.Keys.scope] == nil {
+            defaults.set(InspectionController.Scope.all.rawValue, forKey: InspectionController.Keys.scope)
+        }
+    }
+}
+
 @main
 struct FlowlightApp: App {
     /// True while the XCTest bundle is being hosted by this app.
@@ -236,10 +270,27 @@ struct FlowlightApp: App {
     @StateObject private var focus: FocusStore
     @StateObject private var mainWindowPresenter: MainWindowPresenter
     @Environment(\.openWindow) private var openWindow
+    @State private var openedInstallSetup = false
+    private let offerInstallSetup: Bool
 
     init() {
-        let monitor = TrafficMonitor()
         let extensionManager = ExtensionManager()
+        let defaults = UserDefaults.standard
+        if DemoData.isEnabled {
+            offerInstallSetup = extensionManager.isInApplications && DemoData.launchFlag("FLDemoInstallSetup")
+        } else {
+            offerInstallSetup = !Self.runningTests && InstallSetupOffer.prepare(
+                defaults: defaults, inApplications: extensionManager.isInApplications,
+                hasExistingData: FileManager.default.fileExists(atPath: TrafficDatabase.defaultURL().path)
+            )
+        }
+        let isNewInstallation = !DemoData.isEnabled && !Self.runningTests
+            && defaults.string(forKey: InstallSetupOffer.key).flatMap(InstallSetupOffer.init(rawValue:)) != nil
+        if isNewInstallation, let domain = Bundle.main.bundleIdentifier {
+            InstallSetupOffer.applyNewInstallationDefaults(defaults, domain: domain)
+        }
+        let requestStartupNotifications = !DemoData.isEnabled && !isNewInstallation
+        let monitor = TrafficMonitor(waitForFilterSetup: isNewInstallation)
         let nav = AppNavigation()
         let updater = UpdateChecker()
         let focus = FocusStore()
@@ -262,12 +313,15 @@ struct FlowlightApp: App {
             monitor?.heldCopiesEvidenceChanged(expectedVersion)
         }
         extensionManager.onRebootDeferred = { [weak monitor] in monitor?.extensionRebootDeferred() }
+        if isNewInstallation {
+            extensionManager.onStateChanged = { [weak monitor] state in monitor?.filterSetupChanged(state) }
+        }
 
         // SwiftUI may restore a background-only launch with no window and without rendering the menu-bar label yet.
         // Core services belong to the application lifecycle, not to either presentation path.
         guard !Self.runningTests else { return }
         AppDelegate.installStartup {
-            monitor.start()
+            monitor.start(requestStartupNotifications: requestStartupNotifications)
             monitor.applyFocus(focus.scope)
             extensionManager.refresh()
             extensionManager.matchExtensionToApp { check in
@@ -294,7 +348,12 @@ struct FlowlightApp: App {
                 .environmentObject(mainWindowPresenter)
                 .frame(minWidth: 1000, minHeight: 660)
                 .onChange(of: backgroundOnly, initial: true) { _, on in Self.applyActivationPolicy(backgroundOnly: on) }
-                .onAppear { Self.windowsChanged() }
+                .onAppear {
+                    Self.windowsChanged()
+                    guard offerInstallSetup, !openedInstallSetup, !backgroundOnly else { return }
+                    openedInstallSetup = true
+                    DispatchQueue.main.async { openWindow(id: "install-setup") }
+                }
                 .onDisappear { Self.windowsChanged() }
         }
         .windowToolbarStyle(.unified)
@@ -313,6 +372,10 @@ struct FlowlightApp: App {
                 // about rules, not the top of a page they then have to search.
                 Button(L("Help for %@", nav.selection.title)) { NSWorkspace.shared.open(Help.forScreen(nav.selection)) }
                     .keyboardShortcut("?", modifiers: .command)
+                if extensionManager.isInApplications {
+                    Button(L("Set Up Flowlight")) { openWindow(id: "install-setup") }
+                }
+                Divider()
                 Button(L("Flowlight Help")) { NSWorkspace.shared.open(Help.base) }
                 Button(L("Questions & Answers")) { NSWorkspace.shared.open(Help.faq) }
                 Divider()
@@ -355,10 +418,10 @@ struct FlowlightApp: App {
         .defaultPosition(.center)
         .restorationBehavior(.disabled)
 
-        Window(L("Name Your Traffic"), id: "capture-onboarding") {
-            CaptureOnboardingView()
+        Window(L("Set Up Flowlight"), id: "install-setup") {
+            InstallSetupView(inspection: monitor.inspection)
                 .environmentObject(monitor)
-                .onAppear { monitor.markCaptureOnboardingShown() }
+                .environmentObject(extensionManager)
         }
         .windowResizability(.contentSize)
         .windowStyle(.hiddenTitleBar)

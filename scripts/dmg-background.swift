@@ -52,7 +52,7 @@ func render(scale: CGFloat) -> Data {
     }
     text("Drag Flowlight to Applications", .systemFont(ofSize: 17, weight: .semibold),
          NSColor(srgbRed: 0.07, green: 0.075, blue: 0.10, alpha: 1), y: 88)
-    text("Every app. Every domain. Every agent.", .systemFont(ofSize: 12.5, weight: .regular),
+    text("Then open Flowlight from Applications to finish setup.", .systemFont(ofSize: 12.5, weight: .regular),
          NSColor(srgbRed: 0.34, green: 0.36, blue: 0.44, alpha: 1), y: 64)
 
     NSGraphicsContext.restoreGraphicsState()

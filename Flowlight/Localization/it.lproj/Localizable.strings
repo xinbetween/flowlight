@@ -186,7 +186,6 @@
 "Turn Focus Off" = "Disattiva Focus";
 "Turn Focus On" = "Attiva Focus";
 "Software Update" = "Aggiornamento software";
-"Name Your Traffic" = "Dai un nome al traffico";
 "Check for Updates…" = "Cerca aggiornamenti…";
 "Every app. Every domain. Every agent." = "Ogni app. Ogni dominio. Ogni agente.";
 "Source code" = "Codice sorgente";
@@ -700,15 +699,7 @@
 "Capturing on %@ · %@ hostnames learned this session" = "Acquisizione su %@ · %@ nomi host appresi in questa sessione";
 "Needs one-time setup" = "Richiede una configurazione una tantum";
 "Stopped" = "Interrotta";
-"See which sites your apps talk to" = "Scopri con quali siti comunicano le tue app";
-"Without this, most traffic shows only an IP address or network owner." = "Senza questo, la maggior parte del traffico mostra solo un indirizzo IP o il proprietario della rete.";
-"Flowlight reads DNS answers and TLS server names on your primary network interface to name connections." = "Flowlight legge le risposte DNS e i nomi server TLS sull'interfaccia di rete principale per dare un nome alle connessioni.";
-"Packet contents are never stored or sent anywhere. Only hostnames are kept." = "Il contenuto dei pacchetti non viene mai memorizzato né inviato da nessuna parte. Vengono conservati solo i nomi host.";
-"macOS only lets administrators read packets, so this asks for your password once. You can remove it any time in Sources › Collector." = "macOS consente solo agli amministratori di leggere i pacchetti, quindi la password viene richiesta una sola volta. Puoi revocare l'accesso in qualsiasi momento in Origini › Collector.";
-"Identify network owners when no hostname is available" = "Identifica i proprietari della rete quando non è disponibile un nome host";
-"On by default. Sends public destination IPs to Team Cymru's DNS service. Turn off to keep these lookups on your Mac." = "Attivo per impostazione predefinita. Invia gli IP pubblici di destinazione al servizio DNS di Team Cymru. Disattivalo per mantenere queste ricerche sul tuo Mac.";
 "Not Now" = "Non ora";
-"Enable Hostnames…" = "Attiva i nomi host…";
 
 /* UI/CaptureWarning.swift */
 "The Network Extension can't capture on this Mac" = "L'estensione di rete non può acquisire su questo Mac";
@@ -2268,3 +2259,20 @@
 
 /* Agent Overview and Replay */
 "Tool usage" = "Uso degli strumenti";
+
+// Installation setup
+"Set Up Flowlight" = "Configura Flowlight";
+"Open from Applications first" = "Apri prima da Applicazioni";
+"Unavailable in this build" = "Non disponibile in questa build";
+"Use for Capture" = "Usa per l’acquisizione";
+"Review these settings to finish your installation." = "Controlla queste impostazioni per completare l’installazione.";
+"Preferred for monitoring and required to block connections. The sampler works until you approve it." = "Consigliata per il monitoraggio e necessaria per bloccare le connessioni. Il campionatore funziona finché non autorizzi l’estensione.";
+"Review supported HTTPS requests and responses. Scope: %@." = "Esamina le richieste e le risposte HTTPS supportate. Ambito: %@.";
+"Finish or skip each step before continuing." = "Completa o salta ogni passaggio prima di continuare.";
+"macOS asks you to trust a local certificate and approve changes to network proxy settings. Flowlight can then read and record supported requests and responses on this Mac. Scope: %@." = "macOS ti chiede di autorizzare un certificato locale e le modifiche alle impostazioni del proxy di rete. Flowlight può quindi leggere e registrare le richieste e le risposte supportate su questo Mac. Ambito: %@.";
+"Using the sampler until the Network Extension is enabled." = "Il campionatore è in uso finché l’estensione di rete non viene attivata.";
+"Set Up" = "Configura";
+"Skipped" = "Saltato";
+"Not verified" = "Non verificato";
+"Waiting for network policies to load…" = "Caricamento delle politiche di rete…";
+"This build uses the nettop sampler. To enable the Network Extension, install a signed, notarized Flowlight build with the Network Extension entitlement." = "Questa versione usa il campionatore nettop. Per attivare l’estensione di rete, installa una versione di Flowlight firmata, autenticata da Apple e con l’autorizzazione per l’estensione di rete.";

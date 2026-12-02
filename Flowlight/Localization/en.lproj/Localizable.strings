@@ -245,7 +245,6 @@
 "Turn Focus Off" = "Turn Focus Off";
 "Turn Focus On" = "Turn Focus On";
 "Software Update" = "Software Update";
-"Name Your Traffic" = "Name Your Traffic";
 "Check for Updates…" = "Check for Updates…";
 "Every app. Every domain. Every agent." = "Every app. Every domain. Every agent.";
 "Source code" = "Source code";
@@ -729,15 +728,7 @@
 "Capturing on %@ · %@ hostnames learned this session" = "Capturing on %@ · %@ hostnames learned this session";
 "Needs one-time setup" = "Needs one-time setup";
 "Stopped" = "Stopped";
-"See which sites your apps talk to" = "See which sites your apps talk to";
-"Without this, most traffic shows only an IP address or network owner." = "Without this, most traffic shows only an IP address or network owner.";
-"Flowlight reads DNS answers and TLS server names on your primary network interface to name connections." = "Flowlight reads DNS answers and TLS server names on your primary network interface to name connections.";
-"Packet contents are never stored or sent anywhere. Only hostnames are kept." = "Packet contents are never stored or sent anywhere. Only hostnames are kept.";
-"macOS only lets administrators read packets, so this asks for your password once. You can remove it any time in Sources › Collector." = "macOS only lets administrators read packets, so this asks for your password once. You can remove it any time in Sources › Collector.";
-"Identify network owners when no hostname is available" = "Identify network owners when no hostname is available";
-"On by default. Sends public destination IPs to Team Cymru's DNS service. Turn off to keep these lookups on your Mac." = "On by default. Sends public destination IPs to Team Cymru's DNS service. Turn off to keep these lookups on your Mac.";
 "Not Now" = "Not Now";
-"Enable Hostnames…" = "Enable Hostnames…";
 
 /* UI/CaptureWarning.swift */
 "The Network Extension can't capture on this Mac" = "The Network Extension can't capture on this Mac";
@@ -2268,3 +2259,20 @@
 
 /* Agent Overview and Replay */
 "Tool usage" = "Tool usage";
+
+// Installation setup
+"Set Up Flowlight" = "Set Up Flowlight";
+"Open from Applications first" = "Open from Applications first";
+"Unavailable in this build" = "Unavailable in this build";
+"Use for Capture" = "Use for Capture";
+"Review these settings to finish your installation." = "Review these settings to finish your installation.";
+"Preferred for monitoring and required to block connections. The sampler works until you approve it." = "Preferred for monitoring and required to block connections. The sampler works until you approve it.";
+"Review supported HTTPS requests and responses. Scope: %@." = "Review supported HTTPS requests and responses. Scope: %@.";
+"Finish or skip each step before continuing." = "Finish or skip each step before continuing.";
+"macOS asks you to trust a local certificate and approve changes to network proxy settings. Flowlight can then read and record supported requests and responses on this Mac. Scope: %@." = "macOS asks you to trust a local certificate and approve changes to network proxy settings. Flowlight can then read and record supported requests and responses on this Mac. Scope: %@.";
+"Using the sampler until the Network Extension is enabled." = "Using the sampler until the Network Extension is enabled.";
+"Set Up" = "Set Up";
+"Skipped" = "Skipped";
+"Not verified" = "Not verified";
+"Waiting for network policies to load…" = "Waiting for network policies to load…";
+"This build uses the nettop sampler. To enable the Network Extension, install a signed, notarized Flowlight build with the Network Extension entitlement." = "This build uses the nettop sampler. To enable the Network Extension, install a signed, notarized Flowlight build with the Network Extension entitlement.";

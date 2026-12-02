@@ -557,32 +557,33 @@ final class InspectionController: ObservableObject {
         scheduleSessionExpiry()
     }
 
-    /// Everything the simple switch does: create the certificate, trust it, start the proxy and route apps through it.
-    /// Trusting and changing the proxy both need an administrator, so they go in one prompt rather than two.
+    /// Create and trust the certificate, then ask macOS to route apps through the local proxy.
     func setEnabled(_ on: Bool) {
-        // Persist the user's intent even while policy publications are converging. The proxy remains stopped until
-        // the exact rule-pack snapshot is ready, then setPolicyStateReady(true) calls apply().
-        if on {
+        guard !working else { return }
+        // Existing callers can register interest while policy publications converge.
+        if on && !policyStateReady {
             UserDefaults.standard.set(true, forKey: Keys.enabled)
-            guard policyStateReady else {
-                lastError = L("HTTPS inspection is waiting for the filter to acknowledge the exact policy snapshot.")
-                objectWillChange.send()
-                refreshStatus()
+            lastError = L("HTTPS inspection is waiting for the filter to acknowledge the exact policy snapshot.")
+            objectWillChange.send()
+            refreshStatus()
+            return
+        }
+        lastError = nil
+        let services = SystemProxy.services()
+        if on {
+            guard !services.isEmpty else {
+                lastError = L("No network services to send through the proxy, so nothing would be inspected. Check System Settings › Network.")
                 return
             }
+            do { try ca.ensure() } catch { lastError = error.localizedDescription; return }
+            caExists = true
+            proxy.start(port: configuredPort)
         } else {
             UserDefaults.standard.set(false, forKey: Keys.enabled)
             UserDefaults.standard.removeObject(forKey: Keys.sessionStarted)
         }
-        lastError = nil
-        if on {
-            do { try ca.ensure() } catch { lastError = error.localizedDescription; return }
-            caExists = true
-            proxy.start(port: configuredPort)
-        }
         working = true
         let pac = "http://127.0.0.1:\(port ?? configuredPort)/proxy.pac"
-        let services = SystemProxy.services()
         var commands: [String] = []
         for service in services {
             let quoted = InspectionShell.quote(service)
@@ -598,12 +599,6 @@ final class InspectionController: ObservableObject {
         // the proxy, and turning off an untrusted certificate asks only to undo the proxy.
         let needsTrustChange = certificate.isTrustedAnywhere != on
         let needsProxyChange = !services.isEmpty
-        if on, services.isEmpty {
-            working = false
-            lastError = L("No network services to send through the proxy, so nothing would be inspected. Check System Settings › Network.")
-            proxy.stop()
-            return
-        }
         Task {
             let failure = await Task.detached(priority: .userInitiated) {
                 var failure: String?
@@ -866,6 +861,10 @@ final class InspectionController: ObservableObject {
             return
         }
         let services = SystemProxy.services()
+        guard !services.isEmpty else {
+            diagnosis = L("No network services found.")
+            return
+        }
         let expected = "http://127.0.0.1:\(listening)/proxy.pac"
         let unset: [String] = await Task.detached(priority: .userInitiated) {
             services.filter { service in
