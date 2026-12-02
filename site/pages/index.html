@@ -71,11 +71,11 @@ nav: home
       </div>
       <div class="product-tour-media">
         <video controls playsinline preload="none" width="1600" height="900"
-          poster="{{root}}assets/flowlight-product-tour.jpg"
+          poster="{{root}}assets/flowlight-product-tour.jpg?v={{version}}"
           aria-labelledby="product-tour-title" aria-describedby="product-tour-preview">
-          <source src="{{root}}assets/flowlight-product-tour.mp4" type="video/mp4">
-          <track kind="captions" src="{{root}}assets/flowlight-product-tour.en.vtt" srclang="en" label="English">
-          <a href="{{root}}assets/flowlight-product-tour.mp4">Download the Flowlight product tour</a>
+          <source src="{{root}}assets/flowlight-product-tour.mp4?v={{version}}" type="video/mp4">
+          <track kind="captions" src="{{root}}assets/flowlight-product-tour.en.vtt?v={{version}}" srclang="en" label="English">
+          <a href="{{root}}assets/flowlight-product-tour.mp4?v={{version}}">Download the Flowlight product tour</a>
         </video>
       </div>
     </div>
@@ -84,16 +84,16 @@ nav: home
   <section class="band" id="session-replay" aria-labelledby="session-replay-title">
     <div class="wrap">
       <div class="section-head">
-        <p class="eyebrow">New in 0.19.0 · Session Replay</p>
-        <h2 id="session-replay-title">See what happened in a Codex session</h2>
-        <p class="lede">Follow the execution flow, search for a step, and review recorded messages, tool calls, and results. When Flowlight finds nearby traffic records, open them in Inspect or History to investigate further.</p>
+        <p class="eyebrow">Session Replay</p>
+        <h2 id="session-replay-title">Find a command in your Codex session</h2>
+        <p class="lede">Follow the execution flow, find a recorded command such as <code>npm run build</code>, and review messages, tool calls, and results. Open retained activity in History or Inspect directly from the step.</p>
       </div>
       <figure class="detail-shot">
         <div class="frame"><img src="{{root}}assets/screenshots/session-replay.png" width="2000" height="1424" loading="lazy"
-          alt="Codex Session Replay shows an execution graph, a dated timeline, and a selected tool request with a potential file upload finding and links to nearby traffic."></div>
-        <figcaption>A synthetic Codex session. Replay is read-only and runs locally after you grant access to your Codex folder. Nearby traffic links don’t verify which step generated the traffic.</figcaption>
+          alt="Codex Session Replay shows a color-coded execution flow, the selected assistant response, and links to nearby records in History and Inspect."></div>
+        <figcaption>A synthetic Codex session. Replay reads approved recordings locally. Nearby links show activity for the same agent around the selected step.</figcaption>
       </figure>
-      <p class="showcase-links"><a href="{{link:docs}}#session-replay">How to replay a Codex session</a></p>
+      <p class="showcase-links"><a href="{{link:docs}}#session-replay">How to replay a Codex session</a> · <a href="{{link:architecture}}">How Flowlight fits together</a></p>
     </div>
   </section>
 

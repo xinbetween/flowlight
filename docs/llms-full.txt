@@ -55,6 +55,138 @@ About
 
 ---
 
+# How Flowlight fits together
+URL: https://flowlight.xinbetween.com/docs/architecture/
+
+Documentation · Flowlight 0.19.8
+
+ How Flowlight fits together
+
+ Follow traffic and agent recordings from their source to the views that use them. Each row traces a different path through the Mac app.
+
+ Previous
+ Pause
+ Next
+
+ Show all paths
+
+ Capture traffic
+
+ App and tool connectionsProcess identity, addresses, and byte counts
+
+ observed by
+
+ Selected collectornettop sampler or approved Network Extension. The sampler can use a DNS/TLS hostname helper.
+
+ batches into
+
+ Live state and local SQLiteCapture-time agent, tool, and MCP attribution. History rolls up to minutes, hours, and days.
+
+ Read activity
+
+ Live state and retained trafficObserved connections, process lineage, and recorded refusals
+
+ combined with
+
+ App and route contextAgent inventory, approved configuration, and verified proxy hops. Focus scopes traffic views.
+
+ shown in
+
+ Live · History · Connections · AI AgentsRates, timelines, dependency maps, and Activity flow. History can also open read-only imported datasets.
+
+ Apply rules and flag activity
+
+ PoliciesRules, agent allowlists, signed packs, and reviewed inspection controls
+
+ when enabled
+
+ Network Extension or Inspect proxyEligible connection rules run in the filter. The proxy evaluates supported controls for routed requests.
+
+ records effects
+
+ Policies Activity · AlertsAlerts also use traffic baselines and can notify you about unusual uploads, warnings, and refusals.
+
+ Inspect selected HTTP(S)
+
+ Explicitly routed appsSystem proxy or scoped app and terminal routing. HTTPS needs local certificate trust.
+
+ opt in to route
+
+ Local Inspect proxyApplies eligible request and response controls. Redacts credential values and bounds body capture.
+
+ retains exchanges for
+
+ InspectSearch requests and responses, review supported tool and MCP evidence, and run optional local analysis.
+
+ Replay an agent session
+
+ Approved local recordingsSupported agent folders and selected exports
+
+ provides metadata and excerpts
+
+ AI Agents › Sessions › ReplayExecution flow, relationships, step search, and excerpts read on demand
+
+ links when retained
+
+ History and Inspect evidenceNearby records give time context. A verified provider tool reference can open one exact exchange.
+
+ Ask about traffic
+
+ AskQuestion, answer, visible queries and results, and drill-downs
+
+ uses
+
+ Selected modelApple on-device when available, a Mac-local endpoint, or an explicitly chosen remote provider
+
+ requests local reads
+
+ Bounded local toolsRead-only queries over traffic, settings context, and the feature guide
+
+ Understand capture coverage
+
+ Collector state and device signalsEngine and hostname coverage. Optional Bluetooth, USB and storage, and camera state.
+
+ feeds
+
+ Coverage and device evidenceNamed traffic share, inspection evidence, device snapshots, and local device events
+
+ shown in
+
+ SourcesCollector · Devices · Coverage
+
+ Check agent and software advisories
+
+ Local settings and versionsSupported agent configurations and installed app, executable, and package versions
+
+ examined by
+
+ Local scannersAgent configuration checks and version matching against a verified signed advisory catalog
+
+ shows findings in
+
+ AdvisoriesAgent · Software
+
+ Data flow
+ Conditional path
+ Source
+ Processing
+ Local data
+ App view
+
+ What a connection can prove
+
+ A recorded connection owns its bytes once. Process lineage can identify a launcher or child tool. A configured gateway shows intended routing. An observed proxy hop requires matching local connection evidence. A refusal records an attempted connection with zero traffic counters.
+
+ What stays on the Mac
+
+ Traffic, retained exchanges, alerts, and Replay indexes are stored locally. Ask executes queries locally. If you choose a remote model, that provider receives your question and the tool results supplied to it.
+
+ Settings and upcoming work
+
+ Focus scopes traffic views, Demo uses an isolated dataset, and updates are verified separately from signed rule-pack and advisory catalogs. The upcoming Local activity feature requires Apple’s Endpoint Security approval for live capture.
+
+---
+
 # Monitor Claude Code Network Activity on macOS | Flowlight
 URL: https://flowlight.xinbetween.com/for/claude-code/
 
@@ -116,7 +248,8 @@ Documentation
  HostnamesLanguage
 
  Traffic
- The viewsAI agentsTools & MCP
+ The viewsHow Flowlight fits together
+ AI agentsTools & MCP
  Agent configurationWorth a look
  Which way the bytes leftAlerts
 
@@ -245,7 +378,7 @@ open build/Build/Products/Release/Flowlight.app
 
  Connections
 
- Connections draws every app, exact destination, and observed relationship in the current time, Search, and Focus scope. Path width follows total bytes. Sparse rose and blue dashes travel in opposite sent and received directions; every edge has its own stable speed, and Reduce Motion keeps the same truthful static paths.
+ Connections draws every app, exact destination, and observed relationship in the current time, Search, and Focus scope. Path width follows total bytes in the selected period. When the collector first observes traffic on a connection, rose and blue dashes pulse along the lanes with sent or received bytes in that sample. Reduce Motion keeps the paths still.
 
  Choose Traffic for every observed application, or AI activity for proved agent clients, their attributed tools and MCP servers, launchers, gateways, Flowlight's inspection proxy, LLM services, and every other destination they reached. Process-lineage and configured-route relationships stay visually distinct from observed traffic and never invent byte totals or invocations.
 
@@ -310,7 +443,9 @@ open build/Build/Products/Release/Flowlight.app
 
  ZedUnavailableNative threads use a local database. Zed can also open a thread as Markdown.
 
- Use Execution flow, Relationships and Search steps to explore recorded events. When a captured provider exchange contains a uniquely matching recorded tool call or result, Replay links to that exchange in Inspect. Nearby links show traffic from the corresponding time window without attributing it to a specific step.
+ Use Execution flow and Relationships to explore recorded events. Search steps can find terms in recorded excerpts, including a command such as npm run build.
+
+ In the selected step’s Captured activity section, open retained History and Inspect records for the same agent within 30 seconds of the step. When the recording names a destination, the nearby lookup matches it. These links give time context and leave step attribution unverified. A uniquely verified provider tool call or result can open the exact retained exchange in Inspect.
 
  Playback starts at the first indexed step. Scroll to load more events. Replay reads local recordings in bounded batches and retrieves excerpts from the authorized source on demand. Playback is read-only. Removing a folder also clears its local Replay index.
 
@@ -725,8 +860,8 @@ open build/Build/Products/Release/Flowlight.app
  Enforcement also lapses a few seconds after Flowlight stops running — a refusal nobody can see is worse than none, and the way
  to undo one lives in the app.
 
- HTTPS inspection and blocking don't combine: traffic routed through Flowlight's proxy leaves as Flowlight's own, which is
- never refused.
+ When an app uses Inspect, the local proxy evaluates eligible rules using the original app’s identity. The Network Extension
+ exempts the proxy’s own upstream connection.
 
  Agent guardrails: block a tool, a server or a resource
 
@@ -1053,15 +1188,15 @@ Open-source network intelligence · macOS 15+ · GPL-3.0 · No usage telemetry
 
  Download the Flowlight product tour
 
- New in 0.19.0 · Session Replay
+ Session Replay
 
- See what happened in a Codex session
+ Find a command in your Codex session
 
- Follow the execution flow, search for a step, and review recorded messages, tool calls, and results. When Flowlight finds nearby traffic records, open them in Inspect or History to investigate further.
+ Follow the execution flow, find a recorded command such as npm run build, and review messages, tool calls, and results. Open retained activity in History or Inspect directly from the step.
 
- A synthetic Codex session. Replay is read-only and runs locally after you grant access to your Codex folder. Nearby traffic links don’t verify which step generated the traffic.
+ A synthetic Codex session. Replay reads approved recordings locally. Nearby links show activity for the same agent around the selected step.
 
- How to replay a Codex session
+ How to replay a Codex session · How Flowlight fits together
 
  Always monitor an agent: Flowlight writes the proxy into the agent's own settings so it routes through on every launch, and says what it's keeping — stop any of it in a click. Shown with demo data.
 
