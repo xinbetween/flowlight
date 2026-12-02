@@ -231,25 +231,35 @@ struct ReplayStepFilter: Hashable {
         return offset..<(offset + 1)
     }
 
+    func includes(_ kind: ReplayEventKind) -> Bool { self.kind?.includes(kind) ?? true }
+
     func matches(in events: [ReplayEvent], at offset: Int,
                  entry: (ReplayEvent) -> ReplayStepSearch.Entry) -> [(offset: Int, rank: Int)] {
-        let eligible = events.indices.filter { kind?.includes(events[$0].kind) ?? true }
+        let eligible = events.indices.filter { includes(events[$0].kind) }
         guard requiresRanking else { return eligible.map { (offset + $0, 1) } }
         return ReplayStepSearch.rankedMatches(query, in: eligible.map { entry(events[$0]) })
             .map { (offset + eligible[$0.position], $0.rank) }
     }
 }
 
-/// Search only projected display metadata. Search never reads raw rollout excerpts or captured bodies.
+/// Rank projected metadata and the same sanitized excerpts shown in the selected-step inspector.
 struct ReplayStepSearch {
-    struct Entry {
-        let tokens: Set<String>
+    static let batchSize = 128
+
+    struct Entry: Sendable {
+        private(set) var tokens: Set<String>
 
         init(_ fields: [String]) {
             tokens = Set(fields.flatMap { field -> [String] in
                 let parts = ReplayStepSearch.words(field)
                 return parts.count > 1 ? parts + [parts.joined()] : parts
             })
+        }
+
+        mutating func include(_ sections: [ReplayExcerptSection]) {
+            for section in sections {
+                tokens.formUnion(ReplayStepSearch.words(section.text))
+            }
         }
     }
 
@@ -268,6 +278,11 @@ struct ReplayStepSearch {
     }
 
     static func rankedMatches(_ query: String, in entries: [Entry]) -> [(position: Int, rank: Int)] {
+        rankedMatches(query, in: entries, checkCancellation: {})
+    }
+
+    static func rankedMatches(_ query: String, in entries: [Entry], checkCancellation: () throws -> Void)
+        rethrows -> [(position: Int, rank: Int)] {
         let terms = Array(words(String(query.prefix(96))).prefix(8))
         guard !terms.isEmpty else { return [] }
 
@@ -276,6 +291,7 @@ struct ReplayStepSearch {
         var scores = terms.map { _ in [String: Int]() }
         var matches: [(position: Int, rank: Int)] = []
         for (position, entry) in entries.enumerated() {
+            try checkCancellation()
             var rank = 0
             for (termIndex, term) in terms.enumerated() {
                 var best = 0
@@ -311,7 +327,7 @@ struct ReplayStepSearch {
         if token == term { return 4 }
         if token.hasPrefix(term) { return 3 }
         if token.contains(term) { return 2 }
-        return term.count >= 4 && oneEditApart(Array(term), Array(token)) ? 1 : 0
+        return term.count >= 4 && abs(term.count - token.count) <= 1 && oneEditApart(Array(term), Array(token)) ? 1 : 0
     }
 
     private static func oneEditApart(_ lhs: [Character], _ rhs: [Character]) -> Bool {

@@ -923,7 +923,7 @@ struct SessionReplayView: View {
         .accessibilityIdentifier("replay.event-kind")
     }
 
-    private static let filterReadSize = 128
+    private static let filterReadSize = ReplayStepSearch.batchSize
     private static let filterResultSize = 32
 
     private struct FilterKey: Hashable {
@@ -1084,7 +1084,23 @@ struct SessionReplayView: View {
             guard isCurrentFilterRequest(request) else { return }
             guard events.count == count else { filterReadFailure = request; return }
             let alreadyMatched = index.count
-            let matches = key.filter.matches(in: events, at: offset, entry: makeSearchEntry)
+            let matches: [(offset: Int, rank: Int)]
+            if key.filter.requiresRanking {
+                let eligible = events.indices.filter { key.filter.includes(events[$0].kind) }
+                let entries = eligible.map { (id: events[$0].id, metadata: makeSearchEntry(events[$0])) }
+                if entries.isEmpty {
+                    matches = []
+                } else {
+                    let ranked = await replay.searchMatches(for: route, revision: key.revision,
+                                                            expectedWindowStart: key.windowStart,
+                                                            query: key.filter.query, entries: entries)
+                    guard isCurrentFilterRequest(request) else { return }
+                    guard let ranked else { filterReadFailure = request; return }
+                    matches = ranked.map { (offset + eligible[$0.position], $0.rank) }
+                }
+            } else {
+                matches = key.filter.matches(in: events, at: offset, entry: makeSearchEntry)
+            }
             for (ordinal, match) in matches.enumerated() {
                 index.offsetsByRank[match.rank, default: []].append(match.offset)
                 if !key.filter.requiresRanking && resultRange.contains(alreadyMatched + ordinal) {
@@ -1253,24 +1269,15 @@ struct SessionReplayView: View {
                                       isToolCall: event.kind == .toolCall)
                     .id(ReplayStepSelection(route: route, revision: session.sourceRevision, stepID: event.id))
             }
-            if replay.layout != .pi, !trafficIdentities.isEmpty, let session, let timestamp = event.timestamp,
-               event.kind == .toolCall || event.kind == .toolResult {
-                let own = event.stepMetadata?.entities ?? []
-                let paired = counterpart?.event.stepMetadata?.entities ?? []
-                let directLabels = Set(own.filter { $0.kind == .domain }.map(\.label))
-                let labels = directLabels.isEmpty ? Set(paired.filter { $0.kind == .domain }.map(\.label)) : directLabels
-                if !labels.isEmpty {
-                    ReplayNearbyEvidence(route: route, revision: session.sourceRevision, stepID: event.id,
-                                         time: timestamp, labels: labels, identities: trafficIdentities)
+            if let session, let time = event.timestamp, time.timeIntervalSince1970 >= 30 {
+                let identities = replay.layout == .pi
+                    ? trafficIdentities.filter { $0 == AgentCatalog.pi.canonicalID }
+                    : trafficIdentities
+                if !identities.isEmpty {
+                    capturedActivity(event, time: time, revision: session.sourceRevision, in: events,
+                                     counterpart: counterpart?.event, identities: identities)
+                        .id(ReplayStepSelection(route: route, revision: session.sourceRevision, stepID: event.id))
                 }
-            }
-            if replay.layout != .pi, !trafficIdentities.isEmpty, let session, let time = event.timestamp,
-               event.kind == .userMessage || event.kind == .assistantMessage || event.kind == .toolCall
-                   || event.kind == .toolResult || event.kind == .transcriptBlock {
-                ReplayNearbyModelExchange(route: route, revision: session.sourceRevision, stepID: event.id,
-                                          kind: event.kind, time: time, identities: trafficIdentities,
-                                          recordedTurn: recordedTrafficInterval(for: event, in: events))
-                    .id(ReplayStepSelection(route: route, revision: session.sourceRevision, stepID: event.id))
             }
             if let counterpart {
                 let title = event.kind == .toolCall ? L("Result · Step %lld", counterpart.position + 1)
@@ -1302,6 +1309,27 @@ struct SessionReplayView: View {
             }
         }
         .font(.callout)
+    }
+
+    private func capturedActivity(_ event: ReplayEvent, time: Date, revision: UUID, in events: [ReplayEvent],
+                                  counterpart: ReplayEvent?, identities: [String]) -> some View {
+        let direct = (event.stepMetadata?.entities ?? []).filter { $0.kind == .domain }.map(\.label)
+        let paired = (counterpart?.stepMetadata?.entities ?? []).filter { $0.kind == .domain }.map(\.label)
+        return VStack(alignment: .leading, spacing: Spacing.s) {
+            Divider()
+            Text(L("Captured activity")).font(.caption.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("replay.captured-activity")
+            if replay.layout != .pi, event.kind == .userMessage || event.kind == .assistantMessage
+                || event.kind == .toolCall || event.kind == .toolResult || event.kind == .transcriptBlock {
+                ReplayNearbyModelExchange(route: route, revision: revision, stepID: event.id,
+                                          kind: event.kind, time: time, identities: identities,
+                                          allowsTimeContext: direct.isEmpty && paired.isEmpty,
+                                          recordedTurn: recordedTrafficInterval(for: event, in: events))
+            }
+            ReplayNearbyEvidence(route: route, revision: revision, stepID: event.id, time: time,
+                                 labels: Set(direct.isEmpty ? paired : direct), identities: identities)
+        }
     }
 
     private func securityFindings(_ findings: [ReplayStepFinding]) -> some View {
@@ -1577,6 +1605,7 @@ struct ReplayNearbyModelExchange: View {
     let kind: ReplayEventKind
     let time: Date
     let identities: [String]
+    let allowsTimeContext: Bool
     let recordedTurn: DateInterval?
 
     struct Scope: Equatable, Sendable {
@@ -1604,6 +1633,13 @@ struct ReplayNearbyModelExchange: View {
         func candidate(in db: TrafficDatabase) throws -> HTTPExchange? {
             guard let matches = try candidates(in: db), matches.count == 1 else { return nil }
             return matches.first
+        }
+
+        func canSelect(_ exchange: HTTPExchange, in db: TrafficDatabase) throws -> Bool {
+            guard let id = exchange.id else { return false }
+            return try db.replayInspectRows(in: interval, focus: focus, apps: apps, host: exchange.host,
+                                            includeAttributedChildren: false, limit: TrafficDatabase.inspectExchangeListLimit)
+                .contains { $0.id == id }
         }
 
         func detail(in db: TrafficDatabase, matching selected: HTTPExchange, verified: Bool = false) throws -> Detail? {
@@ -1634,6 +1670,7 @@ struct ReplayNearbyModelExchange: View {
 
     private struct MatchKey: Equatable {
         let scope: Scope
+        let allowsTimeContext: Bool
         let removalRevision: UInt64
         let insertRevision: UInt64
     }
@@ -1657,7 +1694,8 @@ struct ReplayNearbyModelExchange: View {
             ? DateInterval(start: time.addingTimeInterval(-120), end: nearby.end)
             : nearby)
         let scope = Scope(focus: focus.scope, apps: identities, interval: interval)
-        let key = MatchKey(scope: scope, removalRevision: removalRevision, insertRevision: insertRevision)
+        let key = MatchKey(scope: scope, allowsTimeContext: allowsTimeContext,
+                           removalRevision: removalRevision, insertRevision: insertRevision)
         VStack(alignment: .leading, spacing: Spacing.s) {
             if matchKey == key {
                 if let match {
@@ -1668,13 +1706,11 @@ struct ReplayNearbyModelExchange: View {
                             .font(.callout.weight(.medium))
                             .accessibilityIdentifier("replay.model-exchange")
                     }
-                } else if hasNearbyTraffic {
-                    Button {
-                        openInspect(scope, host: nil)
-                    } label: {
-                        Label(L("View nearby traffic in Inspect"), systemImage: "arrow.up.right.square")
+                    if match.role != nil {
+                        inspectButton(L("Open verified exchange in Inspect"), key: key, match: match)
                     }
-                    .buttonStyle(.link)
+                } else if hasNearbyTraffic {
+                    inspectButton(L("View model traffic window in Inspect"), key: key, match: nil)
                     Text(L("Step attribution is unverified.")).font(.caption).foregroundStyle(.secondary)
                 } else if isToolStep {
                     Text(L("No retained model exchange could be linked to this step."))
@@ -1719,14 +1755,8 @@ struct ReplayNearbyModelExchange: View {
                 }
                 bodyPreview(detail.request, title: L("Request payload"), id: "replay.model-request")
                 bodyPreview(detail.response, title: L("Response payload"), id: "replay.model-response")
-                Button { navigationRequest += 1 } label: {
-                    Label(L("Open time window in Inspect"), systemImage: "arrow.up.right.square")
-                }
-                .buttonStyle(.link)
-                .accessibilityIdentifier("replay.model-inspect")
-                .task(id: navigationRequest) {
-                    guard navigationRequest > 0 else { return }
-                    await navigate(key, match: match)
+                if match.role == nil {
+                    inspectButton(L("Open time window in Inspect"), key: key, match: match)
                 }
             } else if finished {
                 Text(L("The retained exchange is no longer available."))
@@ -1745,7 +1775,7 @@ struct ReplayNearbyModelExchange: View {
         }
         let exact = await verifiedMatch(key.scope)
         let scope = key.scope
-        let nearby = exact == nil ? await read { db in try scope.candidates(in: db) } : nil
+        let nearby = exact == nil && key.allowsTimeContext ? await read { db in try scope.candidates(in: db) } : nil
         guard isCurrent(key) else { return }
         let fallback = nearby?.count == 1 ? nearby?.first.map { ReplayModelExchangeMatch(exchange: $0, role: nil) } : nil
         let selected = exact ?? fallback
@@ -1754,7 +1784,7 @@ struct ReplayNearbyModelExchange: View {
         detail = nil
         finished = false
         match = selected
-        hasNearbyTraffic = !(nearby?.isEmpty ?? true)
+        hasNearbyTraffic = scope.interval != replayTrafficWindow(around: time) && !(nearby?.isEmpty ?? true)
         matchKey = key
     }
 
@@ -1764,21 +1794,43 @@ struct ReplayNearbyModelExchange: View {
     }
 
     private func verifiedMatch(_ scope: Scope) async -> ReplayModelExchangeMatch? {
-        guard isToolStep else { return nil }
-        return await replay.modelExchange(for: route, revision: revision, stepID: stepID, stepTime: time,
-                                          scope: scope.evidenceScope, database: monitor.db)
+        guard isToolStep, let match = await replay.modelExchange(for: route, revision: revision, stepID: stepID,
+                                                                 stepTime: time, scope: scope.evidenceScope,
+                                                                 database: monitor.db),
+              await read({ try scope.canSelect(match.exchange, in: $0) }) == true else { return nil }
+        return match
     }
 
-    private func navigate(_ key: MatchKey, match: ReplayModelExchangeMatch) async {
-        defer { navigationRequest = 0 }
-        if match.role != nil {
-            guard await verifiedMatch(key.scope) == match else { return }
-        } else {
-            let scope = key.scope
-            guard await read({ try scope.candidate(in: $0) }) == match.exchange else { return }
+    private func inspectButton(_ title: String, key: MatchKey, match: ReplayModelExchangeMatch?) -> some View {
+        Button { navigationRequest = 1 } label: {
+            Label(title, systemImage: "arrow.up.right.square")
         }
-        guard isCurrent(key) else { return }
-        openInspect(key.scope, host: match.exchange.host, exchangeID: match.role == nil ? nil : match.exchange.id)
+        .buttonStyle(.link)
+        .disabled(navigationRequest != 0)
+        .accessibilityIdentifier("replay.model-inspect")
+        .task(id: navigationRequest) {
+            guard navigationRequest != 0 else { return }
+            await navigate(key, match: match)
+        }
+    }
+
+    private func navigate(_ key: MatchKey, match: ReplayModelExchangeMatch?) async {
+        defer { navigationRequest = 0 }
+        let scope = key.scope
+        let retained: Bool
+        if let match, match.role != nil {
+            retained = await verifiedMatch(scope) == match
+        } else if let match {
+            retained = await read({ try scope.candidate(in: $0) }) == match.exchange
+        } else {
+            retained = await read({ try scope.candidates(in: $0)?.isEmpty == false }) == true
+        }
+        guard isCurrent(key), replay.isCurrentSession(route, revision: revision) else { return }
+        guard retained else {
+            await updateMatch(key)
+            return
+        }
+        openInspect(scope, host: match?.exchange.host, exchangeID: match?.role == nil ? nil : match?.exchange.id)
     }
 
     private func openInspect(_ scope: Scope, host: String?, exchangeID: Int64? = nil) {
@@ -1836,6 +1888,50 @@ private func replayTrafficWindow(around time: Date) -> DateInterval {
     return DateInterval(start: midpoint.addingTimeInterval(-30), duration: 61)
 }
 
+struct ReplayCapturedTrafficScope: Equatable, Sendable {
+    let interval: DateInterval
+    let focus: FocusScope
+    let identities: [String]
+    let labels: Set<String>
+
+    enum Capture: Equatable, Sendable {
+        case window(Bool)
+        case hosts([String])
+        case unavailable
+
+        var hosts: [String] {
+            if case .hosts(let hosts) = self { return hosts }
+            return []
+        }
+    }
+
+    func historyFilter(host: String? = nil, focus: FocusScope = .none) -> TrafficFilter {
+        TrafficFilter(bundleIDs: identities, includeAttributedChildren: true, domain: host, focus: focus)
+    }
+
+    func retained(in db: TrafficDatabase, now: Date) -> (history: Capture, inspect: Capture) {
+        // History's fixed-range route clamps the upper bound to now. Inspect uses the original interval.
+        let end = min(now, interval.end)
+        let historyInterval = end > interval.start ? DateInterval(start: interval.start, end: end) : nil
+        let filter = historyFilter(focus: focus)
+        let limit = labels.isEmpty ? 1 : 129
+        let history: Capture
+        if let historyInterval {
+            if labels.isEmpty {
+                history = (try? db.hasReplayHistory(in: historyInterval, filter: filter)).map(Capture.window) ?? .unavailable
+            } else {
+                history = (try? db.replayHistoryHosts(in: historyInterval, filter: filter)).map(Capture.hosts) ?? .unavailable
+            }
+        } else {
+            history = labels.isEmpty ? .window(false) : .hosts([])
+        }
+        let rows = try? db.replayInspectRows(in: interval, focus: focus, apps: identities,
+                                            includeAttributedChildren: true, limit: limit)
+        let inspect = rows.map { labels.isEmpty ? Capture.window(!$0.isEmpty) : .hosts($0.map(\.host)) }
+        return (history, inspect ?? .unavailable)
+    }
+}
+
 private struct ReplayNearbyEvidence: View {
     @EnvironmentObject private var replay: ReplayService
     @EnvironmentObject private var monitor: TrafficMonitor
@@ -1848,97 +1944,132 @@ private struct ReplayNearbyEvidence: View {
     let labels: Set<String>
     let identities: [String]
 
-    private struct Scope: Equatable {
-        let focus: FocusScope
-        let identities: [String]
-        let labels: Set<String>
+    private enum Destination: Hashable {
+        case history, inspect
     }
 
-    private struct Link: Identifiable {
-        let label: String
-        let host: String
-        let history: Bool
-        let inspect: Bool
-        var id: String { label }
+    private struct Link: Equatable {
+        var label: String? = nil
+        var host: String? = nil
+        let destination: Destination
     }
 
-    @State private var links: [Link] = []
-    @State private var resultScope: Scope?
+    private struct Result {
+        let scope: ReplayCapturedTrafficScope
+        let links: [Link]
+        let incomplete: Bool
+    }
+
+    private struct Lookup: Equatable {
+        let scope: ReplayCapturedTrafficScope
+        let refresh: UInt64
+    }
+
+    @State private var result: Result?
+    @State private var refresh: UInt64 = 0
+    @State private var pending: Link?
 
     var body: some View {
-        let scope = Scope(focus: focus.scope, identities: identities, labels: labels)
-        VStack(alignment: .leading, spacing: Spacing.s) {
-            if resultScope == scope, !links.isEmpty {
-                Divider()
-                Text(L("Nearby traffic")).font(.caption.weight(.semibold))
-                ForEach(links) { link in
-                    if links.count > 1 { Text(link.label).font(.caption).foregroundStyle(.secondary) }
-                    if link.inspect {
-                        Button {
-                            nav.replayReturnStepID = stepID
-                            nav.showInspect(appIDs: scope.identities, appName: replay.layout.displayName, host: link.host,
-                                            hostIncludesSubdomains: false, includeAttributedChildren: true,
-                                            interval: interval)
-                        } label: {
-                            Label(L("Nearby in Inspect"), systemImage: "arrow.up.right.square")
-                        }
-                        .buttonStyle(.link)
-                        .accessibilityIdentifier("replay.nearby-inspect")
-                    }
-                    if link.history {
-                        Button {
-                            nav.replayReturnStepID = stepID
-                            let filter = TrafficFilter(bundleIDs: scope.identities, includeAttributedChildren: true,
-                                                       domain: link.host)
-                            nav.showReport(filter: filter, granularity: .second, start: interval.start, end: interval.end)
-                        } label: {
-                            Label(L("Nearby in History"), systemImage: "arrow.up.right.square")
-                        }
-                        .buttonStyle(.link)
-                        .accessibilityIdentifier("replay.nearby-history")
-                    }
+        let scope = ReplayCapturedTrafficScope(interval: replayTrafficWindow(around: time), focus: focus.scope,
+                                               identities: identities, labels: labels)
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            if let result, result.scope == scope {
+                ForEach(result.links.indices, id: \.self) { index in
+                    linkButton(result.links[index])
                 }
-                Text(L("Same destination and agent within 30 seconds of this step. Step attribution is unverified."))
-                    .font(.caption).foregroundStyle(.secondary)
+                if !result.links.isEmpty {
+                    Text(labels.isEmpty
+                         ? L("Same agent within 30 seconds of this step. Step attribution is unverified.")
+                         : L("Same destination and agent within 30 seconds of this step. Step attribution is unverified."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if result.incomplete {
+                    Text(L("Nearby traffic lookup is incomplete."))
+                        .font(.caption).foregroundStyle(.secondary)
+                } else if result.links.isEmpty {
+                    Text(L("No retained traffic in the nearby window."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            } else {
+                ProgressView(L("Finding nearby traffic…")).controlSize(.small).font(.caption)
             }
         }
-        .task(id: scope) { await findLinks(scope) }
+        .task(id: Lookup(scope: scope, refresh: refresh)) {
+            if result?.scope != scope {
+                do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
+            }
+            let updated = await findLinks(scope)
+            guard !Task.isCancelled, focus.scope == scope.focus else { return }
+            result = updated
+        }
+        .task(id: pending) {
+            guard let pending else { return }
+            await navigate(pending, scope: scope)
+        }
+        .onChange(of: scope) { pending = nil }
+        .onReceive(monitor.$dataVersion.dropFirst()
+            .merge(with: monitor.db.exchangeRemovalRevisions.dropFirst().map { _ in 0 })
+            .merge(with: monitor.db.exchangeInsertions.filter { scope.interval.contains($0.time) }.map { _ in 0 })
+            .throttle(for: .seconds(1), scheduler: DispatchQueue.main, latest: true)) { _ in
+                refresh &+= 1
+            }
     }
 
-    private var interval: DateInterval {
-        replayTrafficWindow(around: time)
+    private func linkButton(_ link: Link) -> some View {
+        let title = link.destination == .history ? L("View nearby in History") : L("View nearby in Inspect")
+        return Button { pending = link } label: {
+            Label(link.label.map { L("%@: %@", title, $0) } ?? title, systemImage: "arrow.up.right.square")
+        }
+        .buttonStyle(.link)
+        .disabled(pending != nil)
+        .accessibilityIdentifier(link.destination == .history ? "replay.nearby-history" : "replay.nearby-inspect")
     }
 
-    @MainActor private func findLinks(_ scope: Scope) async {
-        links = []
-        resultScope = nil
-        guard time.timeIntervalSince1970 >= 30, !scope.identities.isEmpty else { return }
-        // Debounce rapid scrubbing and use a short local read snapshot for the two destinations.
-        do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
+    private func findLinks(_ scope: ReplayCapturedTrafficScope) async -> Result {
         let cancellation = TrafficReadCancellation()
-        let interval = interval
+        let now = Date()
         let retained = try? await withTaskCancellationHandler {
-            try await monitor.db.asyncResult { db in
-                try db.readSnapshot(cancellation: cancellation) {
-                    let filter = TrafficFilter(bundleIDs: scope.identities, includeAttributedChildren: true, focus: scope.focus)
-                    let history = try db.replayHistoryHosts(in: interval, filter: filter)
-                    let inspect = try db.exchanges(since: interval.start, limit: 128,
-                        focus: scope.focus, apps: scope.identities, includeAttributedChildren: true,
-                        until: interval.end).map(\.host)
-                    return (history, inspect)
-                }
+            try await monitor.read { db in
+                try db.readSnapshot(cancellation: cancellation) { scope.retained(in: db, now: now) }
             }
         } onCancel: {
             cancellation.cancel()
         }
-        guard let (history, inspect) = retained, !Task.isCancelled else { return }
-        let matches = replay.matchingReplayHosts(history + inspect, labels: labels, sessionID: route, revision: revision)
-        let historyHosts = Set(history)
-        let inspectHosts = Set(inspect)
-        links = matches.sorted { $0.key < $1.key }.map { label, host in
-            Link(label: label, host: host, history: historyHosts.contains(host), inspect: inspectHosts.contains(host))
+        guard let (history, inspect) = retained, !Task.isCancelled,
+              replay.isCurrentSession(route, revision: revision) else {
+            return Result(scope: scope, links: [], incomplete: true)
         }
-        resultScope = scope
+        // A capped scan cannot prove that a grant-scoped alias maps to a single host.
+        let incomplete = [history, inspect].contains { $0 == .unavailable || $0.hosts.count > 128 }
+        let hosts = history.hosts + inspect.hosts
+        let matches = replay.matchingReplayHosts(hosts, labels: scope.labels, sessionID: route, revision: revision)
+        var links: [Link] = []
+        for (destination, capture) in [(Destination.history, history), (.inspect, inspect)] {
+            if capture == .window(true) { links.append(Link(destination: destination)) }
+            let capturedHosts = Set(capture.hosts)
+            for (label, host) in matches.sorted(by: { $0.key < $1.key })
+            where capturedHosts.contains(host) && (!incomplete || label == host) {
+                links.append(Link(label: label, host: host, destination: destination))
+            }
+        }
+        return Result(scope: scope, links: links, incomplete: incomplete)
+    }
+
+    private func navigate(_ link: Link, scope: ReplayCapturedTrafficScope) async {
+        let updated = await findLinks(scope)
+        guard !Task.isCancelled, focus.scope == scope.focus, pending == link else { return }
+        pending = nil
+        result = updated
+        guard updated.links.contains(link) else { return }
+        nav.replayReturnStepID = stepID
+        switch link.destination {
+        case .history:
+            nav.showReport(filter: scope.historyFilter(host: link.host), granularity: .second,
+                           start: scope.interval.start, end: scope.interval.end)
+        case .inspect:
+            nav.showInspect(appIDs: scope.identities, appName: replay.layout.displayName, host: link.host,
+                            hostIncludesSubdomains: false, includeAttributedChildren: true, interval: scope.interval)
+        }
     }
 }
 
@@ -1954,33 +2085,61 @@ private struct ReplayStepGraph: View {
     private var gap: CGFloat { compact ? 26 : 32 }
     private var arcHeight: CGFloat { callPairs.isEmpty ? 0 : (compact ? 20 : 26) }
     private var cardHeight: CGFloat { compact ? 58 : 75 }
+    private let maximumStepWidth: CGFloat = 164
     private let entityCardHeight: CGFloat = 43
+    private let idealEntityCardWidth: CGFloat = 148
     private let branchRailHeight: CGFloat = 13
     private let entityLaneInset = Spacing.xs
+    private let entityGap = Spacing.xs
     private let rangeHeaderHeight: CGFloat = 24
 
     private var entityLaneHeight: CGFloat { branchRailHeight + entityCardHeight + 2 * entityLaneInset }
-    private var entities: [ReplayStepEntity] { events[position].stepMetadata?.entities ?? [] }
-    private var showsEntityLane: Bool { events.contains { $0.stepMetadata?.entities?.isEmpty == false } }
+    private var maximumEntityKinds: Int {
+        events.lazy.map { Set($0.stepMetadata?.entities?.map(\.kind) ?? []).count }.max() ?? 0
+    }
     private var hasBranchTransitions: Bool { events.contains { $0.stepMetadata?.piBranchTransition != nil } }
 
+    private var entityGroups: [(kind: ReplayStepEntity.Kind, labels: String)] {
+        let entities = events[position].stepMetadata?.entities ?? []
+        let kinds: [ReplayStepEntity.Kind] = [.tool, .mcpServer, .application, .domain]
+        return kinds.compactMap { kind in
+            let labels = entities.filter { $0.kind == kind }.map(\.label)
+            return labels.isEmpty ? nil : (kind, labels.joined(separator: ", "))
+        }
+    }
+
+    private func idealEntityLaneWidth(count: Int) -> CGFloat {
+        ReplayDiagramRow(count: count, itemWidth: idealEntityCardWidth, spacing: entityGap).width + 2 * entityLaneInset
+    }
+
     var body: some View {
+        let groups = entityGroups
+        let entityKindCount = maximumEntityKinds
+        let showsEntityLane = entityKindCount > 0
+        let maximumStepSpan = ReplayDiagramRow(count: events.count, itemWidth: maximumStepWidth, spacing: gap).width
+        let maximumWidth = max(maximumStepSpan, idealEntityLaneWidth(count: entityKindCount)) + 2 * Spacing.s
+        let plotHeight = rangeHeaderHeight + cardHeight + arcHeight + (showsEntityLane ? entityLaneHeight : 0)
+        let roles = Set(events.lazy.compactMap { $0.kind.replayDiagramRole })
+            .union(events.lazy.flatMap { $0.stepMetadata?.entities ?? [] }.map { $0.kind.replayDiagramRole })
         VStack(alignment: .leading, spacing: Spacing.s) {
             ReplayDiagramHeading(title: L("Execution flow"), icon: "list.bullet.indent")
                 .accessibilityIdentifier("replay.execution-flow")
             GeometryReader { geometry in
-                let availableWidth = geometry.size.width
+                let availableWidth = max(0, geometry.size.width - 2 * Spacing.s)
                 let count = min(events.count, max(1, Int((availableWidth + gap) / (116 + gap))))
                 let first = min(position / count * count, events.count - count)
                 let range = first..<(first + count)
-                let width = min(164, max(0, (availableWidth - CGFloat(count - 1) * gap) / CGFloat(count)))
-                let spanWidth = CGFloat(count) * width + CGFloat(count - 1) * gap
+                let stepWidth = min(maximumStepWidth, max(0, (availableWidth - CGFloat(count - 1) * gap) / CGFloat(count)))
+                let row = ReplayDiagramRow(count: count, itemWidth: stepWidth, spacing: gap)
+                let plotWidth = min(availableWidth, max(240, row.width, idealEntityLaneWidth(count: groups.count)))
                 let rangeLabel = L("Steps %lld through %lld of %lld", start + range.lowerBound + 1,
                                    start + range.upperBound, totalCount)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(rangeLabel)
                         .font(.caption.weight(.semibold).monospacedDigit())
                         .foregroundStyle(FL.muted)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                         .frame(height: rangeHeaderHeight, alignment: .topLeading)
                         .accessibilityHidden(true)
                     HStack(spacing: 0) {
@@ -1994,31 +2153,32 @@ private struct ReplayStepGraph: View {
                                     .frame(width: gap)
                                     .accessibilityHidden(true)
                             }
-                            node(index, width: width)
+                            node(index, width: row.itemWidth)
                         }
                     }
+                    .frame(width: row.width, alignment: .leading)
                     .padding(.top, arcHeight)
-                    .background(alignment: .topLeading) { links(in: range, cardWidth: width) }
-                    .frame(maxWidth: .infinity)
+                    .background(alignment: .topLeading) { links(in: range, row: row) }
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel(rangeLabel)
                     if showsEntityLane {
-                        if entities.isEmpty {
+                        if groups.isEmpty {
                             Text(L("No recorded entities for this step"))
                                 .font(.caption).foregroundStyle(FL.muted)
-                                .frame(maxWidth: .infinity)
                                 .frame(height: entityLaneHeight)
                         } else {
-                            let origin = (availableWidth - spanWidth) / 2
-                                + CGFloat(position - first) * (width + gap) + width / 2
-                            entityBranch(width: availableWidth, origin: origin)
+                            let selectedCard = row.frame(at: position - first, height: cardHeight)
+                            let entityWidth = min(plotWidth, idealEntityLaneWidth(count: groups.count))
+                            entityBranch(groups: groups, width: entityWidth, origin: selectedCard.midX)
                         }
                     }
                 }
+                .frame(width: plotWidth, alignment: .leading)
+                .padding(Spacing.s)
+                .replayDiagramGroup()
             }
-            .frame(height: rangeHeaderHeight + cardHeight + arcHeight + (showsEntityLane ? entityLaneHeight : 0))
-            .padding(Spacing.s)
-            .replayDiagramGroup()
+            .frame(height: plotHeight + 2 * Spacing.s)
+            ReplayDiagramRoleLegend(roles: roles)
             ReplayDiagramLegend {
                 ReplayDiagramKey(title: L("Recorded order"), mark: .direction)
                 if !callPairs.isEmpty {
@@ -2027,14 +2187,18 @@ private struct ReplayStepGraph: View {
                 if hasBranchTransitions {
                     ReplayDiagramKey(title: L("Recorded branch marker"), mark: .branch)
                 }
+                if showsEntityLane {
+                    ReplayDiagramKey(title: L("Recorded entities"), mark: .association)
+                }
             }
         }
-        .replayDiagramBoard()
+        .replayDiagramBoard(contentWidth: maximumWidth)
     }
 
     private func node(_ index: Int, width: CGFloat) -> some View {
         let event = events[index]
         let active = index == position
+        let role = event.kind.replayDiagramRole
         let hasFindings = event.stepMetadata?.findings.isEmpty == false
         let tool = event.stepMetadata?.entities?.first { $0.kind == .tool }?.label
         let transition = event.stepMetadata?.piBranchTransition
@@ -2052,7 +2216,7 @@ private struct ReplayStepGraph: View {
                 }
                 .font(.caption2.weight(.semibold)).foregroundStyle(FL.muted)
                 HStack(alignment: .center, spacing: Spacing.xs) {
-                    ReplayDiagramIcon(name: event.kind.icon, highlighted: active)
+                    ReplayDiagramIcon(name: role?.icon ?? event.kind.icon, role: role)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(event.replayTitle)
                             .font(.caption.weight(.semibold)).foregroundStyle(FL.ink)
@@ -2066,29 +2230,26 @@ private struct ReplayStepGraph: View {
             }
             .padding(.horizontal, Spacing.s)
             .frame(width: width, height: cardHeight, alignment: .leading)
-            .replayDiagramCard(selected: active)
+            .replayDiagramCard(role: role, selected: active)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L("Step %lld, %@", start + index + 1, event.replayTitle))
-        .accessibilityValue([transition?.displayTitle, hasFindings ? L("Potential security findings") : nil, tool, pairLabel]
+        .accessibilityValue([role?.title, transition?.displayTitle,
+                             hasFindings ? L("Potential security findings") : nil, tool, pairLabel]
             .compactMap { $0 }.joined(separator: ". "))
         .accessibilityAddTraits(active ? .isSelected : [])
         .accessibilityIdentifier("replay.graph.step.\(start + index + 1)")
         .help([transition?.displayTitle ?? event.replayTitle, tool, pairLabel].compactMap { $0 }.joined(separator: ". "))
     }
 
-    private func entityBranch(width: CGFloat, origin: CGFloat) -> some View {
-        let kinds = [ReplayStepEntity.Kind.tool, .mcpServer, .application, .domain]
-        let groups = kinds.compactMap { kind -> (kind: ReplayStepEntity.Kind, labels: String)? in
-            let labels = entities.filter { $0.kind == kind }.map(\.label)
-            return labels.isEmpty ? nil : (kind, labels.joined(separator: ", "))
-        }
-        let spacing = Spacing.xs
-        let cardWidth = min(218, max(0, (width - 2 * entityLaneInset - CGFloat(groups.count - 1) * spacing)
-                                     / CGFloat(groups.count)))
-        let leading = (width - CGFloat(groups.count) * cardWidth - CGFloat(groups.count - 1) * spacing) / 2
-        let centers = groups.indices.map { leading + CGFloat($0) * (cardWidth + spacing) + cardWidth / 2 }
-        return VStack(spacing: 0) {
+    private func entityBranch(groups: [(kind: ReplayStepEntity.Kind, labels: String)], width: CGFloat,
+                              origin: CGFloat) -> some View {
+        let gutters = ReplayDiagramRow(count: groups.count, itemWidth: 0, spacing: entityGap).width
+        let cardWidth = max(0, (width - 2 * entityLaneInset - gutters) / CGFloat(groups.count))
+        let row = ReplayDiagramRow(count: groups.count, itemWidth: cardWidth, spacing: entityGap)
+        let centers = groups.indices.map { row.frame(at: $0, height: entityCardHeight).midX + entityLaneInset }
+        let mark = ReplayDiagramMark.association
+        return VStack(alignment: .leading, spacing: 0) {
             Canvas { context, size in
                 guard let first = centers.first, let last = centers.last else { return }
                 let rail = size.height / 2
@@ -2101,17 +2262,17 @@ private struct ReplayStepGraph: View {
                     path.move(to: CGPoint(x: center, y: rail))
                     path.addLine(to: CGPoint(x: center, y: size.height))
                 }
-                context.stroke(path, with: .color(FL.muted),
-                               style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [3, 3]))
+                context.stroke(path, with: .color(mark.color), style: mark.strokeStyle())
             }
-            .frame(height: branchRailHeight)
+            .frame(width: max(width, origin + 1), height: branchRailHeight)
             .accessibilityHidden(true)
             .allowsHitTesting(false)
-            HStack(spacing: spacing) {
+            HStack(spacing: entityGap) {
                 ForEach(groups.indices, id: \.self) { index in
                     let group = groups[index]
+                    let role = group.kind.replayDiagramRole
                     HStack(spacing: Spacing.xs) {
-                        ReplayDiagramIcon(name: group.kind.icon, highlighted: false)
+                        ReplayDiagramIcon(name: group.kind.icon, role: role)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(group.kind.displayTitle).font(.caption2).foregroundStyle(FL.muted)
                             Text(group.labels).font(.caption.weight(.medium)).foregroundStyle(FL.ink)
@@ -2120,35 +2281,34 @@ private struct ReplayStepGraph: View {
                         .lineLimit(1)
                     }
                     .padding(.horizontal, Spacing.xs)
-                    .frame(width: cardWidth, height: entityCardHeight, alignment: .leading)
-                    .replayDiagramCard()
+                    .frame(width: row.itemWidth, height: entityCardHeight, alignment: .leading)
+                    .replayDiagramCard(role: role)
                     .help(L("%@: %@", group.kind.displayTitle, group.labels))
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(L("%@: %@", group.kind.displayTitle, group.labels))
                     .accessibilityIdentifier("replay.graph.entity.\(index)")
                 }
             }
-            .padding(entityLaneInset)
-            .replayDiagramGroup()
+            .padding(.horizontal, entityLaneInset)
+            .padding(.bottom, 2 * entityLaneInset)
         }
-        .frame(maxWidth: .infinity)
     }
 
-    private func links(in range: Range<Int>, cardWidth: CGFloat) -> some View {
+    private func links(in range: Range<Int>, row: ReplayDiagramRow) -> some View {
         let visible = callPairs.filter { range.contains($0.call) && range.contains($0.result) }
         let longestSpan = max(1, visible.map { $0.result - $0.call }.max() ?? 1)
+        let mark = ReplayDiagramMark.pair
         return Canvas { context, _ in
             for active in [false, true] {
                 for pair in visible where (pair.counterpart(of: position) != nil) == active {
-                    let x1 = CGFloat(pair.call - range.lowerBound) * (cardWidth + gap) + cardWidth / 2
-                    let x2 = CGFloat(pair.result - range.lowerBound) * (cardWidth + gap) + cardWidth / 2
-                    let bottom = arcHeight - 1
+                    let x1 = row.frame(at: pair.call - range.lowerBound, height: cardHeight).midX
+                    let x2 = row.frame(at: pair.result - range.lowerBound, height: cardHeight).midX
+                    let bottom = arcHeight
                     let span = CGFloat(pair.result - pair.call) / CGFloat(longestSpan)
                     let top = bottom - (7 + span * (bottom - 10))
                     let path = ReplayDiagramMark.arch(from: CGPoint(x: x1, y: bottom),
                                                       to: CGPoint(x: x2, y: bottom), top: top)
-                    context.stroke(path, with: .color(active ? FL.accent : FL.muted),
-                                   style: StrokeStyle(lineWidth: active ? 2 : 1.25, lineCap: .round))
+                    context.stroke(path, with: .color(mark.color), style: mark.strokeStyle(emphasized: active))
                 }
             }
         }
@@ -2159,6 +2319,14 @@ private struct ReplayStepGraph: View {
 }
 
 extension ReplayStepEntity.Kind {
+    var replayDiagramRole: ReplayDiagramRole {
+        switch self {
+        case .tool: .tool
+        case .mcpServer: .named
+        case .application, .domain: .requested
+        }
+    }
+
     var displayTitle: String {
         switch self {
         case .tool: L("Tool")
@@ -2327,6 +2495,15 @@ private extension ReplayOutcome {
 }
 
 private extension ReplayEventKind {
+    var replayDiagramRole: ReplayDiagramRole? {
+        switch self {
+        case .transcriptBlock: nil
+        case .userMessage: .user
+        case .assistantMessage, .turnStarted, .turnCompleted, .turnAborted: .agent
+        case .toolCall, .toolResult: .tool
+        }
+    }
+
     var displayTitle: String {
         switch self {
         case .transcriptBlock: L("Transcript block")

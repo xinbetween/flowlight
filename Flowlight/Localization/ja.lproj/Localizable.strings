@@ -2278,3 +2278,15 @@
 "Not verified" = "未確認";
 "Waiting for network policies to load…" = "ネットワークポリシーを読み込んでいます…";
 "This build uses the nettop sampler. To enable the Network Extension, install a signed, notarized Flowlight build with the Network Extension entitlement." = "このビルドでは nettop サンプラーを使用します。ネットワーク機能拡張を有効にするには、対応する権限を持つ署名・公証済みの Flowlight をインストールしてください。";
+
+/* Replay captured activity */
+"Captured activity" = "取得したアクティビティ";
+"View nearby in History" = "履歴で前後の通信を表示";
+"View nearby in Inspect" = "検査で前後の通信を表示";
+"Same agent within 30 seconds of this step. Step attribution is unverified." = "このステップの前後30秒間に、同じエージェントの通信が記録されました。このステップとの関連は未確認です。";
+"Same destination and agent within 30 seconds of this step. Step attribution is unverified." = "このステップの前後30秒間に、同じエージェントと接続先の通信が記録されました。このステップとの関連は未確認です。";
+"Nearby traffic lookup is incomplete." = "前後の通信の検索が完了していません。";
+"No retained traffic in the nearby window." = "前後の時間範囲に保存された通信がありません。";
+"Finding nearby traffic…" = "前後の通信を検索中…";
+"Open verified exchange in Inspect" = "検査で確認済みの通信を開く";
+"View model traffic window in Inspect" = "検査でモデル通信の時間範囲を表示";

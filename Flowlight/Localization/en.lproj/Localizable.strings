@@ -2278,3 +2278,15 @@
 "Not verified" = "Not verified";
 "Waiting for network policies to load…" = "Waiting for network policies to load…";
 "This build uses the nettop sampler. To enable the Network Extension, install a signed, notarized Flowlight build with the Network Extension entitlement." = "This build uses the nettop sampler. To enable the Network Extension, install a signed, notarized Flowlight build with the Network Extension entitlement.";
+
+/* Replay captured activity */
+"Captured activity" = "Captured activity";
+"View nearby in History" = "View nearby in History";
+"View nearby in Inspect" = "View nearby in Inspect";
+"Same agent within 30 seconds of this step. Step attribution is unverified." = "Same agent within 30 seconds of this step. Step attribution is unverified.";
+"Same destination and agent within 30 seconds of this step. Step attribution is unverified." = "Same destination and agent within 30 seconds of this step. Step attribution is unverified.";
+"Nearby traffic lookup is incomplete." = "Nearby traffic lookup is incomplete.";
+"No retained traffic in the nearby window." = "No retained traffic in the nearby window.";
+"Finding nearby traffic…" = "Finding nearby traffic…";
+"Open verified exchange in Inspect" = "Open verified exchange in Inspect";
+"View model traffic window in Inspect" = "View model traffic window in Inspect";

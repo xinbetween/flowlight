@@ -140,6 +140,70 @@ final class InspectScopeTests: XCTestCase {
         XCTAssertEqual(try query.load(from: db).compactMap(\.id), [newID, childID, startID])
     }
 
+    func testReplayCapturedActivityChecksHistoryAndInspectIndependently() throws {
+        let db = try database()
+        let step = Date(timeIntervalSince1970: 10_000)
+        let interval = DateInterval(start: step.addingTimeInterval(-30), duration: 61)
+        let agent = AgentCatalog.pi.canonicalID
+        let scope = ReplayCapturedTrafficScope(interval: interval, focus: FocusScope(bundleIDs: [agent]),
+                                               identities: [agent], labels: [])
+        let now = interval.end
+        XCTAssertEqual(scope.retained(in: db, now: now).history, .window(false))
+        XCTAssertEqual(scope.retained(in: db, now: now).inspect, .window(false))
+
+        let sibling = FlowKey(pid: 1, bundleID: "node", appName: "Node", appPath: "", remoteIP: "192.0.2.1",
+                              domain: "", port: 443, transport: .tcp, appProtocol: "HTTPS", parentAgent: "codex")
+        var attributed = sibling
+        attributed.parentAgent = agent
+        let counters = FlowCounters(bytesIn: 100, bytesOut: 10, flows: 1)
+        try db.insertAggregates("flows_1s", [(10_000, sibling, counters)])
+        _ = try db.insertExchange(exchange(app: ("node", "Node"), host: "other.example", agent: "codex", started: step))
+        XCTAssertEqual(scope.retained(in: db, now: now).history, .window(false))
+        XCTAssertEqual(scope.retained(in: db, now: now).inspect, .window(false))
+
+        try db.insertAggregates("flows_1s", [(10_000, attributed, counters)])
+        XCTAssertEqual(scope.retained(in: db, now: now).history, .window(true), "IP-only traffic is visible in History")
+        XCTAssertEqual(scope.retained(in: db, now: now).inspect, .window(false))
+        XCTAssertEqual(scope.retained(in: db, now: step).history, .window(false), "the current second is excluded")
+
+        _ = try db.insertExchange(exchange(app: ("node", "Node"), host: "tool.example", agent: agent, started: step))
+        XCTAssertEqual(scope.retained(in: db, now: now).inspect, .window(true))
+        let named = ReplayCapturedTrafficScope(interval: interval, focus: .none, identities: [agent], labels: ["tool.example"])
+        XCTAssertEqual(named.retained(in: db, now: now).history, .hosts([]))
+        XCTAssertEqual(named.retained(in: db, now: now).inspect, .hosts(["tool.example"]))
+        let unrelatedFocus = ReplayCapturedTrafficScope(interval: interval, focus: FocusScope(hosts: ["elsewhere.example"]),
+                                                        identities: [agent], labels: [])
+        XCTAssertEqual(unrelatedFocus.retained(in: db, now: now).history, .window(false))
+        XCTAssertEqual(unrelatedFocus.retained(in: db, now: now).inspect, .window(false))
+
+        _ = try db.rollup(now: step.addingTimeInterval(24 * 60 * 60))
+        XCTAssertEqual(scope.retained(in: db, now: now).history, .window(false))
+        XCTAssertEqual(scope.retained(in: db, now: now).inspect, .window(true))
+        try db.deleteAllExchanges()
+        XCTAssertEqual(scope.retained(in: db, now: now).inspect, .window(false))
+    }
+
+    func testReplayMetadataUsesTheSameOrderAndScopeAsTheInspectList() throws {
+        let db = try database()
+        let start = Date(timeIntervalSince1970: 100)
+        let interval = DateInterval(start: start, duration: 61)
+        let host = "api.example.com"
+        let focus = FocusScope(bundleIDs: ["agent"])
+        let oldest = try db.insertExchange(exchange(app: ("agent", "Agent"), host: host, started: start))
+        for _ in 0..<TrafficDatabase.inspectExchangeListLimit {
+            _ = try db.insertExchange(exchange(app: ("agent", "Agent"), host: host, started: start.addingTimeInterval(1)))
+        }
+        _ = try db.insertExchange(exchange(app: ("node", "Node"), host: host, agent: "agent", started: start))
+        _ = try db.insertExchange(exchange(app: ("agent", "Agent"), host: "child.\(host)", started: start))
+        let query = InspectExchangeQuery(since: interval.start, until: interval.end, focus: focus, apps: ["agent"],
+                                         host: host, hostIncludesSubdomains: false)
+        let metadata = try db.replayInspectRows(in: interval, focus: focus, apps: ["agent"], host: host,
+                                               includeAttributedChildren: false, limit: TrafficDatabase.inspectExchangeListLimit)
+        XCTAssertEqual(metadata.map(\.id), try query.load(from: db).compactMap(\.id))
+        XCTAssertEqual(metadata.count, TrafficDatabase.inspectExchangeListLimit)
+        XCTAssertFalse(metadata.contains { $0.id == oldest })
+    }
+
     func testFixedInspectRangeAlsoBoundsSupportingRows() throws {
         let db = try database()
         let start = Date(timeIntervalSince1970: 100)

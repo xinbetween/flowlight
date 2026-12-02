@@ -2277,3 +2277,15 @@
 "Not verified" = "未验证";
 "Waiting for network policies to load…" = "正在加载网络策略…";
 "This build uses the nettop sampler. To enable the Network Extension, install a signed, notarized Flowlight build with the Network Extension entitlement." = "此版本使用 nettop 采样器。要启用网络扩展，请安装已签名、经 Apple 公证并获准使用网络扩展的 Flowlight 版本。";
+
+/* Replay captured activity */
+"Captured activity" = "已捕获的活动";
+"View nearby in History" = "在历史记录中查看附近流量";
+"View nearby in Inspect" = "在检查中查看附近流量";
+"Same agent within 30 seconds of this step. Step attribution is unverified." = "此步骤前后 30 秒内同一智能体的流量。尚未验证流量是否由此步骤产生。";
+"Same destination and agent within 30 seconds of this step. Step attribution is unverified." = "此步骤前后 30 秒内同一智能体与同一目标之间的流量。尚未验证流量是否由此步骤产生。";
+"Nearby traffic lookup is incomplete." = "附近流量查询未完成。";
+"No retained traffic in the nearby window." = "附近时间范围内没有保留的流量。";
+"Finding nearby traffic…" = "正在查找附近流量…";
+"Open verified exchange in Inspect" = "在检查中打开已验证的交换记录";
+"View model traffic window in Inspect" = "在检查中查看模型流量时间范围";

@@ -79,6 +79,38 @@ final class CodexReplayBackendTests: XCTestCase {
         }
     }
 
+    func testStepSearchFindsNpmInAnAuthenticatedShellCommandBeyondTheFirstBatch() throws {
+        try withFixture { fixture in
+            let file = fixture.sessions.appendingPathComponent("rollout-search.jsonl")
+            let padding = Self.event("user_message", extra: #", "message":"fixture padding""#)
+            let command = "npm run build > /tmp/fixture-build.log"
+            let arguments = String(decoding: try JSONSerialization.data(withJSONObject: ["cmd": command]), as: UTF8.self)
+            let payload = ["type": "function_call", "name": "exec_command", "call_id": "fixture-build", "arguments": arguments]
+            let data = try JSONSerialization.data(withJSONObject: ["type": "response_item", "payload": payload])
+            try Self.write(Self.metadata() + String(repeating: padding, count: ReplayStepSearch.batchSize)
+                           + String(decoding: data, as: UTF8.self) + "\n", to: file)
+            let grant = try fixture.grant()
+            let ingestor = fixture.ingestor()
+            let revision = try XCTUnwrap(fixture.scan(ingestor, grant).sessions.first?.sourceRevision)
+            let call = try XCTUnwrap(fixture.events(ingestor, grant, offset: ReplayStepSearch.batchSize, limit: 1).first)
+            let entries = [(id: call.id, metadata: ReplayStepSearch.Entry(["Tool requested", "exec_command"]))]
+            XCTAssertTrue(ReplayStepSearch.rankedMatches("npm", in: entries.map(\.metadata)).isEmpty)
+
+            func matches(_ query: String, cancellation: TrafficReadCancellation = .init()) throws -> [Int] {
+                try ingestor.searchMatches(root: fixture.root, grant: grant, sessionID: Self.sessionID,
+                                           revision: revision, query: query, entries: entries,
+                                           grantCancellation: .init(), requestCancellation: cancellation).map(\.position)
+            }
+            XCTAssertEqual(try matches("npm"), [0])
+            XCTAssertEqual(try matches("tool npm biuld"), [0])
+            XCTAssertTrue(try matches("yarn").isEmpty)
+            let cancelled = TrafficReadCancellation()
+            cancelled.cancel()
+            XCTAssertThrowsError(try matches("npm", cancellation: cancelled))
+            try fixture.assertMarkerOmitted(extra: [command])
+        }
+    }
+
     func testCrossPageCallPairUpgradesLiveOnlyIndexAndRejectsStaleOrDuplicateRows() throws {
         try withFixture { fixture in
             let file = fixture.sessions.appendingPathComponent("rollout-cross-page-pair.jsonl")
