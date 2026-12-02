@@ -198,8 +198,9 @@ and review-needed items while collapsed.
 - The most specific matching rule wins; an equally specific block beats an allow.
 - Rules can be permanent, temporary, session-bound, or scheduled.
 - Global **Pause Blocking** and scoped allow-once actions remain visible escape hatches.
-- Official advertising, cross-site tracking, and privacy/telemetry packs are signed, off by default, and require review
-  before changed destinations can enforce.
+- New installs select three signed official packs for every app: Balanced Advertising, Privacy and telemetry, and
+  Cross-site tracking. Aggressive Advertising remains opt-in, and upgrades keep existing choices and exceptions.
+  Blocking requires the Network Extension, and changed pack content requires review before it can enforce.
 - Collection endpoints can be blocked without making analytics dashboards, login, billing, or administration disappear.
 
 ### Optional HTTPS inspection

@@ -380,17 +380,21 @@ final class TrafficMonitor: ObservableObject {
     private var inspectionGuardrailsReady = false
     private var inspectionRulePacksReady = false
     private var inspectionAttached = false
+    private var waitingForManagedPoliciesMessage: String {
+        L("HTTPS inspection is waiting for the filter to commit the enabled managed policies.")
+    }
 
     private func attachInspectionWhenPolicyStateIsReady() {
         let ready = inspectionRulesReady && inspectionPoliciesReady
             && inspectionGuardrailsReady && inspectionRulePacksReady
+        if ready, inspection.lastError == waitingForManagedPoliciesMessage { inspection.lastError = nil }
         inspection.setPolicyStateReady(ready)
         guard ready, !inspectionAttached else { return }
         inspectionAttached = true
         inspection.attach(db: db)
     }
 
-    func start(requestStartupNotifications: Bool = false) {
+    func start(requestStartupNotifications: Bool = false, starterPackCompletion: (() -> Void)? = nil) {
         guard !started else { return }
         started = true
         if DemoData.forcesExtensionUpdateWarning {
@@ -547,7 +551,9 @@ final class TrafficMonitor: ObservableObject {
         // so a corrupt higher cache can never briefly enforce bundled content, and enabled packs never omit exceptions.
         Task { [weak self] in
             guard let self else { return }
-            await self.rulePackCatalog.bootstrap()
+            if await self.rulePackCatalog.bootstrap(starterPacks: starterPackCompletion != nil) {
+                starterPackCompletion?()
+            }
             self.rulePacks.attach(db: self.db) { [weak self] in
                 guard let self else { return }
                 self.rulePackCatalogReady = true
@@ -833,7 +839,7 @@ final class TrafficMonitor: ObservableObject {
         if rulePacks.hasEnabledPacks, !(newSource is ExtensionTrafficSource) {
             inspectionRulePacksReady = false
             attachInspectionWhenPolicyStateIsReady()
-            inspection.lastError = L("HTTPS inspection is waiting for the filter to commit the enabled managed policies.")
+            inspection.lastError = waitingForManagedPoliciesMessage
             rulePacks.updateStatus(.watchingOnly)
         }
         refreshRulePackRuntimeDiagnostics()

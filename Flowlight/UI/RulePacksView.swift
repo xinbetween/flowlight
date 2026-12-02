@@ -76,7 +76,7 @@ private struct RulePacksContent: View {
     private var explanation: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(L("Network ad and tracker blocking")).font(.headline)
-            Text(L("Official packs refuse connections to known destinations across apps. They are off until you enable them and need the Network Extension; they cannot remove page layout gaps, browser overlays, scripted popups, or native app windows."))
+            Text(L("Official packs need the Network Extension to block known destinations. New installs select Advertising (Balanced), Privacy and telemetry, and Cross-site tracking for every app. Aggressive Advertising is opt-in. Packs cannot remove page layout gaps, overlays, popups, or native app windows."))
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.bottom, 4)

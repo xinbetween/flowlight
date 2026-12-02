@@ -84,6 +84,43 @@ final class AppLifecycleTests: XCTestCase {
         XCTAssertEqual(defaults.string(forKey: InspectionController.Keys.scope), InspectionController.Scope.agents.rawValue)
     }
 
+    func testStarterPackOfferResumesOnceAndNeverAppliesToOlderInstallations() {
+        let suite = "StarterPackOfferTests.\(UUID())"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        XCTAssertNil(StarterPackOffer.prepare(defaults: defaults, hasExistingData: true))
+        for marker in ["pending", "waitingForApplications", "shown"] {
+            defaults.set(marker, forKey: InstallSetupOffer.key)
+            XCTAssertNil(StarterPackOffer.prepare(defaults: defaults, hasExistingData: false))
+        }
+        defaults.removeObject(forKey: InstallSetupOffer.key)
+
+        XCTAssertNotNil(StarterPackOffer.prepare(defaults: defaults, hasExistingData: false))
+        XCTAssertFalse(InstallSetupOffer.prepare(defaults: defaults, inApplications: false, hasExistingData: false))
+        let resumed = StarterPackOffer.prepare(defaults: defaults, hasExistingData: true)
+        XCTAssertNotNil(resumed)
+        resumed?.complete()
+        XCTAssertNil(StarterPackOffer.prepare(defaults: defaults, hasExistingData: true))
+        defaults.removeObject(forKey: InstallSetupOffer.key)
+        XCTAssertNil(StarterPackOffer.prepare(defaults: defaults, hasExistingData: false))
+    }
+
+    func testLegacyDatabaseEvidenceSurvivesAnUnsuccessfulAdoption() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let group = root.appendingPathComponent("group", isDirectory: true)
+        try FileManager.default.createDirectory(at: group, withIntermediateDirectories: true)
+        try Data().write(to: group.appendingPathComponent("traffic.sqlite"))
+        let appSupport = root.appendingPathComponent("not-a-directory")
+        try Data().write(to: appSupport)
+
+        let location = TrafficDatabase.installationDatabase(appSupport: appSupport, group: group)
+        XCTAssertTrue(location.hasExistingData)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: location.url.path))
+    }
+
     func testSetupRequiresApplicationsAndAChoiceForEveryStep() {
         var progress = InstallSetupProgress()
         XCTAssertFalse(progress.canFinish(installed: false, filter: true, inspection: true))

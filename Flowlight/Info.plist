@@ -27,7 +27,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSSystemExtensionUsageDescription</key>
-	<string>Flowlight installs a network filter extension to attribute connections to apps and can refuse only the rules and managed packs you enable. It records metadata locally, and nothing leaves your Mac.</string>
+	<string>Flowlight installs a network filter extension to attribute connections to apps and apply enabled rules and managed packs. Review the packs in Policies. Connection metadata is stored on this Mac.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Flowlight can show whether a camera is active. It never opens the camera or reads frames.</string>
 	<key>NSDesktopFolderUsageDescription</key>

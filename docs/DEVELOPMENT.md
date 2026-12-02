@@ -374,8 +374,11 @@ snapshot stay empty while recovery fetches without validators; the bundled lower
 An already accepted envelope may reverify after expiry as stale last-known-good.
 
 Acceptance runs in `BEGIN IMMEDIATE`: rollback/equivocation checks, exact bytes, validators, scheduling state, and consent
-invalidation commit together. Only then may `RulePackStore` publish definitions or a snapshot. New packs default off;
-changed content preserves saved scope, app selection, exceptions, and historical activity but is effectively disabled.
+invalidation commit together. Only then may `RulePackStore` publish definitions or a snapshot. For a fresh install, the
+0.19.7 starter policy commits the Balanced Advertising, Privacy and telemetry, and Cross-site tracking defaults with
+initial acceptance of the exact reviewed bundled envelope. Its durable receipt and separate onboarding marker prevent
+re-seeding after restart, upgrades, or history clearing. New feed packs default off; changed content preserves saved
+scope, app selection, exceptions, and historical activity but is effectively disabled.
 Every enabling Save carries the immutable pack and catalog receipt displayed when the editor opened, and SQLite checks
 the durable catalog again inside the save transaction.
 

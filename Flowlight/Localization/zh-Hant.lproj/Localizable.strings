@@ -1184,7 +1184,9 @@
 /* UI/RulePacksView.swift */
 "%lld managed-pack decisions were omitted from activity because the extension's bounded queue was full." = "由於延伸功能的限容量佇列已滿，%lld 個受管理套件決定未記錄到活動中。";
 "Network ad and tracker blocking" = "網路廣告與追蹤器封鎖";
-"Official packs refuse connections to known destinations across apps. They are off until you enable them and need the Network Extension; they cannot remove page layout gaps, browser overlays, scripted popups, or native app windows." = "官方套件會在各個 App 中拒絕連線已知目標。啟用前它們處於關閉狀態，並且需要網路延伸功能；它們無法移除頁面配置空白、瀏覽器浮層、指令碼彈出視窗或 App 原生視窗。";
+"New installs select Advertising (Balanced), Privacy and telemetry, and Cross-site tracking. These packs can block only after the Network Extension is ready." = "新安裝預設選用廣告（平衡）、隱私權與遙測及跨網站追蹤。這些套件只能在網路延伸功能就緒後封鎖連線。";
+"For inspection without the Network Extension, turn off enabled packs in Managed Packs, or skip inspection for now." = "如需在不使用網路延伸功能時檢查 HTTPS，請在受管理套件中關閉已啟用的套件，或暫時略過檢查。";
+"Official packs need the Network Extension to block known destinations. New installs select Advertising (Balanced), Privacy and telemetry, and Cross-site tracking for every app. Aggressive Advertising is opt-in. Packs cannot remove page layout gaps, overlays, popups, or native app windows." = "新安裝預設對所有 App 選用廣告（平衡）、隱私權與遙測及跨網站追蹤。強力廣告套件須自行開啟；升級會保留現有設定。 封鎖連線需要網路延伸功能。這些套件無法移除頁面版面空白、覆疊層、彈出式視窗或原生 App 視窗。";
 "Every app" = "所有 App";
 "%lld selected apps" = "已選取 %lld 個 App";
 "%lld blocked" = "已封鎖 %lld 個";

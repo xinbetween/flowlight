@@ -1181,7 +1181,9 @@
 /* UI/RulePacksView.swift */
 "%lld managed-pack decisions were omitted from activity because the extension's bounded queue was full." = "拡張機能の容量制限付きキューが満杯だったため、管理対象パックの判定 %lld 件がアクティビティから除外されました。";
 "Network ad and tracker blocking" = "ネットワークで広告とトラッカーをブロック";
-"Official packs refuse connections to known destinations across apps. They are off until you enable them and need the Network Extension; they cannot remove page layout gaps, browser overlays, scripted popups, or native app windows." = "公式パックは、アプリをまたいで既知の接続先への接続を拒否します。有効にするまではオフで、ネットワーク拡張が必要です。ページレイアウトの空白、ブラウザのオーバーレイ、スクリプトによるポップアップ、アプリ固有のウインドウは削除できません。";
+"New installs select Advertising (Balanced), Privacy and telemetry, and Cross-site tracking. These packs can block only after the Network Extension is ready." = "新規インストールでは、広告（バランス）、プライバシーとテレメトリ、サイト横断トラッキングが選択されます。ブロックはネットワーク機能拡張が利用可能になってから始まります。";
+"For inspection without the Network Extension, turn off enabled packs in Managed Packs, or skip inspection for now." = "ネットワーク機能拡張なしでインスペクションを使うには、管理対象パックで有効なパックをオフにするか、今はインスペクションをスキップしてください。";
+"Official packs need the Network Extension to block known destinations. New installs select Advertising (Balanced), Privacy and telemetry, and Cross-site tracking for every app. Aggressive Advertising is opt-in. Packs cannot remove page layout gaps, overlays, popups, or native app windows." = "新規インストールでは、すべてのアプリに広告（バランス）、プライバシーとテレメトリ、サイト横断トラッキングが選択されます。強力な広告パックは任意で、アップグレード時には既存の設定が保持されます。 ブロックにはネットワーク機能拡張が必要です。パックはページの空白、オーバーレイ、ポップアップ、ネイティブアプリのウインドウを取り除けません。";
 "Every app" = "すべてのアプリ";
 "%lld selected apps" = "選択したアプリ %lld 個";
 "%lld blocked" = "%lld 件をブロック";
