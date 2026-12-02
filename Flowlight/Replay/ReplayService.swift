@@ -449,6 +449,29 @@ final class ReplayService: ObservableObject {
         return [:]
     }
 
+    func searchMatches(for route: ReplaySessionRoute, revision: UUID, expectedWindowStart: Int, query: String,
+                       entries: [(id: String, metadata: ReplayStepSearch.Entry)]) async -> [(position: Int, rank: Int)]? {
+        guard let (source, current, session) = context(for: route, revision: revision),
+              !session.isPendingUpdate, session.eventWindowStart == expectedWindowStart else { return nil }
+        let token = TrafficReadCancellation()
+        do {
+            let result = try await withTaskCancellationHandler {
+                try await current.worker.searchMatches(root: current.root, grant: source.grant, sessionID: route.sessionID,
+                                                       revision: revision, query: query, entries: entries,
+                                                       grantCancellation: current.cancellation, requestCancellation: token)
+            } onCancel: { token.cancel() }
+            guard !Task.isCancelled, active[route.sourceID] === current,
+                  let latest = context(for: route, revision: revision)?.2, !latest.isPendingUpdate,
+                  latest.eventWindowStart == expectedWindowStart else { return nil }
+            return result
+        } catch CodexRolloutSource.AccessError.permissionLost {
+            if active[route.sourceID] === current { loseAccess(to: source) }
+        } catch {
+            // A failed, changed, or cancelled read cannot produce complete search results.
+        }
+        return nil
+    }
+
     func modelExchange(for route: ReplaySessionRoute, revision: UUID, stepID: String, stepTime: Date,
                        scope: ReplayModelExchangeScope, database: TrafficDatabase) async -> ReplayModelExchangeMatch? {
         guard let (source, current, _) = context(for: route, revision: revision) else { return nil }
@@ -474,6 +497,10 @@ final class ReplayService: ObservableObject {
             // An inaccessible, changed or cancelled source cannot prove a link.
         }
         return nil
+    }
+
+    func isCurrentSession(_ route: ReplaySessionRoute, revision: UUID) -> Bool {
+        context(for: route, revision: revision) != nil
     }
 
     func matchingReplayHosts(_ candidates: [String], labels: Set<String>, sessionID: ReplaySessionRoute,
@@ -759,6 +786,21 @@ final class ReplayWorker: @unchecked Sendable {
                 try ingestor.excerpts(root: root, grant: grant, sessionID: sessionID, revision: revision,
                                       eventIDs: eventIDs, cancellation: grantCancellation,
                                       requestCancellation: requestCancellation)
+            }
+        }
+    }
+
+    func searchMatches(root: URL, grant: CodexReplayIngestor.Grant, sessionID: UUID, revision: UUID,
+                       query: String, entries: [(id: String, metadata: ReplayStepSearch.Entry)],
+                       grantCancellation: TrafficReadCancellation, requestCancellation: TrafficReadCancellation)
+        async throws -> [(position: Int, rank: Int)] {
+        try await run { [self] in
+            try requestCancellation.check()
+            try grantCancellation.check()
+            return try Self.withAccess(root) {
+                try ingestor.searchMatches(root: root, grant: grant, sessionID: sessionID, revision: revision,
+                                           query: query, entries: entries, grantCancellation: grantCancellation,
+                                           requestCancellation: requestCancellation)
             }
         }
     }

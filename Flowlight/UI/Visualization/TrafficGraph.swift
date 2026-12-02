@@ -80,6 +80,118 @@ struct TrafficGraphMember: Identifiable, Sendable, Equatable {
     var counters: FlowCounters
     var protocols: String
     var channel: NetworkChannel
+    var startKeys: Set<TrafficGraphStartKey> = []
+    var routeOrigin: TrafficGraphNodeID? = nil
+}
+
+/// The capture dimensions retained by the graph builders. Counters and display labels are independent of identity.
+struct TrafficGraphStartKey: Hashable, Sendable {
+    var bundleID: String
+    var domain: String
+    var remoteIP: String
+    var port: String
+    var appProtocol: String
+    var channel: NetworkChannel
+    var parentAgent: String
+    var mcpServer: String
+    var launcher: String
+    var upstreamLauncher: String
+    var relay: String
+
+    init(_ row: BreakdownRow) {
+        bundleID = row.bundleID
+        domain = row.domain
+        remoteIP = row.remoteIP
+        port = row.ports
+        appProtocol = row.protocols
+        channel = row.channel
+        parentAgent = row.parentAgent
+        mcpServer = row.mcpServer
+        launcher = row.launcherBundleID
+        upstreamLauncher = row.upstreamLauncherBundleID
+        relay = row.routeProxyBundleID
+    }
+
+    init(_ key: FlowKey, includesAgentIdentity: Bool) {
+        bundleID = key.bundleID
+        domain = key.domain
+        remoteIP = key.remoteIP
+        port = String(key.port)
+        appProtocol = key.appProtocol
+        channel = key.channel
+        parentAgent = includesAgentIdentity ? key.parentAgent ?? "" : ""
+        mcpServer = includesAgentIdentity ? key.mcpServer ?? "" : ""
+        launcher = key.launcherBundleID ?? ""
+        upstreamLauncher = key.upstreamLauncherBundleID ?? ""
+        relay = key.routeProxyBundleID ?? ""
+    }
+}
+
+struct TrafficGraphStartLanes: OptionSet, Sendable {
+    let rawValue: UInt8
+
+    static let sent = Self(rawValue: 1 << 0)
+    static let received = Self(rawValue: 1 << 1)
+
+    init(rawValue: UInt8) { self.rawValue = rawValue }
+
+    init(start counters: FlowCounters) {
+        self = []
+        guard counters.flows > 0 else { return }
+        if counters.bytesOut > 0 { insert(.sent) }
+        if counters.bytesIn > 0 { insert(.received) }
+    }
+}
+
+struct TrafficGraphStartIndex: Sendable {
+    private var edgesByCaptureKey: [TrafficGraphStartKey: Set<TrafficGraphEdgeID>] = [:]
+    private var includesAgentIdentity = false
+
+    init() {}
+
+    init(complete: TrafficGraphSnapshot, map: TrafficGraphSnapshot, includesAgentIdentity: Bool) {
+        self.includesAgentIdentity = includesAgentIdentity
+        struct Route: Hashable {
+            var origin: TrafficGraphNodeID
+            var relay: TrafficGraphNodeID
+        }
+        var mapEdgesByExactID: [TrafficGraphEdgeID: Set<TrafficGraphEdgeID>] = [:]
+        for edge in map.edges where edge.isTrafficRibbon {
+            for id in edge.representedEdgeIDs {
+                mapEdgesByExactID[id, default: []].insert(edge.id)
+            }
+        }
+        var routes: [Route: Set<TrafficGraphEdgeID>] = [:]
+        for edge in complete.edges where edge.relationship == .routedThrough {
+            guard let visible = mapEdgesByExactID[edge.id] else { continue }
+            routes[Route(origin: edge.source, relay: edge.target), default: []].formUnion(visible)
+        }
+        for edge in complete.edges where edge.relationship == .observed {
+            for member in edge.members {
+                var visible = mapEdgesByExactID[edge.id] ?? []
+                if let origin = member.routeOrigin {
+                    visible.formUnion(routes[Route(origin: origin, relay: edge.source)] ?? [])
+                }
+                guard !visible.isEmpty else { continue }
+                for key in member.startKeys {
+                    edgesByCaptureKey[key, default: []].formUnion(visible)
+                }
+            }
+        }
+    }
+
+    func lanes(for starts: [TrafficRecord]) -> [TrafficGraphEdgeID: TrafficGraphStartLanes] {
+        var result: [TrafficGraphEdgeID: TrafficGraphStartLanes] = [:]
+        for record in starts {
+            let lanes = TrafficGraphStartLanes(start: record.counters)
+            guard !lanes.isEmpty else { continue }
+            let key = TrafficGraphStartKey(record.key, includesAgentIdentity: includesAgentIdentity)
+            for id in edgesByCaptureKey[key] ?? [] {
+                result[id, default: []].formUnion(lanes)
+            }
+        }
+        return result
+    }
 }
 
 struct TrafficGraphEdge: Identifiable, Sendable {
@@ -1315,6 +1427,7 @@ enum TrafficGraphBuilder {
         var owner: String
         var asn: Int
         var counters = FlowCounters()
+        var startKeys: Set<TrafficGraphStartKey> = []
     }
 
     static func build<Rows: Sequence>(rows: Rows, blockedAttempts: [BlockedAttemptRow] = [],
@@ -1362,6 +1475,7 @@ enum TrafficGraphBuilder {
             var member = relationshipMembers[relationship]?[memberIdentity]
                 ?? MemberValue(identity: memberIdentity, owner: row.owner, asn: row.asn)
             member.counters += row.counters
+            member.startKeys.insert(TrafficGraphStartKey(row))
             relationshipMembers[relationship, default: [:]][memberIdentity] = member
             total += row.counters
         }
@@ -1483,7 +1597,8 @@ enum TrafficGraphBuilder {
             visibleDestinations.insert(destination)
         }
         var edges = selectedRelationships.map { relationship, counters in
-            let members = makeMembers(relationshipMembers[relationship]?.values ?? [:].values)
+            let routeOrigin = relationship.relay.map { _ in appID(relationship.app) }
+            let members = makeMembers(relationshipMembers[relationship]?.values ?? [:].values, routeOrigin: routeOrigin)
             return TrafficGraphEdge(
                 id: relationshipID(relationship),
                 source: relationship.relay.map(relayID) ?? appID(relationship.app),
@@ -1795,7 +1910,7 @@ enum TrafficGraphBuilder {
         return TrafficFilter(remoteIP: destination.remoteIP)
     }
 
-    private static func makeMembers<S: Sequence>(_ values: S) -> [TrafficGraphMember]
+    private static func makeMembers<S: Sequence>(_ values: S, routeOrigin: TrafficGraphNodeID?) -> [TrafficGraphMember]
     where S.Element == MemberValue {
         values.map { value in
             let destination = DestinationIdentity(domain: value.identity.domain, remoteIP: value.identity.remoteIP,
@@ -1810,7 +1925,8 @@ enum TrafficGraphBuilder {
                                       remoteIP: value.identity.remoteIP.isEmpty ? nil : value.identity.remoteIP,
                                       appProtocol: value.identity.protocols.isEmpty ? nil : value.identity.protocols,
                                       channel: value.identity.channel),
-                counters: value.counters, protocols: value.identity.protocols, channel: value.identity.channel
+                counters: value.counters, protocols: value.identity.protocols, channel: value.identity.channel,
+                startKeys: value.startKeys, routeOrigin: routeOrigin
             )
         }.sorted { $0.id < $1.id }
     }

@@ -2277,3 +2277,16 @@
 "Not verified" = "확인되지 않음";
 "Waiting for network policies to load…" = "네트워크 정책을 불러오는 중…";
 "This build uses the nettop sampler. To enable the Network Extension, install a signed, notarized Flowlight build with the Network Extension entitlement." = "이 빌드는 nettop 샘플러를 사용합니다. 네트워크 확장을 활성화하려면 해당 권한이 있는 서명 및 공증된 Flowlight 빌드를 설치하세요.";
+
+/* Replay captured activity */
+"Captured activity" = "캡처된 활동";
+"View nearby in History" = "기록에서 전후 트래픽 보기";
+"View nearby in Inspect" = "검사에서 전후 트래픽 보기";
+"Same agent within 30 seconds of this step. Step attribution is unverified." = "이 단계 전후 30초 내에 같은 에이전트의 트래픽이 관찰되었습니다. 이 단계와의 연관성은 확인되지 않았습니다.";
+"Same destination and agent within 30 seconds of this step. Step attribution is unverified." = "이 단계 전후 30초 내에 같은 에이전트와 대상의 트래픽이 관찰되었습니다. 이 단계와의 연관성은 확인되지 않았습니다.";
+"Nearby traffic lookup is incomplete." = "전후 트래픽 조회가 완료되지 않았습니다.";
+"No retained traffic in the nearby window." = "전후 시간 범위에 보관된 트래픽이 없습니다.";
+"Finding nearby traffic…" = "전후 트래픽 찾는 중…";
+"Open verified exchange in Inspect" = "검사에서 확인된 교환 열기";
+"View model traffic window in Inspect" = "검사에서 모델 트래픽 시간 범위 보기";
+"Proxy or gateway" = "프록시 또는 게이트웨이";

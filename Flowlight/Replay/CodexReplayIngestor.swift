@@ -428,6 +428,35 @@ final class CodexReplayIngestor {
     func excerpts(root: URL, grant: Grant, sessionID: UUID, revision: UUID, eventIDs: [String],
                   cancellation grantCancellation: TrafficReadCancellation,
                   requestCancellation: TrafficReadCancellation? = nil) throws -> [String: [ReplayExcerptSection]] {
+        try readExcerpts(root: root, grant: grant, sessionID: sessionID, revision: revision,
+                         eventIDs: Array(eventIDs.prefix(2)), grantCancellation: grantCancellation,
+                         requestCancellation: requestCancellation)
+    }
+
+    func searchMatches(root: URL, grant: Grant, sessionID: UUID, revision: UUID, query: String,
+                       entries: [(id: String, metadata: ReplayStepSearch.Entry)],
+                       grantCancellation: TrafficReadCancellation, requestCancellation: TrafficReadCancellation)
+        throws -> [(position: Int, rank: Int)] {
+        let batch = entries.prefix(ReplayStepSearch.batchSize)
+        let excerpts = try readExcerpts(root: root, grant: grant, sessionID: sessionID, revision: revision,
+                                       eventIDs: batch.map(\.id), grantCancellation: grantCancellation,
+                                       requestCancellation: requestCancellation)
+        let searchable = try batch.map { entry in
+            try grantCancellation.check()
+            try requestCancellation.check()
+            var metadata = entry.metadata
+            metadata.include(excerpts[entry.id] ?? [])
+            return metadata
+        }
+        return try ReplayStepSearch.rankedMatches(query, in: searchable) {
+            try grantCancellation.check()
+            try requestCancellation.check()
+        }
+    }
+
+    private func readExcerpts(root: URL, grant: Grant, sessionID: UUID, revision: UUID, eventIDs: [String],
+                              grantCancellation: TrafficReadCancellation, requestCancellation: TrafficReadCancellation?)
+        throws -> [String: [ReplayExcerptSection]] {
         func checkCancellation() throws {
             try requestCancellation?.check()
             try grantCancellation.check()
@@ -454,7 +483,7 @@ final class CodexReplayIngestor {
             case .pi: ReplayJSONLFramer.defaultMaximumLineBytes + 2
             default: ReplayJSONLFramer.defaultMaximumLineBytes + 1
             }
-            for id in eventIDs.prefix(2) {
+            for id in eventIDs {
                 try checkCancellation()
                 guard let event = try index.excerptEvent(fileID: visible.fileID, scope: grant.id,
                                                          revision: revision, eventID: id),
@@ -978,7 +1007,7 @@ final class CodexReplayIngestor {
         let reader = try GeminiReplayProjection.Reader(historicalApproval: grant.backfill, resuming: state,
                                                        expectedSessionID: checkpoint.sessionID, location: location)
         var sections: [String: [ReplayExcerptSection]] = [:]
-        for id in eventIDs.prefix(2) {
+        for id in eventIDs {
             try checkCancellation()
             guard try index.excerptEvent(fileID: visible.fileID, scope: grant.id,
                                          revision: checkpoint.revision, eventID: id) != nil,

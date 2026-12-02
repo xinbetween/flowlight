@@ -476,11 +476,17 @@ enum TrafficGraphMotionPolicy {
         selectedNode: TrafficGraphNodeID?,
         selectedEdge: TrafficGraphEdgeID?,
         hoveredEdge: TrafficGraphEdgeID?,
+        startLanes: [TrafficGraphEdgeID: TrafficGraphStartLanes]? = nil,
         limit: Int = GraphStyle.maximumAnimatedEdges
     ) -> [TrafficGraphEdgeID] {
         guard limit > 0 else { return [] }
-        let candidates = edges.filter {
-            visibleEdgeIDs.contains($0.id) && TrafficGraphFlowDash.animates($0)
+        let candidates = edges.filter { edge in
+            guard visibleEdgeIDs.contains(edge.id) else { return false }
+            guard let startLanes else { return TrafficGraphFlowDash.animates(edge) }
+            guard edge.isTrafficRibbon, let lanes = startLanes[edge.id] else { return false }
+            let volume = edge.displayedCounters
+            return (lanes.contains(.sent) && volume.bytesOut > 0)
+                || (lanes.contains(.received) && volume.bytesIn > 0)
         }
         let candidateIDs = Set(candidates.map(\.id))
         var result: [TrafficGraphEdgeID] = []

@@ -73,6 +73,31 @@ final class TrafficLiveState: ObservableObject {
     }
 }
 
+/// Captures arrive after their second ends. Stage the two completed seconds and display the older one,
+/// leaving a second for delivery. Every slot is consumed once, including when there is no traffic.
+struct TrafficConnectionStartBuffer {
+    private var staged: [Int64: [TrafficRecord]] = [:]
+    private var publishedSecond: Int64?
+
+    mutating func append(_ batch: TrafficBatch, now: Int64) {
+        guard batch.timestamp >= now - 2, batch.timestamp < now,
+              publishedSecond.map({ batch.timestamp > $0 }) ?? true else { return }
+        let starts = batch.records.filter {
+            $0.counters.flows > 0 && ($0.counters.bytesIn > 0 || $0.counters.bytesOut > 0)
+        }
+        if !starts.isEmpty { staged[batch.timestamp, default: []].append(contentsOf: starts) }
+    }
+
+    mutating func take(now: Int64) -> [TrafficRecord]? {
+        let second = now - 2
+        guard publishedSecond != second else { return nil }
+        publishedSecond = second
+        let starts = staged.removeValue(forKey: second) ?? []
+        staged = staged.filter { $0.key > second && $0.key < now }
+        return starts
+    }
+}
+
 /// Alert bursts only invalidate views that read the badge.
 @MainActor @Observable
 final class TrafficAlertBadge {
@@ -95,6 +120,10 @@ final class TrafficMonitor: ObservableObject {
     @Published private(set) var status = L("Starting…")
     @Published private(set) var mode: CaptureMode
     let liveState = TrafficLiveState()
+    private var connectionStartBuffer = TrafficConnectionStartBuffer()
+    private let connectionStarts = CurrentValueSubject<[TrafficRecord], Never>([])
+    var currentConnectionStarts: [TrafficRecord] { connectionStarts.value }
+    var connectionStartFrames: AnyPublisher<[TrafficRecord], Never> { connectionStarts.eraseToAnyPublisher() }
     var talkers: [LiveTalker] { liveState.talkers }
     var liveSeries: [SeriesPoint] { liveState.series }
     var currentIn: Double { liveState.currentIn }
@@ -727,6 +756,7 @@ final class TrafficMonitor: ObservableObject {
         extensionProviderHealthy = false
         let sourceRun = UUID()
         self.sourceRun = sourceRun
+        resetConnectionStarts()
         let newSource: TrafficSource
         let canUseExtension = !usingSamplerFallback
         var fallbackNote: String?
@@ -1262,8 +1292,10 @@ final class TrafficMonitor: ObservableObject {
         lastDataAt = Date()
         // Anything older than the live window is history: it is already on its way to the database, and feeding
         // it through here only to have tickLive drop it again wastes the work.
-        let oldest = Int64(Date().timeIntervalSince1970) - Int64(liveWindow)
+        let now = Int64(Date().timeIntervalSince1970)
+        let oldest = now - Int64(liveWindow)
         for batch in batches where batch.timestamp >= oldest {
+            connectionStartBuffer.append(batch, now: now)
             var bucket = perSecond[batch.timestamp] ?? [:]
             for r in batch.records {
                 let k = r.key
@@ -1289,8 +1321,16 @@ final class TrafficMonitor: ObservableObject {
         }
     }
 
+    private func resetConnectionStarts() {
+        connectionStartBuffer = TrafficConnectionStartBuffer()
+        if !connectionStarts.value.isEmpty { connectionStarts.send([]) }
+    }
+
     private func tickLive() {
         let now = Int64(Date().timeIntervalSince1970)
+        if let starts = connectionStartBuffer.take(now: now), !starts.isEmpty || !connectionStarts.value.isEmpty {
+            connectionStarts.send(starts)
+        }
         var next = liveState.snapshot
         next.sessionIn = sessionInTotal
         next.sessionOut = sessionOutTotal
@@ -1451,6 +1491,7 @@ final class TrafficMonitor: ObservableObject {
                     try await db.asyncResult { try $0.clearAll() }
                     self.sessionPerApp.removeAll()
                     self.perSecond.removeAll()
+                    self.resetConnectionStarts()
                     self.sessionInTotal = 0
                     self.sessionOutTotal = 0
                     var next = self.liveState.snapshot

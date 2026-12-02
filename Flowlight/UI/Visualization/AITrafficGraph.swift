@@ -131,6 +131,7 @@ enum AITrafficGraphBuilder {
         var owner: String
         var asn: Int
         var counters = FlowCounters()
+        var startKeys: Set<TrafficGraphStartKey> = []
     }
 
     static func build<Rows: Sequence>(rows sourceRows: Rows,
@@ -272,6 +273,7 @@ enum AITrafficGraphBuilder {
             var member = observedMembers[relationship]?[memberIdentity]
                 ?? MemberValue(identity: memberIdentity, owner: row.owner, asn: row.asn)
             member.counters += row.counters
+            member.startKeys.insert(TrafficGraphStartKey(row))
             observedMembers[relationship, default: [:]][memberIdentity] = member
         }
 
@@ -333,6 +335,7 @@ enum AITrafficGraphBuilder {
                 var member = observedMembers[relationship]?[memberIdentity]
                     ?? MemberValue(identity: memberIdentity, owner: row.owner, asn: row.asn)
                 member.counters += row.counters
+                member.startKeys.insert(TrafficGraphStartKey(row))
                 observedMembers[relationship, default: [:]][memberIdentity] = member
             }
             allNodes[agentNodeID] = TrafficGraphNode(
@@ -512,6 +515,7 @@ enum AITrafficGraphBuilder {
                 var combined = visibleDestinationMembers[relationship.destination]?[identity]
                     ?? MemberValue(identity: identity, owner: value.owner, asn: value.asn)
                 combined.counters += value.counters
+                combined.startKeys.formUnion(value.startKeys)
                 visibleDestinationMembers[relationship.destination, default: [:]][identity] = combined
             }
         }
@@ -584,7 +588,8 @@ enum AITrafficGraphBuilder {
 
         var edges = selectedObserved.map { relationship, counters in
             let values = Array(observedMembers[relationship]?.values ?? [:].values)
-            let members = makeMembers(values)
+            let routeOrigin = relationship.relay.map { _ in relationship.source }
+            let members = makeMembers(values, routeOrigin: routeOrigin)
             return TrafficGraphEdge(
                 id: observedID(relationship), source: relationship.relay.map(relayID) ?? relationship.source,
                 target: destinationID(relationship.destination), counters: counters,
@@ -1018,6 +1023,11 @@ enum TrafficGraphApplicationCoalescer {
             edge.source = replacements[edge.source] ?? edge.source
             edge.target = replacements[edge.target] ?? edge.target
             guard edge.source != edge.target else { continue }
+            for index in edge.members.indices {
+                if let origin = edge.members[index].routeOrigin, let replacement = replacements[origin] {
+                    edge.members[index].routeOrigin = replacement
+                }
+            }
             let key = EdgeKey(
                 source: edge.source,
                 relationship: edge.relationship,
@@ -1040,6 +1050,7 @@ enum TrafficGraphApplicationCoalescer {
                     .reduce(into: [TrafficGraphMember]()) { result, member in
                         if let index = result.firstIndex(where: { $0.id == member.id }) {
                             result[index].counters += member.counters
+                            result[index].startKeys.formUnion(member.startKeys)
                         } else {
                             result.append(member)
                         }
@@ -1256,7 +1267,7 @@ extension AITrafficGraphBuilder {
         return TrafficFilter(remoteIP: destination.remoteIP.isEmpty ? nil : destination.remoteIP)
     }
 
-    private static func makeMembers<S: Sequence>(_ values: S) -> [TrafficGraphMember]
+    private static func makeMembers<S: Sequence>(_ values: S, routeOrigin: TrafficGraphNodeID? = nil) -> [TrafficGraphMember]
     where S.Element == MemberValue {
         values.map { value in
             let destination = DestinationIdentity(provider: "", domain: value.identity.domain,
@@ -1274,7 +1285,8 @@ extension AITrafficGraphBuilder {
                                       domain: value.identity.domain, remoteIP: value.identity.remoteIP,
                                       appProtocol: value.identity.protocols.isEmpty ? nil : value.identity.protocols,
                                       channel: value.identity.channel),
-                counters: value.counters, protocols: value.identity.protocols, channel: value.identity.channel
+                counters: value.counters, protocols: value.identity.protocols, channel: value.identity.channel,
+                startKeys: value.startKeys, routeOrigin: routeOrigin
             )
         }.sorted { $0.id < $1.id }
     }

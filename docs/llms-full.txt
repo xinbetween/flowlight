@@ -107,7 +107,7 @@ Documentation
 
  Using Flowlight
 
- Everything from the first launch to tuning the agent rules. Flowlight 0.19.7, macOS 15 or later.
+ Everything from the first launch to tuning the agent rules. Flowlight 0.19.8, macOS 15 or later.
 
  On this page
 
@@ -1008,7 +1008,7 @@ Open-source network intelligence · macOS 15+ · GPL-3.0 · No usage telemetry
 
  brew install --cask xinbetween/tap/flowlightCopy
 
- Apple notarizedLocal SQLiteUniversalv0.19.7
+ Apple notarizedLocal SQLiteUniversalv0.19.8
 
  connectionslive
 
@@ -1803,8 +1803,19 @@ Releases
 
  Downloads, checksums and full notes for each version are on GitHub Releases.
 
- 0.19.7
+ 0.19.8
 December 2, 2026Latest
+
+ Follow Replay steps into captured traffic. The step inspector links to nearby History and Inspect records. When a recorded tool reference verifies a match, the link opens the exact Inspect exchange. Back returns to the originating step.
+
+ Find words in the recording. Fuzzy search matches recorded messages, shell commands, and other visible excerpts across the session.
+
+ Distinguish roles at a glance. The Replay diagrams, Connections map, and AI Agents Activity flow share role colors and selection outlines. Traffic ribbons show received and sent volume.
+
+ See when connections start. Connections pulses in the directions where Flowlight first observes traffic on a new connection.
+
+ 0.19.7
+December 2, 2026
 
  Start with three managed packs. New installs select Balanced Advertising, Privacy and telemetry, and Cross-site tracking for every app. Aggressive Advertising stays off, and upgrades keep your selections and exceptions. Blocking starts only after the Network Extension is active and ready.
 

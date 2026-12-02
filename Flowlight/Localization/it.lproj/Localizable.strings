@@ -2278,3 +2278,16 @@
 "Not verified" = "Non verificato";
 "Waiting for network policies to load…" = "Caricamento delle politiche di rete…";
 "This build uses the nettop sampler. To enable the Network Extension, install a signed, notarized Flowlight build with the Network Extension entitlement." = "Questa versione usa il campionatore nettop. Per attivare l’estensione di rete, installa una versione di Flowlight firmata, autenticata da Apple e con l’autorizzazione per l’estensione di rete.";
+
+/* Replay captured activity */
+"Captured activity" = "Attività acquisita";
+"View nearby in History" = "Mostra il traffico vicino in Cronologia";
+"View nearby in Inspect" = "Mostra il traffico vicino in Ispezione";
+"Same agent within 30 seconds of this step. Step attribution is unverified." = "Stesso agente entro 30 secondi da questo passaggio. L’attribuzione al passaggio non è verificata.";
+"Same destination and agent within 30 seconds of this step. Step attribution is unverified." = "Stesso agente e stessa destinazione entro 30 secondi da questo passaggio. L’attribuzione al passaggio non è verificata.";
+"Nearby traffic lookup is incomplete." = "La ricerca del traffico vicino è incompleta.";
+"No retained traffic in the nearby window." = "Nessun traffico conservato nell’intervallo vicino.";
+"Finding nearby traffic…" = "Ricerca del traffico vicino…";
+"Open verified exchange in Inspect" = "Apri lo scambio verificato in Ispezione";
+"View model traffic window in Inspect" = "Mostra l’intervallo del traffico del modello in Ispezione";
+"Proxy or gateway" = "Proxy o gateway";

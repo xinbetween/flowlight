@@ -1331,14 +1331,20 @@ final class TrafficDatabase: @unchecked Sendable {
                 ... Date(timeIntervalSince1970: TimeInterval(max(first, last))))
     }
 
-    /// Retained second-level destinations near a recorded step. Only names are loaded.
+    func hasReplayHistory(in interval: DateInterval, filter: TrafficFilter) throws -> Bool {
+        guard !filter.bundleIDs.isEmpty else { return false }
+        let (clause, values) = whereClause(from: interval.start, to: interval.end, filter: filter)
+        return try !conn.query("SELECT 1 FROM flows_1s WHERE \(clause) LIMIT 1", values) { $0.int(0) }.isEmpty
+    }
+
+    /// A 129th destination indicates that the bounded Replay host scan was incomplete.
     func replayHistoryHosts(in interval: DateInterval, filter: TrafficFilter) throws -> [String] {
         guard !filter.bundleIDs.isEmpty else { return [] }
         let (clause, values) = whereClause(from: interval.start, to: interval.end, filter: filter)
         return try conn.query("""
             SELECT DISTINCT domain FROM flows_1s
             WHERE \(clause) AND domain <> ''
-            ORDER BY domain LIMIT 128
+            ORDER BY domain LIMIT 129
             """, values) { $0.text(0) }
     }
 
@@ -3475,13 +3481,26 @@ final class TrafficDatabase: @unchecked Sendable {
         try conn.run("DELETE FROM local_risk_assessments")
     }
 
+    static let inspectExchangeListLimit = 500
+
+    /// The same scope and order as Inspect, without decoding headers or reading bodies.
+    func replayInspectRows(in interval: DateInterval, focus: FocusScope, apps: [String], host: String? = nil,
+                           includeAttributedChildren: Bool, limit: Int) throws -> [(id: Int64, host: String)] {
+        guard apps.contains(where: { !$0.isEmpty }) else { return [] }
+        return try queryExchanges(columns: "id, host", since: interval.start, limit: limit, focus: focus,
+                                  apps: apps, host: host, hostIncludesSubdomains: false,
+                                  includeAttributedChildren: includeAttributedChildren, until: interval.end) {
+            ($0.int(0), $0.text(1))
+        }
+    }
+
     /// Exchanges newest first, without bodies (they're loaded one at a time with `exchangeBodies`).
     /// `search` also looks inside the bodies, so a keyword only present in a request or response still finds it.
     /// - Parameter app: a bundle id to scope to. Separate from `search` on purpose: "show me this app's traffic"
     ///   is a different question from "find this text", and answering the first with the second matches any
     ///   response body that merely mentions the app's name — which is how asking for Claude Code's traffic
     ///   returned every GitHub page whose HTML says "Claude Code".
-    func exchanges(since: Date, search: String = "", limit: Int? = 500,
+    func exchanges(since: Date, search: String = "", limit: Int? = TrafficDatabase.inspectExchangeListLimit,
                    before: Date? = nil, beforeID: Int64? = nil,
                    focus: FocusScope = .none, app: String? = nil, apps: [String] = [], host: String? = nil,
                    hostIncludesSubdomains: Bool = true, includeAttributedChildren: Bool = false,
@@ -3489,7 +3508,42 @@ final class TrafficDatabase: @unchecked Sendable {
                    potentialHarmOnly: Bool = false, policyEffectsOnly: Bool = false,
                    inspectionOnly: Bool = false, until: Date? = nil,
                    agentChildWindows: String? = nil) throws -> [HTTPExchange] {
-        let like = "%\(search)%"
+        try queryExchanges(columns: """
+            id, ts, duration, scheme, host, port, method, path, status, req_headers, req_size, req_truncated, resp_headers,
+            resp_size, resp_truncated, content_type, pid, bundle_id, app_name, agent, agent_name, mcp_server, tool_calls, note,
+            tool_results, mcp, llm, mock_rule, guardrail, request_rewrite, response_transform
+            """, since: since, search: search, limit: limit, before: before, beforeID: beforeID,
+            focus: focus, app: app, apps: apps, host: host, hostIncludesSubdomains: hostIncludesSubdomains,
+            includeAttributedChildren: includeAttributedChildren, agentParent: agentParent, mcpServer: mcpServer,
+            potentialHarmOnly: potentialHarmOnly, policyEffectsOnly: policyEffectsOnly,
+            inspectionOnly: inspectionOnly, until: until, agentChildWindows: agentChildWindows) { row in
+            let decoder = JSONDecoder()
+            func headers(_ i: Int32) -> [HTTPHeader] { (try? decoder.decode([HTTPHeader].self, from: Data(row.text(i).utf8))) ?? [] }
+            let tools = row.text(22), results = row.text(24), mcp = row.text(25), llm = row.text(26)
+            return HTTPExchange(
+                id: row.int(0), started: Date(timeIntervalSince1970: row.double(1)), duration: row.double(2), scheme: row.text(3),
+                host: row.text(4), port: Int(row.int(5)), method: row.text(6), path: row.text(7),
+                status: row.isNull(8) ? nil : Int(row.int(8)), requestHeaders: headers(9), requestBody: Data(), requestSize: Int(row.int(10)),
+                requestTruncated: row.int(11) != 0, responseHeaders: headers(12), responseBody: Data(), responseSize: Int(row.int(13)),
+                responseTruncated: row.int(14) != 0, contentType: row.text(15), pid: Int32(row.int(16)), bundleID: row.text(17),
+                appName: row.text(18), agent: row.text(19).nilIfEmpty, agentName: row.text(20).nilIfEmpty, mcpServer: row.text(21).nilIfEmpty,
+                toolCalls: tools.isEmpty ? [] : ((try? decoder.decode([ToolCall].self, from: Data(tools.utf8))) ?? []),
+                toolResults: results.isEmpty ? [] : ((try? decoder.decode([ToolResult].self, from: Data(results.utf8))) ?? []),
+                mcp: mcp.isEmpty ? [] : ((try? decoder.decode([MCPActivity].self, from: Data(mcp.utf8))) ?? []),
+                llm: llm.isEmpty ? nil : try? decoder.decode(LLMFacts.self, from: Data(llm.utf8)),
+                note: row.text(23).nilIfEmpty, mockRule: row.text(27).nilIfEmpty, guardrail: row.text(28).nilIfEmpty,
+                requestRewrite: row.text(29).nilIfEmpty, responseTransform: row.text(30).nilIfEmpty)
+        }
+    }
+
+    private func queryExchanges<Row>(columns: String, since: Date, search: String = "", limit: Int?,
+                                     before: Date? = nil, beforeID: Int64? = nil,
+                                     focus: FocusScope, app: String? = nil, apps: [String], host: String?,
+                                     hostIncludesSubdomains: Bool, includeAttributedChildren: Bool,
+                                     agentParent: String? = nil, mcpServer: String? = nil,
+                                     potentialHarmOnly: Bool = false, policyEffectsOnly: Bool = false,
+                                     inspectionOnly: Bool = false, until: Date?, agentChildWindows: String? = nil,
+                                     map: (SQLRow) -> Row) throws -> [Row] {
         var scopeClause = ""
         var scopeValues: [SQLValue] = []
         if let app, !app.isEmpty {
@@ -3579,38 +3633,27 @@ final class TrafficDatabase: @unchecked Sendable {
             cursorValues = []
         }
         let limitClause = limit == nil ? "" : " LIMIT ?"
-        var bindings: [SQLValue] = [.double(since.timeIntervalSince1970), .text(search), .text(like), .text(like),
-                                    .text(like), .text(like), .text(like), .text(like), .text(like), .text(like)]
-            + focusValues + scopeValues
+        var bindings: [SQLValue] = [.double(since.timeIntervalSince1970)]
+        let searchClause: String
+        if search.isEmpty {
+            searchClause = ""
+        } else {
+            searchClause = """
+                 AND (host LIKE ? OR path LIKE ? OR app_name LIKE ? OR agent_name LIKE ? OR tool_calls LIKE ?
+                      OR mcp LIKE ? OR CAST(req_body AS TEXT) LIKE ? OR CAST(resp_body AS TEXT) LIKE ?)
+                """
+            bindings += Array(repeating: .text("%\(search)%"), count: 8)
+        }
+        bindings += focusValues + scopeValues
         if let agentChildWindows { bindings.append(.text(agentChildWindows)) }
         if let until { bindings.append(.double(until.timeIntervalSince1970)) }
         bindings += cursorValues
         if let limit { bindings.append(.int(Int64(limit))) }
         return try conn.query("""
-            SELECT id, ts, duration, scheme, host, port, method, path, status, req_headers, req_size, req_truncated, resp_headers,
-                   resp_size, resp_truncated, content_type, pid, bundle_id, app_name, agent, agent_name, mcp_server, tool_calls, note,
-                   tool_results, mcp, llm, mock_rule, guardrail, request_rewrite, response_transform
-            FROM http_exchanges WHERE ts >= ? AND (? = '' OR host LIKE ? OR path LIKE ? OR app_name LIKE ? OR agent_name LIKE ? OR tool_calls LIKE ?
-                                                   OR mcp LIKE ? OR CAST(req_body AS TEXT) LIKE ? OR CAST(resp_body AS TEXT) LIKE ?)\(focusClause)\(scopeClause)\(riskClause)\(policyClause)\(inspectionClause)\(endClause)\(cursorClause)
+            SELECT \(columns)
+            FROM http_exchanges WHERE ts >= ?\(searchClause)\(focusClause)\(scopeClause)\(riskClause)\(policyClause)\(inspectionClause)\(endClause)\(cursorClause)
             ORDER BY ts DESC, id DESC\(limitClause)
-            """, bindings) { row in
-            let decoder = JSONDecoder()
-            func headers(_ i: Int32) -> [HTTPHeader] { (try? decoder.decode([HTTPHeader].self, from: Data(row.text(i).utf8))) ?? [] }
-            let tools = row.text(22), results = row.text(24), mcp = row.text(25), llm = row.text(26)
-            return HTTPExchange(
-                id: row.int(0), started: Date(timeIntervalSince1970: row.double(1)), duration: row.double(2), scheme: row.text(3),
-                host: row.text(4), port: Int(row.int(5)), method: row.text(6), path: row.text(7),
-                status: row.isNull(8) ? nil : Int(row.int(8)), requestHeaders: headers(9), requestBody: Data(), requestSize: Int(row.int(10)),
-                requestTruncated: row.int(11) != 0, responseHeaders: headers(12), responseBody: Data(), responseSize: Int(row.int(13)),
-                responseTruncated: row.int(14) != 0, contentType: row.text(15), pid: Int32(row.int(16)), bundleID: row.text(17),
-                appName: row.text(18), agent: row.text(19).nilIfEmpty, agentName: row.text(20).nilIfEmpty, mcpServer: row.text(21).nilIfEmpty,
-                toolCalls: tools.isEmpty ? [] : ((try? decoder.decode([ToolCall].self, from: Data(tools.utf8))) ?? []),
-                toolResults: results.isEmpty ? [] : ((try? decoder.decode([ToolResult].self, from: Data(results.utf8))) ?? []),
-                mcp: mcp.isEmpty ? [] : ((try? decoder.decode([MCPActivity].self, from: Data(mcp.utf8))) ?? []),
-                llm: llm.isEmpty ? nil : try? decoder.decode(LLMFacts.self, from: Data(llm.utf8)),
-                note: row.text(23).nilIfEmpty, mockRule: row.text(27).nilIfEmpty, guardrail: row.text(28).nilIfEmpty,
-                requestRewrite: row.text(29).nilIfEmpty, responseTransform: row.text(30).nilIfEmpty)
-        }
+            """, bindings, map: map)
     }
 
     private struct AgentChildWindow: Encodable {

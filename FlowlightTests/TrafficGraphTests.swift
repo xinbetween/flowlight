@@ -3275,7 +3275,8 @@ final class TrafficGraphTests: XCTestCase {
                 ip: "203.0.113.\(index)",
                 bytesIn: Int64(index + 1),
                 bytesOut: Int64(35 - index),
-                flows: 1
+                flows: 1,
+                port: "443"
             )
         }
         let complete = TrafficGraphBuilder.buildForPresentation(
@@ -3301,6 +3302,17 @@ final class TrafficGraphTests: XCTestCase {
             expanded.nodes.contains { $0.id == id && !$0.isCollapsedGroup }
         })
         XCTAssertFalse(expanded.nodes.contains { $0.id == group.id })
+
+        let exact = try XCTUnwrap(complete.edges.first { group.collapsedNodeIDs.contains($0.target) })
+        let grouped = try XCTUnwrap(collapsed.edges.first { $0.representedEdgeIDs.contains(exact.id) })
+        let domain = try XCTUnwrap(exact.filter.domain)
+        let ip = try XCTUnwrap(exact.filter.remoteIP)
+        var start = connectionStart(domain: domain, ip: ip)
+        start.key.bundleID = "app.complete"
+        let collapsedIndex = TrafficGraphStartIndex(complete: complete, map: collapsed, includesAgentIdentity: false)
+        let expandedIndex = TrafficGraphStartIndex(complete: complete, map: expanded, includesAgentIdentity: false)
+        XCTAssertEqual(collapsedIndex.lanes(for: [start]), [grouped.id: .sent])
+        XCTAssertEqual(expandedIndex.lanes(for: [start]), [exact.id: .sent])
     }
 
     func testMapGroupingPreservesTheExactFilterForOneCollapsedRelationship() throws {
@@ -3937,6 +3949,107 @@ final class TrafficGraphTests: XCTestCase {
                 hoveredEdge: hovered
             ),
             "source ordering must not change the bounded animated set"
+        )
+    }
+
+    func testConnectionsMotionRequiresCurrentStartAndMatchingLane() throws {
+        let snapshot = TrafficGraphBuilder.build(rows: [
+            row(app: "com.example.browser", domain: "one.example", ip: "203.0.113.1",
+                bytesIn: 900, bytesOut: 300, flows: 8, port: "443"),
+            row(app: "com.example.browser", domain: "two.example", ip: "203.0.113.2",
+                bytesIn: 400, bytesOut: 100, flows: 4, port: "443")
+        ], limits: .unbounded)
+        let old = try XCTUnwrap(snapshot.edges.first { $0.filter.domain == "one.example" })
+        let current = try XCTUnwrap(snapshot.edges.first { $0.filter.domain == "two.example" })
+        let index = TrafficGraphStartIndex(complete: snapshot, map: snapshot, includesAgentIdentity: false)
+        let continuing = connectionStart(domain: "one.example", ip: "203.0.113.1", flows: 0)
+        let started = connectionStart(domain: "two.example", ip: "203.0.113.2")
+        let lanes = index.lanes(for: [continuing, started])
+        XCTAssertEqual(lanes, [current.id: .sent])
+        let visible = Set(snapshot.edges.map(\.id))
+        XCTAssertEqual(TrafficGraphMotionPolicy.activeEdgeIDs(
+            edges: snapshot.edges, visibleEdgeIDs: visible, selectedNode: nil, selectedEdge: old.id,
+            hoveredEdge: old.id, startLanes: lanes
+        ), [current.id])
+        XCTAssertTrue(TrafficGraphMotionPolicy.activeEdgeIDs(
+            edges: snapshot.edges, visibleEdgeIDs: visible, selectedNode: nil, selectedEdge: nil,
+            hoveredEdge: nil, startLanes: [:]
+        ).isEmpty)
+    }
+
+    func testConnectionStartBufferConsumesEachCompletedSlotOnce() throws {
+        let start = connectionStart(domain: "one.example", ip: "203.0.113.1")
+        let continued = connectionStart(domain: "two.example", ip: "203.0.113.2", flows: 0)
+        var countOnly = start
+        countOnly.counters = FlowCounters(flows: 1)
+        var buffer = TrafficConnectionStartBuffer()
+        buffer.append(TrafficBatch(timestamp: 97, records: [start]), now: 100)
+        buffer.append(TrafficBatch(timestamp: 100, records: [start]), now: 100)
+        buffer.append(TrafficBatch(timestamp: 99, records: [continued, countOnly]), now: 100)
+        buffer.append(TrafficBatch(timestamp: 99, records: [start]), now: 100)
+        XCTAssertEqual(buffer.take(now: 100)?.count, 0)
+        XCTAssertNil(buffer.take(now: 100))
+        let captured = try XCTUnwrap(buffer.take(now: 101))
+        XCTAssertEqual(captured.map(\.key), [start.key])
+        buffer.append(TrafficBatch(timestamp: 99, records: [start]), now: 101)
+        XCTAssertNil(buffer.take(now: 101))
+        XCTAssertEqual(buffer.take(now: 102)?.count, 0)
+        XCTAssertEqual(buffer.take(now: 120)?.count, 0)
+    }
+
+    func testScopedProxyStartAnimatesOnlyTheAdmittedDestinationAndItsRoute() throws {
+        let relay = (id: "com.flowlight.app", name: "Flowlight", path: "")
+        let rows = [
+            row(app: "com.example.browser", domain: "one.example", ip: "203.0.113.1",
+                bytesIn: 200, bytesOut: 550, relay: relay, port: "443"),
+            row(app: "com.example.browser", domain: "two.example", ip: "203.0.113.2",
+                bytesIn: 550, bytesOut: 200, relay: relay, port: "443")
+        ]
+        let complete = TrafficGraphBuilder.buildForPresentation(rows: rows).complete
+        let destination = try XCTUnwrap(complete.nodes.first { $0.filter.domainSuffix == "one.example" })
+        let scoped = TrafficGraphBuilder.buildForPresentation(
+            rows: rows, endpointQuery: TrafficGraphEndpointQuery(destination: destination.id)
+        )
+        let index = TrafficGraphStartIndex(complete: scoped.complete, map: scoped.map, includesAgentIdentity: false)
+        let route = try XCTUnwrap(scoped.map.edges.first { $0.relationship == .routedThrough })
+        let observed = try XCTUnwrap(scoped.map.edges.first { $0.relationship == .observed })
+        var outside = connectionStart(domain: "two.example", ip: "203.0.113.2")
+        outside.key.routeProxyBundleID = relay.id
+        var inside = connectionStart(domain: "one.example", ip: "203.0.113.1")
+        XCTAssertTrue(index.lanes(for: [outside, inside]).isEmpty, "direct traffic cannot animate a verified route")
+        inside.key.routeProxyBundleID = relay.id
+        XCTAssertEqual(index.lanes(for: [outside, inside]), [route.id: .sent, observed.id: .sent])
+    }
+
+    func testAIActivityRoutesCurrentStartsToTheCapturedTool() throws {
+        let rows = [
+            row(app: "codex", name: "Codex", domain: "api.openai.com", ip: "203.0.113.4", bytesOut: 500),
+            row(app: "claude", name: "Claude Code", domain: "api.anthropic.com", ip: "203.0.113.5", bytesOut: 500),
+            row(app: "curl", domain: "one.example", ip: "203.0.113.1", bytesIn: 200, bytesOut: 550,
+                parent: "codex", parentName: "Codex", port: "443"),
+            row(app: "curl", domain: "two.example", ip: "203.0.113.2", bytesIn: 550, bytesOut: 200,
+                parent: "claude", parentName: "Claude Code", port: "443")
+        ]
+        let snapshot = AITrafficGraphBuilder.build(rows: rows, limits: .unbounded)
+        let codex = try XCTUnwrap(snapshot.edges.first { edge in
+            edge.relationship == .observed && edge.members.contains { $0.filter.agentParent == "codex" }
+        })
+        let index = TrafficGraphStartIndex(complete: snapshot, map: snapshot, includesAgentIdentity: true)
+        var start = connectionStart(domain: "one.example", ip: "203.0.113.1")
+        start.key.bundleID = "curl"
+        start.key.appName = "curl"
+        start.key.parentAgent = "codex"
+        start.counters = FlowCounters(bytesIn: 50, flows: 1)
+        XCTAssertEqual(index.lanes(for: [start]), [codex.id: .received])
+        start.key.parentAgent = nil
+        XCTAssertTrue(index.lanes(for: [start]).isEmpty)
+    }
+
+    private func connectionStart(domain: String, ip: String, flows: Int64 = 1) -> TrafficRecord {
+        TrafficRecord(
+            key: FlowKey(pid: 1, bundleID: "com.example.browser", appName: "Browser", appPath: "",
+                         remoteIP: ip, domain: domain, port: 443, transport: .tcp, appProtocol: "https"),
+            counters: FlowCounters(bytesOut: 10, flows: flows)
         )
     }
 
