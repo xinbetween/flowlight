@@ -23,19 +23,14 @@ final class LocalActivityUITests: XCTestCase {
         replay.click()
         XCTAssertTrue(element("replay.session-title", in: window).waitForExistence(timeout: 10))
         XCTAssertTrue(window.staticTexts["Step 27"].firstMatch.waitForExistence(timeout: 10))
-        // AppKit can expose both the toolbar wrapper and its button under the same identifier.
-        let replayBack = window.toolbars.buttons.matching(identifier: "agents.back").firstMatch
-        XCTAssertTrue(replayBack.waitForExistence(timeout: 10))
-        replayBack.click()
+        clickBack("agents.back", in: window)
 
         let history = element("local-activity.open-history", in: inspector)
         XCTAssertTrue(history.waitForExistence(timeout: 10))
         history.click()
-        let back = window.toolbars.buttons.matching(identifier: "toolbar.back").firstMatch
-        XCTAssertTrue(back.waitForExistence(timeout: 10))
         XCTAssertTrue(window.staticTexts["Domain: uploads.example"].firstMatch.waitForExistence(timeout: 10))
-        back.click()
-        XCTAssertTrue(history.waitForExistence(timeout: 10))
+        clickBack("toolbar.back", in: window)
+        XCTAssertTrue(element("local-activity.open-history", in: window).waitForExistence(timeout: 10))
     }
 
     func testNarrowInvestigationPlacesInspectorAfterTimeline() {
@@ -70,6 +65,14 @@ final class LocalActivityUITests: XCTestCase {
         activity.click()
         XCTAssertTrue(element("local-activity.timeline", in: window).waitForExistence(timeout: 10))
         return window
+    }
+
+    private func clickBack(_ id: String, in window: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        // AppKit can expose a toolbar wrapper and a nested button with the same identifier.
+        // Target the innermost match so the click lands on the actual control.
+        let buttons = window.toolbars.buttons.matching(identifier: id)
+        XCTAssertTrue(buttons.firstMatch.waitForExistence(timeout: 10), file: file, line: line)
+        buttons.element(boundBy: buttons.count - 1).click()
     }
 
     private func element(_ id: String, in parent: XCUIElement) -> XCUIElement {
