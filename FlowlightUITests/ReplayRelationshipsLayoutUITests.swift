@@ -34,20 +34,23 @@ final class ReplayRelationshipsLayoutUITests: XCTestCase {
     }
 
     private func assertRelationshipJump(in window: XCUIElement, records: XCUIElement) {
-        let position = element("replay.relationships.position", in: window)
         let userMessage = records.buttons.matching(NSPredicate(format: "label CONTAINS %@", "User message")).firstMatch
         let toolRequest = records.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Tool requested")).firstMatch
         XCTAssertTrue(userMessage.waitForExistence(timeout: 5))
         XCTAssertTrue(toolRequest.exists)
-        XCTAssertEqual(position.label, "Step 1")
+        assertStep("Step 1", in: window)
         XCTAssertLessThan(userMessage.frame.minY, toolRequest.frame.minY)
         userMessage.click()
-        let jumped = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "Step 3"), object: position)
-        XCTAssertEqual(XCTWaiter.wait(for: [jumped], timeout: 5), .completed)
+        assertStep("Step 3", in: window)
         XCTAssertLessThan(userMessage.frame.minY, toolRequest.frame.minY)
         userMessage.click()
-        let wrapped = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "Step 1"), object: position)
-        XCTAssertEqual(XCTWaiter.wait(for: [wrapped], timeout: 5), .completed)
+        assertStep("Step 1", in: window)
+    }
+
+    private func assertStep(_ title: String, in window: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        let text = window.staticTexts.matching(NSPredicate(format: "identifier == %@ AND (label == %@ OR value == %@)",
+                                                          "replay.relationships.position", title, title)).firstMatch
+        XCTAssertTrue(text.waitForExistence(timeout: 5), "Expected selected position \(title)", file: file, line: line)
     }
 
     private func openRecording(in app: XCUIApplication, width: Int) -> XCUIElement {

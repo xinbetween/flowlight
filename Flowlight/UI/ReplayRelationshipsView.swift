@@ -128,11 +128,10 @@ struct ReplayRelationshipsView: View {
             HStack(spacing: Spacing.xs) {
                 ReplayDiagramSelection()
                 Text(L("Step %lld", start + position + 1))
+                    .accessibilityIdentifier("replay.relationships.position")
             }
             .fontWeight(.semibold)
             .foregroundStyle(FL.ink)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("replay.relationships.position")
             if start > 0 || loadedCount < totalCount {
                 Text(L("Steps %lld through %lld of %lld", start + 1, start + loadedCount, totalCount))
                     .foregroundStyle(FL.muted)
