@@ -23,12 +23,15 @@ final class LocalActivityUITests: XCTestCase {
         replay.click()
         XCTAssertTrue(element("replay.session-title", in: window).waitForExistence(timeout: 10))
         XCTAssertTrue(window.staticTexts["Step 27"].firstMatch.waitForExistence(timeout: 10))
-        app.buttons["agents.back"].click()
+        // AppKit can expose both the toolbar wrapper and its button under the same identifier.
+        let replayBack = window.toolbars.buttons.matching(identifier: "agents.back").firstMatch
+        XCTAssertTrue(replayBack.waitForExistence(timeout: 10))
+        replayBack.click()
 
         let history = element("local-activity.open-history", in: inspector)
         XCTAssertTrue(history.waitForExistence(timeout: 10))
         history.click()
-        let back = app.buttons["toolbar.back"]
+        let back = window.toolbars.buttons.matching(identifier: "toolbar.back").firstMatch
         XCTAssertTrue(back.waitForExistence(timeout: 10))
         XCTAssertTrue(window.staticTexts["Domain: uploads.example"].firstMatch.waitForExistence(timeout: 10))
         back.click()
