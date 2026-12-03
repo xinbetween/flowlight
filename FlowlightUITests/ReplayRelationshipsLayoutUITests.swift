@@ -69,8 +69,11 @@ final class ReplayRelationshipsLayoutUITests: XCTestCase {
         let sessions = app.descendants(matching: .any)["Sessions"].firstMatch
         XCTAssertTrue(sessions.waitForExistence(timeout: 10))
         sessions.click()
-        let notNow = app.buttons["Not now"].firstMatch
-        if notNow.waitForExistence(timeout: 2) { notNow.click() }
+        // SwiftUI can expose the cancel action in both the alert and the Touch Bar. Escape
+        // dismisses the optional default-folder offer without selecting either AX element.
+        if app.buttons["Not now"].firstMatch.waitForExistence(timeout: 2) {
+            app.typeKey(.escape, modifierFlags: [])
+        }
         let settings = app.buttons["replay.open-settings"].firstMatch
         XCTAssertTrue(settings.waitForExistence(timeout: 10))
         settings.click()
