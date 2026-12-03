@@ -2296,3 +2296,70 @@
 "Open verified exchange in Inspect" = "Verifizierten Austausch in der Inspektion öffnen";
 "View model traffic window in Inspect" = "Modellverkehr für diesen Zeitraum in der Inspektion anzeigen";
 "Proxy or gateway" = "Proxy oder Gateway";
+
+/* UI/LocalActivityView.swift */
+"Flowlight raised the upload alert" = "Flowlight löste die Upload-Warnung aus";
+"%@ sent %@" = "%@ hat %@ gesendet";
+"Replay step %lld requested a shell tool" = "Schritt %lld der Sitzungswiedergabe forderte ein Shell-Tool an";
+"Codex launched curl" = "Codex startete curl";
+"curl opened build-output.zip" = "curl öffnete build-output.zip";
+"Saved alert" = "Gespeicherte Warnung";
+"Attributed flow" = "Zugeordneter Datenfluss";
+"Direct traffic" = "Direkter Datenverkehr";
+"Attributed child traffic" = "Zugeordneter Datenverkehr eines Kindprozesses";
+"Nearby in time" = "Zeitlich nah";
+"Process ancestry" = "Prozessabstammung";
+"Same process" = "Derselbe Prozess";
+"First observed contact with this destination in the example." = "Erster beobachteter Kontakt mit diesem Ziel im Beispiel.";
+"The saved alert describes a pattern of outbound traffic." = "Die gespeicherte Warnung beschreibt ein Muster im ausgehenden Datenverkehr.";
+"HTTPS connection to %@." = "HTTPS-Verbindung zu %@.";
+"%@ · %@ traffic bucket" = "%@ · Datenverkehrsintervall (%@)";
+"The recording reports a tool request. The process that ran it is unknown." = "Die Aufzeichnung enthält eine Tool-Anforderung. Welcher Prozess sie ausführte, ist unbekannt.";
+"The example process record identifies curl as a child of Codex." = "Laut dem Prozessdatensatz im Beispiel ist curl ein Kindprozess von Codex.";
+"The example records a file open. File contents and upload contents are unavailable." = "Das Beispiel protokolliert das Öffnen einer Datei. Der Inhalt der Datei und des Uploads ist nicht verfügbar.";
+"Loading local activity…" = "Lokale Aktivität wird geladen…";
+"Could not load local activity" = "Lokale Aktivität konnte nicht geladen werden";
+"No upload alert in this scope" = "Keine Upload-Warnung in diesem Bereich";
+"Open an upload alert from Alerts to investigate its retained activity." = "Öffne unter „Warnungen“ eine Upload-Warnung, um die gespeicherte Aktivität dazu zu untersuchen.";
+"Process launches and file access are unavailable in local activity." = "Prozessstarts und Dateizugriffe sind unter „Lokale Aktivität“ nicht verfügbar.";
+"Unusual upload to %@" = "Ungewöhnlicher Upload zu %@";
+"Synthetic example" = "Synthetisches Beispiel";
+"Evidence timeline" = "Zeitachse der Nachweise";
+"Recording, device activity, and outbound traffic in the example" = "Aufzeichnung, Geräteaktivität und ausgehender Datenverkehr im Beispiel";
+"Retained outbound traffic in the hour before the alert" = "Gespeicherter ausgehender Datenverkehr in der Stunde vor der Warnung";
+"Traffic retention has expired for this alert’s context window." = "Die Aufbewahrungsfrist für die Datenverkehrsdaten im Kontextzeitraum dieser Warnung ist abgelaufen.";
+"No matching traffic buckets are available for this window." = "Für diesen Zeitraum sind keine passenden Datenverkehrsintervalle verfügbar.";
+"Showing the available complete buckets with the most outbound traffic." = "Angezeigt werden die verfügbaren vollständigen Intervalle mit dem meisten ausgehenden Datenverkehr.";
+"Selected evidence" = "Ausgewählter Nachweis";
+"Evidence source" = "Quelle des Nachweises";
+"Synthetic device observation" = "Simulierte Gerätebeobachtung";
+"Context window" = "Kontextzeitraum";
+"Traffic resolution" = "Zeitliche Auflösung des Datenverkehrs";
+"The saved alert has no individual triggering connection or destination." = "Die gespeicherte Warnung nennt weder eine bestimmte Verbindung noch ein bestimmtes Ziel als Auslöser.";
+"This evidence is no longer available." = "Dieser Nachweis ist nicht mehr verfügbar.";
+"Bytes sent" = "Gesendete Bytes";
+"Process" = "Prozess";
+"Parent agent" = "Übergeordneter Agent";
+"Traffic bucket" = "Datenverkehrsintervall";
+"Traffic History" = "Datenverkehrsverlauf";
+"Open History" = "Verlauf öffnen";
+"Open Nearby Inspect" = "Zeitnahen Eintrag in der Inspektion öffnen";
+"Traffic shows the number of bytes sent. Request contents are unavailable from this record." = "Der Datenverkehrsdatensatz zeigt die Anzahl der gesendeten Bytes. Der Inhalt der Anfrage ist darin nicht verfügbar.";
+"Outside Focus" = "Außerhalb des Fokus";
+"No nearby approved session is loaded." = "Es ist keine zeitlich nahe freigegebene Sitzung geladen.";
+"%@ to %@" = "%@ bis %@";
+"Checking retained records…" = "Gespeicherte Datensätze werden geprüft…";
+"Not captured" = "Nicht erfasst";
+"Open Replay step %lld" = "Schritt %lld in der Sitzungswiedergabe öffnen";
+"Step %lld was recorded five seconds before the connection." = "Schritt %lld wurde fünf Sekunden vor der Verbindung aufgezeichnet.";
+"Loading the example recording…" = "Beispielaufzeichnung wird geladen…";
+"Open session from %@" = "Sitzung vom %@ öffnen";
+
+/* Local activity · App/AppNavigation.swift */
+"Local activity" = "Lokale Aktivität";
+
+/* Local activity · UI/AlertsView.swift */
+"Open Local activity" = "„Lokale Aktivität“ öffnen";
+
+/* Local activity · App/DemoData.swift */
+"Codex’s child process sent 18.4 MB to a new destination in this example." = "Ein Kindprozess von Codex hat in diesem Beispiel 18,4 MB an ein neues Ziel gesendet.";

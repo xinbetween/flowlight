@@ -2295,3 +2295,70 @@
 "Open verified exchange in Inspect" = "在檢查中開啟已驗證的交換記錄";
 "View model traffic window in Inspect" = "在檢查中查看模型流量時間範圍";
 "Proxy or gateway" = "代理或閘道";
+
+/* UI/LocalActivityView.swift */
+"Flowlight raised the upload alert" = "Flowlight 觸發了上傳警示";
+"%@ sent %@" = "%@ 傳送了 %@";
+"Replay step %lld requested a shell tool" = "重播的第 %lld 個步驟請求使用 shell 工具";
+"Codex launched curl" = "Codex 啟動了 curl";
+"curl opened build-output.zip" = "curl 開啟了 build-output.zip";
+"Saved alert" = "已儲存的警示";
+"Attributed flow" = "已歸因的資料流";
+"Direct traffic" = "直接流量";
+"Attributed child traffic" = "已歸因的子程序流量";
+"Nearby in time" = "時間相近";
+"Process ancestry" = "程序譜系";
+"Same process" = "同一程序";
+"First observed contact with this destination in the example." = "範例中首次觀察到與此目的地通訊。";
+"The saved alert describes a pattern of outbound traffic." = "已儲存的警示描述了一種對外流量模式。";
+"HTTPS connection to %@." = "連往 %@ 的 HTTPS 連線。";
+"%@ · %@ traffic bucket" = "%@ · 流量統計區間（%@）";
+"The recording reports a tool request. The process that ran it is unknown." = "錄製記錄顯示有使用工具的請求。執行該請求的程序不明。";
+"The example process record identifies curl as a child of Codex." = "範例中的程序記錄顯示，curl 是 Codex 的子程序。";
+"The example records a file open. File contents and upload contents are unavailable." = "範例記錄了開啟檔案的操作。檔案內容與上傳內容均無法取得。";
+"Loading local activity…" = "正在載入本機活動…";
+"Could not load local activity" = "無法載入本機活動";
+"No upload alert in this scope" = "此範圍內沒有上傳警示";
+"Open an upload alert from Alerts to investigate its retained activity." = "在「警示」中開啟上傳警示，即可調查已保留的相關活動。";
+"Process launches and file access are unavailable in local activity." = "本機活動無法顯示程序啟動與檔案存取記錄。";
+"Unusual upload to %@" = "上傳至 %@ 的異常活動";
+"Synthetic example" = "模擬範例";
+"Evidence timeline" = "證據時間軸";
+"Recording, device activity, and outbound traffic in the example" = "範例中的工作階段記錄、裝置活動與對外流量";
+"Retained outbound traffic in the hour before the alert" = "警示觸發前一小時內保留的對外流量";
+"Traffic retention has expired for this alert’s context window." = "此警示調查時間範圍內的流量資料已超過保留期限。";
+"No matching traffic buckets are available for this window." = "這段時間沒有相符的流量統計區間。";
+"Showing the available complete buckets with the most outbound traffic." = "顯示資料完整且對外流量最高的可用區間。";
+"Selected evidence" = "選取的證據";
+"Evidence source" = "證據來源";
+"Synthetic device observation" = "模擬的裝置觀察記錄";
+"Context window" = "調查時間範圍";
+"Traffic resolution" = "流量時間解析度";
+"The saved alert has no individual triggering connection or destination." = "已儲存的警示未指明觸發警示的特定連線或目的地。";
+"This evidence is no longer available." = "此證據已無法取得。";
+"Bytes sent" = "已傳送的位元組數";
+"Process" = "程序";
+"Parent agent" = "上層代理";
+"Traffic bucket" = "流量統計區間";
+"Traffic History" = "流量歷史記錄";
+"Open History" = "開啟歷史記錄";
+"Open Nearby Inspect" = "在「檢查」中開啟時間相近的交換記錄";
+"Traffic shows the number of bytes sent. Request contents are unavailable from this record." = "流量記錄會顯示已傳送的位元組數。無法從此記錄取得請求內容。";
+"Outside Focus" = "超出焦點範圍";
+"No nearby approved session is loaded." = "沒有已載入且時間相近的授權工作階段。";
+"%@ to %@" = "%@ 至 %@";
+"Checking retained records…" = "正在檢查已保留的記錄…";
+"Not captured" = "未擷取";
+"Open Replay step %lld" = "開啟重播的第 %lld 個步驟";
+"Step %lld was recorded five seconds before the connection." = "第 %lld 個步驟是在建立連線前五秒錄製的。";
+"Loading the example recording…" = "正在載入範例工作階段記錄…";
+"Open session from %@" = "開啟 %@ 開始的工作階段";
+
+/* Local activity · App/AppNavigation.swift */
+"Local activity" = "本機活動";
+
+/* Local activity · UI/AlertsView.swift */
+"Open Local activity" = "開啟本機活動";
+
+/* Local activity · App/DemoData.swift */
+"Codex’s child process sent 18.4 MB to a new destination in this example." = "在此範例中，Codex 的子程序向新的目的地傳送了 18.4 MB。";

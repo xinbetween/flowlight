@@ -58,7 +58,7 @@ About
 # How Flowlight fits together
 URL: https://flowlight.xinbetween.com/docs/architecture/
 
-Documentation · Flowlight 0.19.9
+Documentation · Flowlight 0.19.10
 
  How Flowlight fits together
 
@@ -183,7 +183,7 @@ Documentation · Flowlight 0.19.9
 
  Settings and upcoming work
 
- Focus scopes traffic views, Demo uses an isolated dataset, and updates are verified separately from signed rule-pack and advisory catalogs. The upcoming Local activity feature requires Apple’s Endpoint Security approval for live capture.
+ Focus scopes traffic views, Demo uses an isolated dataset, and updates are verified separately from signed rule-pack and advisory catalogs. Local activity combines saved upload alerts and retained outbound traffic. It links to approved Replay sessions and retained Inspect exchanges when available. Live process and file observations require future Endpoint Security support.
 
 ---
 
@@ -239,7 +239,7 @@ Documentation
 
  Using Flowlight
 
- Everything from the first launch to tuning the agent rules. Flowlight 0.19.9, macOS 15 or later.
+ Everything from the first launch to tuning the agent rules. Flowlight 0.19.10, macOS 15 or later.
 
  On this page
 
@@ -254,7 +254,8 @@ Documentation
  Which way the bytes leftAlerts
 
  Investigate
- AskHTTPS inspectionMock responses
+ Local activityAsk
+ HTTPS inspectionMock responses
 
  Control
  PoliciesAllowlists
@@ -402,6 +403,14 @@ open build/Build/Products/Release/Flowlight.app
  Active while you're awaymoves 1 MB or more in a minute after you stop using the keyboard and mouse15 minutes
 
  Agents get a 1-hour learning period before new-destination alerts start. Change any of this in Alerts › Detection Settings.
+
+ Local activity
+
+ Select an agent in AI Agents and open Local activity to review its latest eligible upload alert. To investigate a specific alert, select it in Alerts and choose Open Local activity.
+
+ The timeline shows complete retained traffic buckets within the hour before the alert. Select an outbound row to see its destination, byte count, and time bounds. Open History applies the same scope and bounds. In the inspector, Session Replay lists nearby approved recordings already loaded in Sessions. Open Nearby Inspect opens a retained exchange when its agent scope, hostname, and time match. Back returns to your selected row.
+
+ These records give context for the alert. The live view shows retained traffic and recordings. Process launches and file opens in the demo are synthetic.
 
  Session Replay
 
@@ -1143,7 +1152,7 @@ Open-source network intelligence · macOS 15+ · GPL-3.0 · No usage telemetry
 
  brew install --cask xinbetween/tap/flowlightCopy
 
- Apple notarizedLocal SQLiteUniversalv0.19.9
+ Apple notarizedLocal SQLiteUniversalv0.19.10
 
  connectionslive
 
@@ -1184,7 +1193,7 @@ Open-source network intelligence · macOS 15+ · GPL-3.0 · No usage telemetry
 
  See what’s connecting on your Mac, trace activity back to apps and AI tools, and decide what to alert on or block.
 
- Includes a Local activity preview with sample data. Live collection for the direct-download edition requires Apple approval.
+ Includes a synthetic Local activity example. The released view uses retained traffic and recordings. Live file and process collection requires Apple approval.
 
  Download the Flowlight product tour
 
@@ -1206,7 +1215,7 @@ Open-source network intelligence · macOS 15+ · GPL-3.0 · No usage telemetry
 
  AI AgentsAn agent is running while you're in a meeting
 
- See every host it and its tools touched besides its model provider, and get an alert if it leaves its allowlist, sends email or uploads 100 MB somewhere new.
+ See where the agent and its tools connect and get alerts for unusual activity. Open an upload alert in Local activity to review the preceding traffic and follow related evidence.
 
  HistoryYour upload spiked and you don't know why
 
@@ -1938,8 +1947,15 @@ Releases
 
  Downloads, checksums and full notes for each version are on GitHub Releases.
 
+ 0.19.10
+December 3, 2026Latest
+
+ Investigate agent upload alerts in Local activity. Open the tab from an agent’s detail page or directly from a supported upload alert. Review retained outbound traffic and follow available links to History, nearby approved Replay sessions, and nearby Inspect exchanges.
+
+ Read Tool calls in narrow windows. Long tool names fit on one line and linked request badges wrap inside the scrolling list.
+
  0.19.9
-December 2, 2026Latest
+December 2, 2026
 
  Read the records beside the Session Replay map. Wide panes show Recorded relationships and the current step beside the map. Narrow panes keep the list in a disclosure below it.
 

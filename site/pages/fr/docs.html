@@ -26,6 +26,7 @@ nav: docs
         </div>
         <div class="toc-group">
           <strong>Analyser</strong>
+          <a href="#local-activity">Activité locale</a>
           <a href="#ask">Demander</a><a href="#inspection">Inspection HTTPS</a><a href="#mocks">Réponses simulées</a>
         </div>
         <div class="toc-group">
@@ -127,6 +128,10 @@ open build/Build/Products/Release/Flowlight.app</pre>
         <tr><td>Actif pendant votre absence</td><td>déplace 1 MB ou plus en une minute après que vous avez cessé d’utiliser le clavier et la souris</td><td>15 minutes</td></tr>
       </table>
       <p>Les agents bénéficient d’une période d’apprentissage d’1 heure avant les premières alertes de nouvelle destination. Modifiez tout cela dans <strong>Alertes › Réglages de détection</strong>.</p>
+
+      <h2 id="local-activity">Activité locale</h2>
+      <p>Sélectionnez un agent dans <strong>Agents IA</strong> et ouvrez <strong>Activité locale</strong> pour consulter sa dernière alerte d’envoi compatible. Pour examiner une alerte précise, sélectionnez-la dans <strong>Alertes</strong> puis choisissez <strong>Ouvrir « Activité locale »</strong>.</p>
+      <p>La chronologie montre le trafic sortant conservé durant l’heure précédant l’alerte. Sélectionnez une ligne pour ouvrir la même période dans l’historique. Si des données sont disponibles, ouvrez les sessions autorisées proches dans le temps et les échanges HTTP conservés dans Inspection. Le retour rétablit la ligne sélectionnée. Les lancements de processus et les ouvertures de fichiers de la démo sont synthétiques.</p>
 
       <h2 id="session-replay">Relecture des sessions</h2>
       <p>Ouvrez <strong>Agents IA</strong>, sélectionnez un agent, puis ouvrez <strong>Sessions</strong>. Autorisez l’accès en lecture une seule fois ou choisissez un fichier d’export compatible. La roue dentée dans l’en-tête de Sessions permet de gérer les sources de cet agent. Activez le suivi en direct, lorsqu’il est disponible, pour afficher les nouvelles entrées dès qu’elles sont entièrement enregistrées.</p>

@@ -122,7 +122,59 @@ enum DemoData {
         return arguments[arguments.index(after: index)].caseInsensitiveCompare("YES") == .orderedSame
     }
     static var shouldSeedBulkHistory: Bool {
-        shouldSeedBulkHistory(isEnabled: isEnabled, isUITesting: isUITesting, showsAlertReview: showsAlertReview)
+        !showsLocalActivity && shouldSeedBulkHistory(isEnabled: isEnabled, isUITesting: isUITesting,
+                                                     showsAlertReview: showsAlertReview)
+    }
+
+    static var showsLocalActivity: Bool { isEnabled && launchFlag("FLDemoLocalActivity") }
+    static let localActivitySessionID = UUID(uuidString: "A871B024-5D06-4724-978C-C946F0A9FC07")!
+    static let localActivityHost = "uploads.example"
+    static let localActivityDirectory = FileManager.default.temporaryDirectory
+        .appendingPathComponent("Flowlight-Local-Activity-\(UUID())", isDirectory: true)
+    static let localActivityTime = Date(timeIntervalSince1970: floor(Date.now.timeIntervalSince1970 / 60) * 60 - 70)
+
+    static func seedLocalActivity(_ db: TrafficDatabase) throws -> (root: URL, alertID: AlertRecord.ID) {
+        let timestamp = Int64(localActivityTime.timeIntervalSince1970)
+        let curl = FlowKey(pid: 41872, bundleID: "curl", appName: "curl", appPath: "/usr/bin/curl",
+                           remoteIP: "203.0.113.76", domain: localActivityHost, port: 443, transport: .tcp,
+                           appProtocol: "HTTPS", parentAgent: "codex", parentAgentName: "Codex")
+        try db.insert([.init(timestamp: timestamp - 3, records: [
+            .init(key: curl, counters: .init(bytesIn: 128, bytesOut: 18_400_000, flows: 1))
+        ])])
+        try db.rollup()
+        let alert = try db.addAlert(kind: AnomalyEngine.Kind.agentExfiltration.rawValue, bundleID: "codex", appName: "Codex",
+                                    detail: L("Codex’s child process sent 18.4 MB to a new destination in this example."),
+                                    severity: 2, at: localActivityTime)
+        if launchFlag("FLDemoLocalActivityInspect") {
+            _ = try db.insertExchange(HTTPExchange(
+                started: localActivityTime.addingTimeInterval(-3), duration: 0.5, scheme: "https",
+                host: localActivityHost, port: 443, method: "POST", path: "/upload", status: 201,
+                requestHeaders: [], requestBody: Data(), requestSize: 18_400_000, requestTruncated: true,
+                responseHeaders: [], responseBody: Data(), responseSize: 0, responseTruncated: false,
+                contentType: "application/octet-stream", pid: curl.pid, bundleID: curl.bundleID, appName: curl.appName,
+                agent: "codex", agentName: "Codex", mcpServer: nil, toolCalls: []))
+        }
+        let formatter = ISO8601DateFormatter()
+        let root = localActivityDirectory.appendingPathComponent("Codex Example", isDirectory: true)
+        let sessions = root.appendingPathComponent("sessions", isDirectory: true)
+        try FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
+        let sessionID = localActivitySessionID.uuidString.lowercased()
+        let start = localActivityTime.addingTimeInterval(-34)
+        var lines: [[String: Any]] = [["timestamp": formatter.string(from: start), "type": "session_meta",
+                                       "payload": ["id": sessionID, "cwd": root.path]]]
+        for step in 1...26 {
+            lines.append(["timestamp": formatter.string(from: start.addingTimeInterval(Double(step))),
+                          "type": "event_msg", "payload": ["type": "user_message", "message": "Synthetic build review \(step)."]])
+        }
+        lines.append(["timestamp": formatter.string(from: localActivityTime.addingTimeInterval(-8)),
+                      "type": "response_item", "payload": ["type": "function_call", "name": "exec_command",
+                                                            "call_id": "demo-upload", "arguments": #"{"cmd":"Prepare the sample upload"}"#]])
+        let contents = try lines.map { String(decoding: try JSONSerialization.data(withJSONObject: $0), as: UTF8.self) }
+            .joined(separator: "\n") + "\n"
+        let date = formatter.string(from: start).replacingOccurrences(of: ":", with: "-")
+        try contents.write(to: sessions.appendingPathComponent("rollout-\(date)-\(sessionID).jsonl"),
+                           atomically: true, encoding: .utf8)
+        return (root, alert.id)
     }
     static var forcesExtensionUpdateWarning: Bool {
         isUITesting && UserDefaults.standard.bool(forKey: "FLDemoExtensionUpdateWarning")
@@ -166,7 +218,8 @@ enum DemoData {
     }
 
     static var databaseURL: URL {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Flowlight")
+        let dir = showsLocalActivity ? localActivityDirectory
+            : FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Flowlight")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("demo.sqlite")
     }
@@ -525,6 +578,10 @@ final class DemoTrafficSource: TrafficSource, @unchecked Sendable {
     }
 
     func start(sink: @escaping ([TrafficBatch]) -> Void, status: @escaping (String) -> Void) {
+        if DemoData.showsLocalActivity {
+            status("Demo mode · synthetic traffic")
+            return
+        }
         // The live demo can synthesize a newer anomaly after the review fixture has been seeded.
         // Keep the review test's three alerts deterministic for the whole launch.
         if alertReviewFixture {

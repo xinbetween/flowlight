@@ -26,6 +26,7 @@ nav: docs
         </div>
         <div class="toc-group">
           <strong>調查</strong>
+          <a href="#local-activity">本機活動</a>
           <a href="#ask">提問</a><a href="#inspection">HTTPS 檢查</a><a href="#mocks">模擬回應</a>
         </div>
         <div class="toc-group">
@@ -126,6 +127,10 @@ open build/Build/Products/Release/Flowlight.app</pre>
         <tr><td>你離開時仍在活動</td><td>在你停止使用鍵盤和滑鼠之後，一分鐘內傳輸 1 MB 以上</td><td>15 分鐘</td></tr>
       </table>
       <p>代理有 1 小時的學習期，之後才開始發出新目標警示。這些都可以在<strong>警示 › 偵測設定</strong>中調整。</p>
+
+      <h2 id="local-activity">本機活動</h2>
+      <p>在<strong>AI 代理</strong>中選取代理，開啟<strong>本機活動</strong>即可查看該代理最近一則符合條件的上傳警示。若要調查特定警示，請在<strong>警示</strong>中選取該項目，再選擇<strong>開啟本機活動</strong>。</p>
+      <p>時間軸顯示警示前一小時內仍保留的外送流量。選取一列即可在歷史記錄中開啟相同的時間範圍。如果有符合的記錄，也可以開啟時間相近的已授權重播工作階段和保留的 HTTP 交換記錄。返回後會還原選取的列。示範中的程序啟動和檔案開啟事件是模擬資料。</p>
 
       <h2 id="session-replay">工作階段重播</h2>
       <p>開啟<strong>「AI 代理」</strong>，選取代理，再開啟<strong>「工作階段」</strong>。首次使用時授予讀取權限，或選擇支援的匯出檔案。按一下工作階段頁首的齒輪圖示，即可管理該代理的記錄來源。如果支援即時追蹤，開啟後即可在新記錄寫入完成時查看。</p>

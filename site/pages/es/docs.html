@@ -26,6 +26,7 @@ nav: docs
         </div>
         <div class="toc-group">
           <strong>Investigar</strong>
+          <a href="#local-activity">Actividad local</a>
           <a href="#ask">Preguntar</a><a href="#inspection">Inspección HTTPS</a><a href="#mocks">Respuestas simuladas</a>
         </div>
         <div class="toc-group">
@@ -127,6 +128,10 @@ open build/Build/Products/Release/Flowlight.app</pre>
         <tr><td>Actividad mientras no estás</td><td>mueve 1 MB o más en un minuto después de que dejes el teclado y el ratón</td><td>15 minutos</td></tr>
       </table>
       <p>Los agentes tienen un periodo de aprendizaje de 1 hora antes de que empiecen las alertas de destino nuevo. Cambia todo esto en <strong>Alertas › Ajustes de detección</strong>.</p>
+
+      <h2 id="local-activity">Actividad local</h2>
+      <p>Selecciona un agente en <strong>Agentes de IA</strong> y abre <strong>Actividad local</strong> para revisar su alerta de subida compatible más reciente. Para investigar una alerta concreta, selecciónala en <strong>Alertas</strong> y elige <strong>Abrir Actividad local</strong>.</p>
+      <p>La cronología muestra el tráfico saliente conservado de la hora anterior a la alerta. Selecciona una fila para abrir el mismo intervalo en Historial. Si hay registros disponibles, puedes abrir grabaciones de sesión autorizadas cercanas en el tiempo e intercambios HTTP conservados en Inspección. Al volver se recupera la fila seleccionada. Los procesos iniciados y los archivos abiertos en la demo son sintéticos.</p>
 
       <h2 id="session-replay">Reproducción de sesiones</h2>
       <p>Abre <strong>Agentes de IA</strong>, selecciona un agente y entra en <strong>Sesiones</strong>. Autoriza el acceso de lectura una sola vez o elige un archivo de exportación compatible. El engranaje del encabezado de Sesiones permite gestionar las fuentes de ese agente. Activa el seguimiento en directo, si está disponible, para ver los nuevos registros a medida que se completan.</p>

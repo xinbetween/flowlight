@@ -2296,3 +2296,70 @@
 "Open verified exchange in Inspect" = "検査で確認済みの通信を開く";
 "View model traffic window in Inspect" = "検査でモデル通信の時間範囲を表示";
 "Proxy or gateway" = "プロキシまたはゲートウェイ";
+
+/* UI/LocalActivityView.swift */
+"Flowlight raised the upload alert" = "Flowlight がアップロードのアラートを発行";
+"%@ sent %@" = "%@ が %@ を送信";
+"Replay step %lld requested a shell tool" = "リプレイのステップ %lld でシェルツールの使用を要求";
+"Codex launched curl" = "Codex が curl を起動";
+"curl opened build-output.zip" = "curl が build-output.zip を開いた";
+"Saved alert" = "保存済みアラート";
+"Attributed flow" = "関連付けられたフロー";
+"Direct traffic" = "直接のトラフィック";
+"Attributed child traffic" = "子プロセスとして関連付けられたトラフィック";
+"Nearby in time" = "時刻が近い";
+"Process ancestry" = "プロセス系統";
+"Same process" = "同じプロセス";
+"First observed contact with this destination in the example." = "この例で、この宛先への通信が初めて観測されました。";
+"The saved alert describes a pattern of outbound traffic." = "保存済みアラートには、送信トラフィックのパターンが記録されています。";
+"HTTPS connection to %@." = "%@ への HTTPS 接続。";
+"%@ · %@ traffic bucket" = "%@ · トラフィックの集計区間（%@）";
+"The recording reports a tool request. The process that ran it is unknown." = "記録にはツールの使用要求が含まれています。どのプロセスが実行したかは不明です。";
+"The example process record identifies curl as a child of Codex." = "この例のプロセス記録では、curl は Codex の子プロセスです。";
+"The example records a file open. File contents and upload contents are unavailable." = "この例にはファイルを開いたことが記録されています。ファイルやアップロードの内容は参照できません。";
+"Loading local activity…" = "ローカルアクティビティを読み込み中…";
+"Could not load local activity" = "ローカルアクティビティを読み込めませんでした";
+"No upload alert in this scope" = "この範囲にアップロードのアラートはありません";
+"Open an upload alert from Alerts to investigate its retained activity." = "「アラート」でアップロードのアラートを開くと、保存されている関連アクティビティを調査できます。";
+"Process launches and file access are unavailable in local activity." = "ローカルアクティビティでは、プロセスの起動やファイルへのアクセスは参照できません。";
+"Unusual upload to %@" = "%@ への通常と異なるアップロード";
+"Synthetic example" = "シミュレーション例";
+"Evidence timeline" = "証拠のタイムライン";
+"Recording, device activity, and outbound traffic in the example" = "この例の記録、デバイスのアクティビティ、送信トラフィック";
+"Retained outbound traffic in the hour before the alert" = "アラート発生前の 1 時間分の保存済み送信トラフィック";
+"Traffic retention has expired for this alert’s context window." = "このアラートの調査対象時間範囲におけるトラフィックデータの保存期間が過ぎました。";
+"No matching traffic buckets are available for this window." = "この時間範囲に該当するトラフィックの集計区間はありません。";
+"Showing the available complete buckets with the most outbound traffic." = "データが揃っている集計区間のうち、送信トラフィックが多いものを表示しています。";
+"Selected evidence" = "選択した証拠";
+"Evidence source" = "証拠の出所";
+"Synthetic device observation" = "シミュレーションによるデバイスの観測記録";
+"Context window" = "調査対象の時間範囲";
+"Traffic resolution" = "トラフィックの時間分解能";
+"The saved alert has no individual triggering connection or destination." = "保存済みアラートには、発生のきっかけとなった個別の接続や宛先は記録されていません。";
+"This evidence is no longer available." = "この証拠は利用できなくなりました。";
+"Bytes sent" = "送信バイト数";
+"Process" = "プロセス";
+"Parent agent" = "親エージェント";
+"Traffic bucket" = "トラフィックの集計区間";
+"Traffic History" = "トラフィック履歴";
+"Open History" = "履歴を開く";
+"Open Nearby Inspect" = "時刻が近い通信をインスペクトで開く";
+"Traffic shows the number of bytes sent. Request contents are unavailable from this record." = "トラフィック記録から送信バイト数を確認できます。リクエストの内容はこの記録からは参照できません。";
+"Outside Focus" = "フォーカスの範囲外";
+"No nearby approved session is loaded." = "時刻が近い、アクセスを許可されたセッションは読み込まれていません。";
+"%@ to %@" = "%@〜%@";
+"Checking retained records…" = "保存済みの記録を確認中…";
+"Not captured" = "未キャプチャ";
+"Open Replay step %lld" = "リプレイのステップ %lld を開く";
+"Step %lld was recorded five seconds before the connection." = "ステップ %lld は接続の 5 秒前に記録されました。";
+"Loading the example recording…" = "サンプルの記録を読み込み中…";
+"Open session from %@" = "%@ のセッションを開く";
+
+/* Local activity · App/AppNavigation.swift */
+"Local activity" = "ローカルアクティビティ";
+
+/* Local activity · UI/AlertsView.swift */
+"Open Local activity" = "ローカルアクティビティを開く";
+
+/* Local activity · App/DemoData.swift */
+"Codex’s child process sent 18.4 MB to a new destination in this example." = "この例では、Codex の子プロセスが新しい宛先へ 18.4 MB を送信しました。";

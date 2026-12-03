@@ -175,6 +175,14 @@ final class TrafficMonitor: ObservableObject {
     let db: TrafficDatabase
     /// Each agent gets separate preferences and indexes. Access begins on its Sessions page.
     private var replayServices: [ReplaySourceKind: ReplayService] = [:]
+    private var localActivityReplayRoot: URL?
+    private(set) var localActivityDemoAlertID: AlertRecord.ID?
+
+    func prepareLocalActivityDemoReplay() {
+        guard let root = localActivityReplayRoot else { return }
+        localActivityReplayRoot = nil
+        replayService(for: .codex).addFolder(root)
+    }
 
     var replay: ReplayService { replayService(for: .codex) }
 
@@ -342,6 +350,15 @@ final class TrafficMonitor: ObservableObject {
         if DemoData.showsAgentInventoryLayout && databaseURL == nil {
             do { try DemoData.seedAgentInventoryLayout(db) }
             catch { lastError = L("Could not open database: %@", "\(error)") }
+        }
+        if DemoData.showsLocalActivity && databaseURL == nil {
+            do {
+                let fixture = try DemoData.seedLocalActivity(db)
+                localActivityReplayRoot = fixture.root
+                localActivityDemoAlertID = fixture.alertID
+            } catch {
+                lastError = L("Could not open database: %@", error.localizedDescription)
+            }
         }
         readDB = (try? TrafficDatabase(url: db.url, readOnly: true)) ?? db
         advisories.attach(db: db)

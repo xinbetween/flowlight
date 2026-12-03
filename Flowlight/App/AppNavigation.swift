@@ -214,15 +214,22 @@ enum RulesTab: String, CaseIterable, Identifiable {
 }
 
 enum AgentDetailTab: Hashable {
-    case overview, sessions, details
+    case overview, sessions, localActivity, details
 
     @MainActor var title: String {
         switch self {
         case .overview: return L("Overview")
         case .sessions: return L("Sessions")
+        case .localActivity: return L("Local activity")
         case .details: return L("Details")
         }
     }
+}
+
+struct AlertActivityReturn: Equatable {
+    let alertID: AlertRecord.ID
+    let filter: AlertTriageFilter
+    let rule: String
 }
 
 enum AgentPolicySection: Equatable, Sendable { case allowlist, guardrails }
@@ -324,14 +331,37 @@ final class AppNavigation: ObservableObject {
     @Published private(set) var replaySessionRoute: ReplaySessionRoute?
     @Published private(set) var replayProjectRoute: ReplayProjectRoute?
     @Published var replayReturnStepID: String?
+    @Published private(set) var localActivityAlertID: AlertRecord.ID?
+    @Published var localActivityRowID: LocalActivityRowID?
+    @Published private(set) var alertActivityReturn: AlertActivityReturn?
 
     func openAgentDetail(_ id: String, tab: AgentDetailTab = .overview) {
+        localActivityAlertID = nil
+        localActivityRowID = nil
         replayProjectRoute = nil
         replayReturnStepID = nil
         replaySessionRoute = nil
         agentDetailTab = tab
         agentDetailPath = [id]
         agentInventorySelection = id
+    }
+
+    func openLocalActivity(agentID: String, origin: AlertActivityReturn) {
+        guard selection == .alerts, SidebarItem.availableCases.contains(.agents) else { return }
+        alertReviewTarget = nil
+        alertReviewRequest = nil
+        alertReviewSelectionID = nil
+        followLink(to: .agents, alertReturn: origin)
+        openAgentDetail(agentID, tab: .localActivity)
+        localActivityAlertID = origin.alertID
+    }
+
+    func consumeAlertActivityReturn() {
+        alertActivityReturn = nil
+    }
+
+    func pinLocalActivityAlert(_ id: AlertRecord.ID) {
+        localActivityAlertID = id
     }
 
     /// Inventory routes use the canonical catalog identity. Resolve it independently of the session route
@@ -363,12 +393,16 @@ final class AppNavigation: ObservableObject {
             replaySessionRoute = nil
         } else if agentDetailTab == .sessions, replayProjectRoute != nil {
             showReplayProjects()
+        } else if trail.last?.alertReturn != nil {
+            goBack()
         } else {
             resetAgentRoute()
         }
     }
 
     private func resetAgentRoute() {
+        localActivityAlertID = nil
+        localActivityRowID = nil
         replayProjectRoute = nil
         replayReturnStepID = nil
         replaySessionRoute = nil
@@ -396,6 +430,9 @@ final class AppNavigation: ObservableObject {
         var replaySessionRoute: ReplaySessionRoute?
         var replayProjectRoute: ReplayProjectRoute?
         var replayReturnStepID: String?
+        var localActivityAlertID: AlertRecord.ID?
+        var localActivityRowID: LocalActivityRowID?
+        var alertReturn: AlertActivityReturn?
     }
 
     private var trail: [TrailEntry] = []
@@ -411,6 +448,7 @@ final class AppNavigation: ObservableObject {
             alertReviewSelectionID = nil
         }
         trail.removeAll()
+        alertActivityReturn = nil
         resetAgentRoute()
         if item == .rules { rulesTab = .rules }
         selection = item
@@ -434,10 +472,13 @@ final class AppNavigation: ObservableObject {
         replayReturnStepID = entry.replayReturnStepID
         replayProjectRoute = entry.replayProjectRoute
         replaySessionRoute = entry.replaySessionRoute
+        localActivityAlertID = entry.localActivityAlertID
+        localActivityRowID = entry.localActivityRowID
+        alertActivityReturn = entry.alertReturn
         selection = entry.item
     }
 
-    private func followLink(to item: SidebarItem) {
+    private func followLink(to item: SidebarItem, alertReturn: AlertActivityReturn? = nil) {
         guard SidebarItem.availableCases.contains(item), selection != item else { return }
         trail.append(TrailEntry(item: selection,
                                 report: selection == .reports ? currentReportScope : nil,
@@ -445,7 +486,10 @@ final class AppNavigation: ObservableObject {
                                 agentDetailTab: selection == .agents ? agentDetailTab : .overview,
                                 replaySessionRoute: selection == .agents ? replaySessionRoute : nil,
                                 replayProjectRoute: selection == .agents ? replayProjectRoute : nil,
-                                replayReturnStepID: selection == .agents ? replayReturnStepID : nil))
+                                replayReturnStepID: selection == .agents ? replayReturnStepID : nil,
+                                localActivityAlertID: selection == .agents ? localActivityAlertID : nil,
+                                localActivityRowID: selection == .agents ? localActivityRowID : nil,
+                                alertReturn: alertReturn))
         resetAgentRoute()
         selection = item
     }

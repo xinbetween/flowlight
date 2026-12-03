@@ -491,6 +491,7 @@ private struct InspectContent: View {
     }
 
     private var statusText: String {
+        if DemoData.showsLocalActivity { return L("Synthetic example") }
         if DemoData.isEnabled { return L("Demo data: a synthetic Claude Code session, decrypted by the local proxy") }
         guard inspection.enabled else { return L("HTTPS inspection is off") }
         guard inspection.running, let port = inspection.port else { return L("Starting the proxy…") }
