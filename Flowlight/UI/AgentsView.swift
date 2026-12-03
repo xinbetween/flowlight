@@ -224,7 +224,8 @@ struct AgentsView: View {
         let item = loaded ? routeItem : nil
         let layout = nav.agentReplayLayout
         let showingSessions = nav.agentDetailTab == .sessions
-        let showPinnedDetail = pinnedDetail && !showingSessions
+        let showingLocalActivity = nav.agentDetailTab == .localActivity
+        let showPinnedDetail = pinnedDetail && !showingSessions && !showingLocalActivity
         return Group {
             if showPinnedDetail {
                 trafficDetail(item, tab: .details, layout: layout)
@@ -240,6 +241,11 @@ struct AgentsView: View {
                         } else {
                             ContentUnavailableView(L("Local session replay is unavailable for this agent."), systemImage: "clock.badge.xmark")
                         }
+                    } else if showingLocalActivity {
+                        LocalActivityView(agentID: id, agentName: routeItem?.name ?? layout?.displayName ?? id,
+                                          observedIdentities: routeItem?.trafficIdentities ?? [],
+                                          replay: layout.map { monitor.replayService(for: $0) })
+                            .id(id)
                     } else {
                         trafficDetail(item, tab: nav.agentDetailTab, layout: layout)
                     }
@@ -299,6 +305,7 @@ struct AgentsView: View {
         let picker = Picker(L("Agent page"), selection: $nav.agentDetailTab) {
             Text(AgentDetailTab.overview.title).tag(AgentDetailTab.overview)
             if showsSessionsTab || tab == .sessions { Text(AgentDetailTab.sessions.title).tag(AgentDetailTab.sessions) }
+            Text(AgentDetailTab.localActivity.title).tag(AgentDetailTab.localActivity)
             Text(AgentDetailTab.details.title).tag(AgentDetailTab.details)
         }
         .labelsHidden().compactSegmentedPicker()
@@ -319,7 +326,7 @@ struct AgentsView: View {
     }
 
     @ViewBuilder private func trafficControls(_ item: AgentInventoryItem?, tab: AgentDetailTab) -> some View {
-        if tab != .sessions {
+        if tab == .overview || tab == .details {
             HStack(spacing: Spacing.m) {
                 windowPicker
                 if tab == .overview {
@@ -1282,22 +1289,25 @@ struct AgentDetail: View {
                             }
                         }
                     case .calls:
-                        if activity.count > 300 {
-                            Text(L("Showing %lld of %lld tool calls.", 300, activity.count))
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        if activity.isEmpty && !inspectionDetailLimited {
-                            InspectionHint(inspection: monitor.inspection, agent: agent.name,
-                                           what: L("the tool calls its model asks for"), subject: L("tool calls"),
-                                           seen: inspected, reaching: agent.providers.first?.name,
-                                           bundleID: agent.bundleID, appPath: agent.appPath)
-                        }
                         ScrollView {
                             LazyVStack(alignment: .leading, spacing: 8) {
+                                if activity.count > 300 {
+                                    Text(L("Showing %lld of %lld tool calls.", 300, activity.count))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                                if activity.isEmpty && !inspectionDetailLimited {
+                                    InspectionHint(inspection: monitor.inspection, agent: agent.name,
+                                                   what: L("the tool calls its model asks for"), subject: L("tool calls"),
+                                                   seen: inspected, reaching: agent.providers.first?.name,
+                                                   bundleID: agent.bundleID, appPath: agent.appPath)
+                                }
                                 ForEach(activity.prefix(300)) { ToolActivityRow(activity: $0) }
                             }
+                            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                             .padding(.trailing, 6)
                         }
+                        .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .accessibilityIdentifier("agents.detail.tool-calls")
                     case .tools:
                         ScrollView {
                             LazyVStack(alignment: .leading, spacing: 6) {
@@ -1576,11 +1586,14 @@ struct ToolActivityRow: View {
                     outcomeIcon
                     Image(systemName: activity.call.mcpServer == nil ? "wrench.and.screwdriver" : "puzzlepiece.extension")
                         .foregroundStyle(FL.tool)
-                    Text(activity.call.displayName).bold()
-                    Spacer()
-                    Text(activity.at, format: .dateTime.hour().minute().second()).monospacedDigit().foregroundStyle(.secondary)
+                    Text(activity.call.displayName).bold().lineLimit(1).truncationMode(.middle)
+                    Spacer(minLength: 0)
+                    Text(activity.at, format: .dateTime.hour().minute().second())
+                        .monospacedDigit().foregroundStyle(.secondary)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
             }
+            .accessibilityIdentifier("agents.detail.tool-call.\(activity.id)")
             .help(expanded ? L("Click to collapse") : L("Click to show more of the command and output"))
             if let summary = activity.call.summary ?? (activity.call.input.isEmpty ? nil : activity.call.input) {
                 Text(summary).font(.caption.monospaced()).foregroundStyle(.primary.opacity(0.85))
@@ -1595,16 +1608,22 @@ struct ToolActivityRow: View {
                     .overlay(alignment: .leading) { Rectangle().fill(.quaternary).frame(width: 2) }
             }
             if !activity.requests.isEmpty {
-                HStack(spacing: 4) {
-                    ForEach(Array(activity.requests.prefix(4).enumerated()), id: \.offset) { _, r in
-                        Text("→ \(r.method) \(r.host)\(r.status.map { " \($0)" } ?? "")")
-                            .padding(.horizontal, 5).padding(.vertical, 1)
-                            .background(.quaternary, in: Capsule())
-                            .help("\(r.via.map { "\($0): " } ?? "")\(r.method) \(r.host)\(r.path)")
+                FlowLayout(spacing: 4, lineSpacing: 4) {
+                    ForEach(activity.requests.prefix(4), id: \.exchangeID) { request in
+                        HStack(spacing: 3) {
+                            Text("→ \(request.method)")
+                            Text(request.host).truncationMode(.middle)
+                            if let status = request.status { Text(status.formatted()).monospacedDigit() }
+                        }
+                        .lineLimit(1)
+                        .padding(.horizontal, 5).padding(.vertical, 1)
+                        .frame(maxWidth: 240, alignment: .leading)
+                        .background(.quaternary, in: Capsule())
+                        .accessibilityElement(children: .combine)
+                        .help("\(request.via.map { "\($0): " } ?? "")\(request.method) \(request.host)\(request.path)")
                     }
                     if activity.requests.count > 4 { Text("+\(activity.requests.count - 4)").foregroundStyle(.secondary) }
                 }
-                .lineLimit(1)
             }
         }
         .font(.caption)

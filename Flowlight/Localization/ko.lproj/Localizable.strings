@@ -2295,3 +2295,70 @@
 "Open verified exchange in Inspect" = "검사에서 확인된 교환 열기";
 "View model traffic window in Inspect" = "검사에서 모델 트래픽 시간 범위 보기";
 "Proxy or gateway" = "프록시 또는 게이트웨이";
+
+/* UI/LocalActivityView.swift */
+"Flowlight raised the upload alert" = "Flowlight가 업로드 알림을 생성함";
+"%@ sent %@" = "%@에서 %@ 송신";
+"Replay step %lld requested a shell tool" = "리플레이 %lld단계에서 셸 도구 사용을 요청함";
+"Codex launched curl" = "Codex가 curl을 실행함";
+"curl opened build-output.zip" = "curl이 build-output.zip을 열었음";
+"Saved alert" = "저장된 알림";
+"Attributed flow" = "귀속된 흐름";
+"Direct traffic" = "직접 트래픽";
+"Attributed child traffic" = "하위 프로세스로 귀속된 트래픽";
+"Nearby in time" = "시간상 인접";
+"Process ancestry" = "프로세스 계보";
+"Same process" = "동일한 프로세스";
+"First observed contact with this destination in the example." = "이 예시에서 해당 대상으로 연결된 것이 처음 관찰되었습니다.";
+"The saved alert describes a pattern of outbound traffic." = "저장된 알림은 송신 트래픽의 패턴을 설명합니다.";
+"HTTPS connection to %@." = "HTTPS 연결 대상은 %@입니다.";
+"%@ · %@ traffic bucket" = "%@ · 트래픽 집계 구간(%@)";
+"The recording reports a tool request. The process that ran it is unknown." = "기록에는 도구 사용 요청이 있습니다. 어떤 프로세스가 실행했는지는 알 수 없습니다.";
+"The example process record identifies curl as a child of Codex." = "예시의 프로세스 기록에 따르면 curl은 Codex의 하위 프로세스입니다.";
+"The example records a file open. File contents and upload contents are unavailable." = "예시에는 파일을 연 사실이 기록되어 있습니다. 파일 내용과 업로드 내용은 확인할 수 없습니다.";
+"Loading local activity…" = "로컬 활동을 불러오는 중…";
+"Could not load local activity" = "로컬 활동을 불러올 수 없음";
+"No upload alert in this scope" = "이 범위에 업로드 알림 없음";
+"Open an upload alert from Alerts to investigate its retained activity." = "알림에서 업로드 알림을 열어 보관된 관련 활동을 조사하세요.";
+"Process launches and file access are unavailable in local activity." = "로컬 활동에서는 프로세스 실행과 파일 접근을 확인할 수 없습니다.";
+"Unusual upload to %@" = "이례적인 업로드 대상: %@";
+"Synthetic example" = "가상 예시";
+"Evidence timeline" = "증거 타임라인";
+"Recording, device activity, and outbound traffic in the example" = "예시의 세션 기록, 기기 활동 및 송신 트래픽";
+"Retained outbound traffic in the hour before the alert" = "알림이 발생하기 전 1시간 동안의 보관된 송신 트래픽";
+"Traffic retention has expired for this alert’s context window." = "이 알림의 조사 시간 범위에 해당하는 트래픽의 보관 기간이 지났습니다.";
+"No matching traffic buckets are available for this window." = "이 시간 범위에 해당하는 트래픽 집계 구간이 없습니다.";
+"Showing the available complete buckets with the most outbound traffic." = "전체 데이터가 있는 구간 중 송신 트래픽이 가장 많은 구간을 표시합니다.";
+"Selected evidence" = "선택한 증거";
+"Evidence source" = "증거 출처";
+"Synthetic device observation" = "시뮬레이션된 기기 관찰 기록";
+"Context window" = "조사 시간 범위";
+"Traffic resolution" = "트래픽 집계 단위";
+"The saved alert has no individual triggering connection or destination." = "저장된 알림은 특정 연결이나 대상을 발생 원인으로 지목하지 않습니다.";
+"This evidence is no longer available." = "이 증거는 더 이상 사용할 수 없습니다.";
+"Bytes sent" = "송신 바이트 수";
+"Process" = "프로세스";
+"Parent agent" = "상위 에이전트";
+"Traffic bucket" = "트래픽 집계 구간";
+"Traffic History" = "트래픽 기록";
+"Open History" = "기록 열기";
+"Open Nearby Inspect" = "검사에서 인접한 교환 열기";
+"Traffic shows the number of bytes sent. Request contents are unavailable from this record." = "트래픽 기록에는 송신 바이트 수가 표시됩니다. 이 기록에서는 요청 내용을 확인할 수 없습니다.";
+"Outside Focus" = "집중 범위 밖";
+"No nearby approved session is loaded." = "시간상 인접한 세션 중 접근이 승인되어 로드된 세션이 없습니다.";
+"%@ to %@" = "%@~%@";
+"Checking retained records…" = "보관된 기록을 확인하는 중…";
+"Not captured" = "캡처되지 않음";
+"Open Replay step %lld" = "리플레이 %lld단계 열기";
+"Step %lld was recorded five seconds before the connection." = "%lld단계는 연결 5초 전에 기록되었습니다.";
+"Loading the example recording…" = "예시 기록을 불러오는 중…";
+"Open session from %@" = "%@ 세션 열기";
+
+/* Local activity · App/AppNavigation.swift */
+"Local activity" = "로컬 활동";
+
+/* Local activity · UI/AlertsView.swift */
+"Open Local activity" = "로컬 활동 열기";
+
+/* Local activity · App/DemoData.swift */
+"Codex’s child process sent 18.4 MB to a new destination in this example." = "이 예시에서는 Codex의 하위 프로세스가 새 대상으로 18.4 MB를 송신했습니다.";

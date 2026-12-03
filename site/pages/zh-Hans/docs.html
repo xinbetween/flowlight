@@ -26,6 +26,7 @@ nav: docs
         </div>
         <div class="toc-group">
           <strong>调查</strong>
+          <a href="#local-activity">本地活动</a>
           <a href="#ask">提问</a><a href="#inspection">HTTPS 检查</a><a href="#mocks">模拟响应</a>
         </div>
         <div class="toc-group">
@@ -124,6 +125,10 @@ open build/Build/Products/Release/Flowlight.app</pre>
         <tr><td>你离开时仍在活动</td><td>在你不再使用键盘和鼠标之后，一分钟内传输 1 MB 或更多</td><td>15 分钟</td></tr>
       </table>
       <p>代理有 1 小时学习期，之后才开始发新目标警报。这些都可以在<strong>警报 › 检测设置</strong>里更改。</p>
+
+      <h2 id="local-activity">本地活动</h2>
+      <p>在<strong>AI 代理</strong>中选择一个代理，打开<strong>本地活动</strong>，即可查看该代理最近一条符合条件的上传警报。要调查某条警报，请在<strong>警报</strong>中选中它，再选择<strong>打开本地活动</strong>。</p>
+      <p>时间线显示警报前一小时内仍保留的出站流量。选中一行即可在历史记录中打开相同的时间范围。如果有匹配的记录，还可以打开时间相近的已授权回放会话和保留的 HTTP 交换记录。返回后会恢复选中的行。演示中的进程启动和文件打开事件是模拟数据。</p>
 
       <h2 id="session-replay">会话回放</h2>
       <p>打开<strong>AI 代理</strong>，选择一个代理，再打开<strong>会话</strong>。首次使用时授予读取权限，或选择受支持的导出文件。点击会话标题栏中的齿轮图标，即可管理该代理的记录来源。如果支持实时跟随，开启后就能在新记录写入完成时看到它们。</p>

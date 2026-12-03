@@ -3485,11 +3485,12 @@ final class TrafficDatabase: @unchecked Sendable {
 
     /// The same scope and order as Inspect, without decoding headers or reading bodies.
     func replayInspectRows(in interval: DateInterval, focus: FocusScope, apps: [String], host: String? = nil,
-                           includeAttributedChildren: Bool, limit: Int) throws -> [(id: Int64, host: String)] {
+                           includeAttributedChildren: Bool, limit: Int, exchangeID: Int64? = nil) throws -> [(id: Int64, host: String)] {
         guard apps.contains(where: { !$0.isEmpty }) else { return [] }
         return try queryExchanges(columns: "id, host", since: interval.start, limit: limit, focus: focus,
                                   apps: apps, host: host, hostIncludesSubdomains: false,
-                                  includeAttributedChildren: includeAttributedChildren, until: interval.end) {
+                                  includeAttributedChildren: includeAttributedChildren, until: interval.end,
+                                  exchangeID: exchangeID) {
             ($0.int(0), $0.text(1))
         }
     }
@@ -3543,7 +3544,7 @@ final class TrafficDatabase: @unchecked Sendable {
                                      agentParent: String? = nil, mcpServer: String? = nil,
                                      potentialHarmOnly: Bool = false, policyEffectsOnly: Bool = false,
                                      inspectionOnly: Bool = false, until: Date?, agentChildWindows: String? = nil,
-                                     map: (SQLRow) -> Row) throws -> [Row] {
+                                     exchangeID: Int64? = nil, map: (SQLRow) -> Row) throws -> [Row] {
         var scopeClause = ""
         var scopeValues: [SQLValue] = []
         if let app, !app.isEmpty {
@@ -3648,10 +3649,12 @@ final class TrafficDatabase: @unchecked Sendable {
         if let agentChildWindows { bindings.append(.text(agentChildWindows)) }
         if let until { bindings.append(.double(until.timeIntervalSince1970)) }
         bindings += cursorValues
+        let exchangeClause = exchangeID == nil ? "" : " AND id = ?"
+        if let exchangeID { bindings.append(.int(exchangeID)) }
         if let limit { bindings.append(.int(Int64(limit))) }
         return try conn.query("""
             SELECT \(columns)
-            FROM http_exchanges WHERE ts >= ?\(searchClause)\(focusClause)\(scopeClause)\(riskClause)\(policyClause)\(inspectionClause)\(endClause)\(cursorClause)
+            FROM http_exchanges WHERE ts >= ?\(searchClause)\(focusClause)\(scopeClause)\(riskClause)\(policyClause)\(inspectionClause)\(endClause)\(cursorClause)\(exchangeClause)
             ORDER BY ts DESC, id DESC\(limitClause)
             """, bindings, map: map)
     }
@@ -3872,6 +3875,10 @@ final class TrafficDatabase: @unchecked Sendable {
             conditions.append("kind = ?")
             values.append(.text(kind))
         }
+        return try alertRows(conditions: conditions, values: values, limit: limit)
+    }
+
+    private func alertRows(conditions: [String], values: [SQLValue], limit: Int) throws -> [AlertRecord] {
         let clause = conditions.isEmpty ? "" : " WHERE " + conditions.joined(separator: " AND ")
         return try conn.query("""
             SELECT id, ts, kind, bundle_id, app_name, detail, severity, allow_pattern,
@@ -3889,6 +3896,93 @@ final class TrafficDatabase: @unchecked Sendable {
                 allowPattern: r.text(7)
             )
         }
+    }
+
+    /// Read the incident and its context from one snapshot. An exact route never falls back to another alert.
+    func localActivity(_ scope: LocalActivityScope, now: Date = .now,
+                       retention: Retention = Retention(), limit: Int = 60) throws -> LocalActivityInvestigation? {
+        guard !scope.identities.isEmpty else { return nil }
+        return try readSnapshot {
+            let marks = Array(repeating: "?", count: scope.identities.count).joined(separator: ",")
+            var conditions = ["kind = ?", "bundle_id IN (\(marks))"]
+            var values: [SQLValue] = [.text(AnomalyEngine.Kind.agentExfiltration.rawValue)]
+                + scope.identities.map(SQLValue.text)
+            if let id = scope.alertID {
+                conditions.append("id = ?")
+                values.append(.int(id))
+            }
+            let exactSelection = scope.alertID != nil || scope.includesWholeAgent
+            if !exactSelection {
+                // Older alerts cannot have a complete retained pre-alert window under a restricted Focus.
+                conditions.append("ts >= ?")
+                values.append(.double(now.timeIntervalSince1970 - retention.hours + 3600))
+            }
+            let candidates = try alertRows(conditions: conditions, values: values, limit: exactSelection ? 1 : 500)
+            for alert in candidates {
+                if let investigation = try localActivityContext(for: alert, scope: scope, marks: marks,
+                                                                now: now, retention: retention, limit: limit) {
+                    return investigation
+                }
+            }
+            return nil
+        }
+    }
+
+    private func localActivityContext(for alert: AlertRecord, scope: LocalActivityScope, marks: String,
+                                      now: Date, retention: Retention, limit: Int) throws -> LocalActivityInvestigation? {
+        let window = DateInterval(start: alert.timestamp.addingTimeInterval(-3600), end: alert.timestamp)
+        let (resolution, width): (Granularity?, TimeInterval)
+        switch now.timeIntervalSince(window.start) {
+        case ...retention.seconds: (resolution, width) = (.second, 1)
+        case ...retention.minutes: (resolution, width) = (.minute, 60)
+        case ...retention.hours: (resolution, width) = (.hour, 3600)
+        default: (resolution, width) = (nil, 0)
+        }
+        var traffic: [LocalActivityTraffic] = []
+        var partial = false
+        if let resolution {
+            let start = Date(timeIntervalSince1970: ceil(window.start.timeIntervalSince1970 / width) * width)
+            let watermark = try rollupWatermark(for: resolution)
+            let completeThrough = min(window.end, watermark ?? (resolution == .second ? window.end : start))
+            let end = Date(timeIntervalSince1970: floor(completeThrough.timeIntervalSince1970 / width) * width)
+            partial = start > window.start || end < window.end
+            if start < end {
+                let filter = TrafficFilter(bundleIDs: scope.identities, includeAttributedChildren: true, focus: scope.focus)
+                let (predicate, parameters) = whereClause(from: start, to: end, filter: filter)
+                let maxRows = min(max(limit, 1), 200)
+                traffic = try conn.query("""
+                    SELECT ts, bundle_id, MAX(app_name), domain, remote_ip, channel, protocol,
+                           CASE WHEN bundle_id NOT IN (\(marks)) AND attribution_exact = 1 AND attribution_epoch = 1
+                                THEN agent_parent ELSE '' END AS parent,
+                           SUM(bytes_out) AS outbound
+                    FROM \(resolution.table) WHERE \(predicate) AND bytes_out > 0
+                    GROUP BY ts, bundle_id, domain, remote_ip, channel, protocol, parent
+                    ORDER BY outbound DESC, ts DESC, bundle_id, domain, remote_ip, channel, protocol, parent
+                    LIMIT ?
+                    """, scope.identities.map(SQLValue.text) + parameters + [.int(Int64(maxRows + 1))]) { row in
+                        let date = Date(timeIntervalSince1970: TimeInterval(row.int(0)))
+                        return LocalActivityTraffic(
+                            id: .init(start: date, granularity: resolution, bundleID: row.text(1), parent: row.text(7),
+                                      host: row.text(3), address: row.text(4), transportChannel: row.text(5),
+                                      appProtocol: row.text(6)), process: row.text(2), bytesOut: row.int(8),
+                            end: date.addingTimeInterval(width))
+                    }
+                if traffic.count > maxRows {
+                    partial = true
+                    traffic.removeLast()
+                }
+                traffic.sort { $0.id.start < $1.id.start }
+            }
+        }
+        guard scope.includesWholeAgent || !traffic.isEmpty else { return nil }
+        var alert = alert
+        if !scope.includesWholeAgent {
+            alert.detail = ""
+            alert.note = ""
+            alert.allowPattern = ""
+        }
+        return .init(alert: alert, interval: window, traffic: traffic, resolution: resolution,
+                     partial: partial, includesAlertDetail: scope.includesWholeAgent)
     }
 
     /// Open-alert counts grouped by their recorded app identity. The AI-agent inventory can join these compact rows

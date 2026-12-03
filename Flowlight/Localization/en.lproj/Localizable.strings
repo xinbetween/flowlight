@@ -2296,3 +2296,70 @@
 "Open verified exchange in Inspect" = "Open verified exchange in Inspect";
 "View model traffic window in Inspect" = "View model traffic window in Inspect";
 "Proxy or gateway" = "Proxy or gateway";
+
+/* UI/LocalActivityView.swift */
+"Flowlight raised the upload alert" = "Flowlight raised the upload alert";
+"%@ sent %@" = "%@ sent %@";
+"Replay step %lld requested a shell tool" = "Replay step %lld requested a shell tool";
+"Codex launched curl" = "Codex launched curl";
+"curl opened build-output.zip" = "curl opened build-output.zip";
+"Saved alert" = "Saved alert";
+"Attributed flow" = "Attributed flow";
+"Direct traffic" = "Direct traffic";
+"Attributed child traffic" = "Attributed child traffic";
+"Nearby in time" = "Nearby in time";
+"Process ancestry" = "Process ancestry";
+"Same process" = "Same process";
+"First observed contact with this destination in the example." = "First observed contact with this destination in the example.";
+"The saved alert describes a pattern of outbound traffic." = "The saved alert describes a pattern of outbound traffic.";
+"HTTPS connection to %@." = "HTTPS connection to %@.";
+"%@ · %@ traffic bucket" = "%@ · %@ traffic bucket";
+"The recording reports a tool request. The process that ran it is unknown." = "The recording reports a tool request. The process that ran it is unknown.";
+"The example process record identifies curl as a child of Codex." = "The example process record identifies curl as a child of Codex.";
+"The example records a file open. File contents and upload contents are unavailable." = "The example records a file open. File contents and upload contents are unavailable.";
+"Loading local activity…" = "Loading local activity…";
+"Could not load local activity" = "Could not load local activity";
+"No upload alert in this scope" = "No upload alert in this scope";
+"Open an upload alert from Alerts to investigate its retained activity." = "Open an upload alert from Alerts to investigate its retained activity.";
+"Process launches and file access are unavailable in local activity." = "Process launches and file access are unavailable in local activity.";
+"Unusual upload to %@" = "Unusual upload to %@";
+"Synthetic example" = "Synthetic example";
+"Evidence timeline" = "Evidence timeline";
+"Recording, device activity, and outbound traffic in the example" = "Recording, device activity, and outbound traffic in the example";
+"Retained outbound traffic in the hour before the alert" = "Retained outbound traffic in the hour before the alert";
+"Traffic retention has expired for this alert’s context window." = "Traffic retention has expired for this alert’s context window.";
+"No matching traffic buckets are available for this window." = "No matching traffic buckets are available for this window.";
+"Showing the available complete buckets with the most outbound traffic." = "Showing the available complete buckets with the most outbound traffic.";
+"Selected evidence" = "Selected evidence";
+"Evidence source" = "Evidence source";
+"Synthetic device observation" = "Synthetic device observation";
+"Context window" = "Context window";
+"Traffic resolution" = "Traffic resolution";
+"The saved alert has no individual triggering connection or destination." = "The saved alert has no individual triggering connection or destination.";
+"This evidence is no longer available." = "This evidence is no longer available.";
+"Bytes sent" = "Bytes sent";
+"Process" = "Process";
+"Parent agent" = "Parent agent";
+"Traffic bucket" = "Traffic bucket";
+"Traffic History" = "Traffic History";
+"Open History" = "Open History";
+"Open Nearby Inspect" = "Open Nearby Inspect";
+"Traffic shows the number of bytes sent. Request contents are unavailable from this record." = "Traffic shows the number of bytes sent. Request contents are unavailable from this record.";
+"Outside Focus" = "Outside Focus";
+"No nearby approved session is loaded." = "No nearby approved session is loaded.";
+"%@ to %@" = "%@ to %@";
+"Checking retained records…" = "Checking retained records…";
+"Not captured" = "Not captured";
+"Open Replay step %lld" = "Open Replay step %lld";
+"Step %lld was recorded five seconds before the connection." = "Step %lld was recorded five seconds before the connection.";
+"Loading the example recording…" = "Loading the example recording…";
+"Open session from %@" = "Open session from %@";
+
+/* Local activity · App/AppNavigation.swift */
+"Local activity" = "Local activity";
+
+/* Local activity · UI/AlertsView.swift */
+"Open Local activity" = "Open Local activity";
+
+/* Local activity · App/DemoData.swift */
+"Codex’s child process sent 18.4 MB to a new destination in this example." = "Codex’s child process sent 18.4 MB to a new destination in this example.";

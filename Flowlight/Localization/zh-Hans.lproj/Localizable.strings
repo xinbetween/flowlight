@@ -2295,3 +2295,70 @@
 "Open verified exchange in Inspect" = "在检查中打开已验证的交换记录";
 "View model traffic window in Inspect" = "在检查中查看模型流量时间范围";
 "Proxy or gateway" = "代理或网关";
+
+/* UI/LocalActivityView.swift */
+"Flowlight raised the upload alert" = "Flowlight 触发了上传警报";
+"%@ sent %@" = "%@ 发送了 %@";
+"Replay step %lld requested a shell tool" = "回放的第 %lld 步请求使用 shell 工具";
+"Codex launched curl" = "Codex 启动了 curl";
+"curl opened build-output.zip" = "curl 打开了 build-output.zip";
+"Saved alert" = "已保存的警报";
+"Attributed flow" = "已归因的流";
+"Direct traffic" = "直接流量";
+"Attributed child traffic" = "已归因的子进程流量";
+"Nearby in time" = "时间相近";
+"Process ancestry" = "进程谱系";
+"Same process" = "同一进程";
+"First observed contact with this destination in the example." = "示例中首次观测到与此目的地通信。";
+"The saved alert describes a pattern of outbound traffic." = "已保存的警报描述了一种出站流量模式。";
+"HTTPS connection to %@." = "到 %@ 的 HTTPS 连接。";
+"%@ · %@ traffic bucket" = "%@ · 流量统计时段（%@）";
+"The recording reports a tool request. The process that ran it is unknown." = "录制内容显示有工具调用请求。执行该请求的进程未知。";
+"The example process record identifies curl as a child of Codex." = "示例中的进程记录显示，curl 是 Codex 的子进程。";
+"The example records a file open. File contents and upload contents are unavailable." = "示例记录了打开文件的操作。文件内容和上传内容均不可用。";
+"Loading local activity…" = "正在加载本地活动…";
+"Could not load local activity" = "无法加载本地活动";
+"No upload alert in this scope" = "此范围内没有上传警报";
+"Open an upload alert from Alerts to investigate its retained activity." = "在“警报”中打开一条上传警报，即可调查已保留的相关活动。";
+"Process launches and file access are unavailable in local activity." = "本地活动中无法查看进程启动和文件访问记录。";
+"Unusual upload to %@" = "向 %@ 的异常上传";
+"Synthetic example" = "模拟示例";
+"Evidence timeline" = "证据时间线";
+"Recording, device activity, and outbound traffic in the example" = "示例中的会话记录、设备活动和出站流量";
+"Retained outbound traffic in the hour before the alert" = "警报触发前一小时内保留的出站流量";
+"Traffic retention has expired for this alert’s context window." = "此警报调查时间范围内的流量数据已超过保留期限。";
+"No matching traffic buckets are available for this window." = "此时间范围内没有匹配的流量统计时段。";
+"Showing the available complete buckets with the most outbound traffic." = "显示数据完整且出站流量最高的可用时段。";
+"Selected evidence" = "选中的证据";
+"Evidence source" = "证据来源";
+"Synthetic device observation" = "模拟的设备观测记录";
+"Context window" = "调查时间范围";
+"Traffic resolution" = "流量时间分辨率";
+"The saved alert has no individual triggering connection or destination." = "已保存的警报未指明触发警报的某个具体连接或目的地。";
+"This evidence is no longer available." = "此证据已不可用。";
+"Bytes sent" = "已发送字节数";
+"Process" = "进程";
+"Parent agent" = "上级代理";
+"Traffic bucket" = "流量统计时段";
+"Traffic History" = "流量历史记录";
+"Open History" = "打开历史记录";
+"Open Nearby Inspect" = "在“检查”中打开时间相近的交换记录";
+"Traffic shows the number of bytes sent. Request contents are unavailable from this record." = "流量记录显示已发送的字节数。此记录不包含请求内容。";
+"Outside Focus" = "超出聚焦范围";
+"No nearby approved session is loaded." = "没有已加载且时间相近的授权会话。";
+"%@ to %@" = "%@ 至 %@";
+"Checking retained records…" = "正在检查已保留的记录…";
+"Not captured" = "未捕获";
+"Open Replay step %lld" = "打开回放的第 %lld 步";
+"Step %lld was recorded five seconds before the connection." = "第 %lld 步记录于建立连接前五秒。";
+"Loading the example recording…" = "正在加载示例会话记录…";
+"Open session from %@" = "打开 %@ 开始的会话";
+
+/* Local activity · App/AppNavigation.swift */
+"Local activity" = "本地活动";
+
+/* Local activity · UI/AlertsView.swift */
+"Open Local activity" = "打开本地活动";
+
+/* Local activity · App/DemoData.swift */
+"Codex’s child process sent 18.4 MB to a new destination in this example." = "在此示例中，Codex 的子进程向新的目的地发送了 18.4 MB。";

@@ -26,6 +26,7 @@ nav: docs
         </div>
         <div class="toc-group">
           <strong>Investigar</strong>
+          <a href="#local-activity">Atividade local</a>
           <a href="#ask">Perguntar</a><a href="#inspection">Inspeção HTTPS</a><a href="#mocks">Respostas simuladas</a>
         </div>
         <div class="toc-group">
@@ -127,6 +128,10 @@ open build/Build/Products/Release/Flowlight.app</pre>
         <tr><td>Ativo enquanto está ausente</td><td>move 1 MB ou mais num minuto depois de deixar de usar o teclado e o rato</td><td>15 minutos</td></tr>
       </table>
       <p>Os agentes têm um período de aprendizagem de 1 hora antes de começarem os alertas de novo destino. Altere qualquer um destes valores nas <strong>Alertas › Definições de deteção</strong>.</p>
+
+      <h2 id="local-activity">Atividade local</h2>
+      <p>Selecione um agente em <strong>Agentes de IA</strong> e abra <strong>Atividade local</strong> para consultar o alerta de envio elegível mais recente. Para investigar um alerta específico, selecione-o em <strong>Alertas</strong> e escolha <strong>Abrir Atividade local</strong>.</p>
+      <p>A cronologia mostra o tráfego de saída conservado da hora anterior ao alerta. Selecione uma linha para abrir o mesmo intervalo no Histórico. Quando disponíveis, pode abrir sessões autorizadas próximas no tempo e trocas HTTP conservadas na Inspeção. Ao voltar, a linha selecionada é reposta. Os arranques de processos e as aberturas de ficheiros na demonstração são sintéticos.</p>
 
       <h2 id="session-replay">Reprodução de sessões</h2>
       <p>Abra <strong>Agentes de IA</strong>, selecione um agente e abra <strong>Sessões</strong>. Autorize o acesso de leitura uma única vez ou escolha um ficheiro de exportação compatível. O ícone de engrenagem no cabeçalho de Sessões permite gerir as origens desse agente. Ative o acompanhamento em direto, se estiver disponível, para ver os novos registos assim que estiverem completos.</p>

@@ -26,6 +26,7 @@ nav: docs
         </div>
         <div class="toc-group">
           <strong>Untersuchen</strong>
+          <a href="#local-activity">Lokale Aktivität</a>
           <a href="#ask">Fragen</a><a href="#inspection">HTTPS-Inspektion</a><a href="#mocks">Mock-Antworten</a>
         </div>
         <div class="toc-group">
@@ -128,6 +129,10 @@ open build/Build/Products/Release/Flowlight.app</pre>
         <tr><td>Aktiv, während du weg bist</td><td>1 MB oder mehr pro Minute bewegt, nachdem du Tastatur und Maus nicht mehr benutzt</td><td>15 Minuten</td></tr>
       </table>
       <p>Agenten bekommen eine Lernphase von 1 Stunde, bevor Warnungen zu neuen Zielen einsetzen. Ändern kannst du all das unter <strong>Warnungen › Erkennungseinstellungen</strong>.</p>
+
+      <h2 id="local-activity">Lokale Aktivität</h2>
+      <p>Wähle unter <strong>KI-Agenten</strong> einen Agenten aus und öffne <strong>Lokale Aktivität</strong>, um seine letzte passende Upload-Warnung zu prüfen. Für eine bestimmte Warnung wähle sie unter <strong>Warnungen</strong> aus und klicke auf <strong>„Lokale Aktivität“ öffnen</strong>.</p>
+      <p>Die Zeitleiste zeigt gespeicherten ausgehenden Datenverkehr aus der Stunde vor der Warnung. Wähle einen Eintrag und öffne denselben Zeitraum im Verlauf. Wenn passende Daten vorliegen, kannst du zeitnahe genehmigte Sitzungsaufzeichnungen und gespeicherte HTTP-Austausche in der Inspektion öffnen. Zurück stellt den ausgewählten Eintrag wieder her. Prozessstarts und Dateizugriffe im Demo-Beispiel sind synthetisch.</p>
 
       <h2 id="session-replay">Sitzungswiedergabe</h2>
       <p>Öffne <strong>KI-Agenten</strong>, wähle einen Agenten aus und öffne <strong>Sitzungen</strong>. Erlaube einmalig den Lesezugriff oder wähle eine unterstützte Exportdatei aus. Über das Zahnrad im Kopfbereich von „Sitzungen“ verwaltest du die Quellen dieses Agenten. Aktiviere, falls verfügbar, die Live-Verfolgung, um neue Einträge zu sehen, sobald sie vollständig aufgezeichnet sind.</p>

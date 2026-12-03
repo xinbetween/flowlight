@@ -28,7 +28,8 @@ nav: docs
         </div>
         <div class="toc-group">
           <strong>Investigate</strong>
-          <a href="#ask">Ask</a><a href="#inspection">HTTPS inspection</a><a href="#mocks">Mock responses</a>
+          <a href="#local-activity">Local activity</a><a href="#ask">Ask</a>
+          <a href="#inspection">HTTPS inspection</a><a href="#mocks">Mock responses</a>
         </div>
         <div class="toc-group">
           <strong>Control</strong>
@@ -150,6 +151,11 @@ open build/Build/Products/Release/Flowlight.app</pre>
         <tr><td>Active while you're away</td><td>moves 1 MB or more in a minute after you stop using the keyboard and mouse</td><td>15 minutes</td></tr>
       </table>
       <p>Agents get a 1-hour learning period before new-destination alerts start. Change any of this in <strong>Alerts › Detection Settings</strong>.</p>
+
+      <h2 id="local-activity">Local activity</h2>
+      <p>Select an agent in <strong>AI Agents</strong> and open <strong>Local activity</strong> to review its latest eligible upload alert. To investigate a specific alert, select it in <strong>Alerts</strong> and choose <strong>Open Local activity</strong>.</p>
+      <p>The timeline shows complete retained traffic buckets within the hour before the alert. Select an outbound row to see its destination, byte count, and time bounds. <strong>Open History</strong> applies the same scope and bounds. In the inspector, <strong>Session Replay</strong> lists nearby approved recordings already loaded in Sessions. <strong>Open Nearby Inspect</strong> opens a retained exchange when its agent scope, hostname, and time match. Back returns to your selected row.</p>
+      <p>These records give context for the alert. The live view shows retained traffic and recordings. Process launches and file opens in the demo are synthetic.</p>
 
       <h2 id="session-replay">Session Replay</h2>
       <p>Open <strong>AI Agents</strong>, select an agent and open <strong>Sessions</strong> to see its available sources. Approve read access once or choose a supported export. The gear in the Sessions header manages sources for that agent. For active recordings, <strong>Follow live</strong> tracks newly completed records.</p>

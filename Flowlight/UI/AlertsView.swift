@@ -90,6 +90,13 @@ struct AlertsView: View {
         .navigationTitle(L("Alerts"))
         .navigationSubtitle(alertSubtitle)
         .mainPageActions(for: .alerts) {
+            if selection.count == 1, let a = alert(selection.first), let agentID = activityAgentID(a) {
+                Button { openLocalActivity(a, agentID: agentID) } label: {
+                    Label(L("Open Local activity"), systemImage: "list.bullet.rectangle")
+                }
+                .help(L("Open Local activity"))
+                .accessibilityIdentifier("alerts.open-local-activity")
+            }
             toolbarActions
             PageSettingsButton(title: detectionSettingsTitle, identifier: "alerts.settings") {
                 showingDetectionSettings = true
@@ -102,6 +109,11 @@ struct AlertsView: View {
         }
         .onChange(of: nav.alertReviewRequest?.id, initial: true) { _, _ in
             prepareAlertReview()
+        }
+        .onChange(of: nav.alertActivityReturn, initial: true) { _, origin in
+            guard let origin else { return }
+            triageFilter = origin.filter
+            rule = origin.rule
         }
         .onAppear {
             // The menu can present the retained main window in the same update that swaps the sidebar destination.
@@ -203,6 +215,9 @@ struct AlertsView: View {
                     }
                 }
                 Divider()
+            }
+            if ids.count == 1, let a = alert(ids.first), let agentID = activityAgentID(a) {
+                Button(L("Open Local activity")) { openLocalActivity(a, agentID: agentID) }
             }
             Button(L("Show Traffic in History")) { if let a = alert(ids.first) { openReport(a) } }
                 .disabled(ids.count != 1)
@@ -356,6 +371,15 @@ struct AlertsView: View {
         alerts.first { $0.id == id }
     }
 
+    private func activityAgentID(_ alert: AlertRecord) -> String? {
+        guard alert.kind == AnomalyEngine.Kind.agentExfiltration.rawValue, !alert.bundleID.isEmpty else { return nil }
+        return alert.bundleID
+    }
+
+    private func openLocalActivity(_ alert: AlertRecord, agentID: String) {
+        nav.openLocalActivity(agentID: agentID, origin: .init(alertID: alert.id, filter: triageFilter, rule: rule))
+    }
+
     /// Opens the app's traffic in the window leading up to the alert.
     private func openReport(_ alert: AlertRecord) {
         nav.showReport(filter: TrafficFilter(bundleID: alert.bundleID), granularity: .minute,
@@ -375,6 +399,8 @@ struct AlertsView: View {
         let scope = focus.scope
         let filter = triageFilter
         let reviewRequest = nav.alertReviewRequest
+        let activityReturn = nav.alertActivityReturn
+        if let activityReturn, activityReturn.filter != filter { return }
         let loaded: [AlertRecord]
         do {
             loaded = try await monitor.read { try $0.alerts(focus: scope, triageFilter: filter) }
@@ -392,7 +418,18 @@ struct AlertsView: View {
         }
         rule = AlertRuleSelection.retained(rule, in: loaded)
         alerts = loaded
-        if let reviewTarget = reviewRequest?.target ?? nav.alertReviewTarget {
+        if let activityReturn, nav.alertActivityReturn == activityReturn {
+            let selectedID = loaded.contains { $0.id == activityReturn.alertID } ? activityReturn.alertID : nil
+            reviewSelectionID = nil
+            selection = Set([selectedID].compactMap { $0 })
+            nav.consumeAlertActivityReturn()
+            if let selectedID {
+                DispatchQueue.main.async {
+                    guard nav.selection == .alerts else { return }
+                    selection = [selectedID]
+                }
+            }
+        } else if let reviewTarget = reviewRequest?.target ?? nav.alertReviewTarget {
             // Publish the fallback before yielding to AppKit. The native Table needs one main-queue turn after its
             // rows receive new data before its binding becomes keyboard selection, but a view or scene replacement
             // must not lose the identity-bound target while that bridge catches up. The retained target also lets a
