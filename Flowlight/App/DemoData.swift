@@ -25,6 +25,16 @@ enum DemoData {
     static var showsPackReview: Bool { launchFlag("FLDemoPackReview") }
     static var isAgentsStress: Bool { launchFlag("FLDemo") && launchFlag("FLDemoAgentsStress") }
     static var showsAgentInventoryLayout: Bool { isUITesting && launchFlag("FLDemoAgentInventoryLayout") }
+    static var showsReplayLayout: Bool { isUITesting && launchFlag("FLDemoReplayLayout") }
+
+    static func seedReplayLayout(_ db: TrafficDatabase, now: Date = .now) throws {
+        let minute = Int64(now.timeIntervalSince1970) / 60 * 60
+        let key = FlowKey(pid: 7_460, bundleID: "codex", appName: "Codex", appPath: "", remoteIP: "203.0.113.76",
+                          domain: "api.openai.com", port: 443, transport: .tcp, appProtocol: "HTTPS")
+        let record = TrafficRecord(key: key, counters: .init(bytesIn: 100, bytesOut: 200, flows: 1))
+        try db.insert([TrafficBatch(timestamp: minute - 120, records: [record])])
+        try db.rollup(now: now, retention: TrafficDatabase.Retention())
+    }
 
     static func seedAgentInventoryLayout(_ db: TrafficDatabase, now: Date = .now) throws {
         let minute = Int64(now.timeIntervalSince1970) / 60 * 60

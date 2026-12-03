@@ -58,6 +58,7 @@ final class ReplayRelationshipsLayoutUITests: XCTestCase {
             "-FLDemo", "YES", "-FLDemoUITests", "YES", "-FLScreen", "live", "-FLWindow", "\(width)x900",
             "-FLDisableMotion", "YES", "-app.backgroundOnly", "NO", "-focus.on", "NO", "-AppleLanguages", "(en)",
         ]
+        app.launchEnvironment["FLDemoReplayLayout"] = "YES"
         app.launch()
         let window = app.windows.firstMatch
         XCTAssertTrue(window.waitForExistence(timeout: 15))
