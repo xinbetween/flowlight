@@ -2250,7 +2250,12 @@
 "Vendor-associated destinations: %@" = "Anbietern zugeordnete Ziele: %@";
 "Configured model gateways: %@" = "Konfigurierte Modell-Gateways: %@";
 "%@ (observed)" = "%@ (beobachtet)";
+"Current step" = "Aktueller Schritt";
+"No recorded relationships for this step." = "Für diesen Schritt sind keine Beziehungen aufgezeichnet.";
+"Steps %lld through %lld of %lld" = "Schritte %lld bis %lld von %lld";
 "No recorded relationships in these steps." = "Für diese Schritte sind keine Beziehungen aufgezeichnet.";
+"1 step" = "1 Schritt";
+"%lld steps" = "%lld Schritte";
 "Recorded relationships" = "Aufgezeichnete Beziehungen";
 "Recorded branch marker" = "Aufgezeichnete Verzweigungsmarkierung";
 "Event kind" = "Ereignistyp";

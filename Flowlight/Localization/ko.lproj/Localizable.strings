@@ -2249,7 +2249,12 @@
 "Vendor-associated destinations: %@" = "공급업체 관련 연결 대상: %@";
 "Configured model gateways: %@" = "구성된 모델 게이트웨이: %@";
 "%@ (observed)" = "%@ (관찰됨)";
+"Current step" = "현재 단계";
+"No recorded relationships for this step." = "이 단계에 기록된 관계가 없습니다.";
+"Steps %lld through %lld of %lld" = "전체 %3$lld단계 중 %1$lld~%2$lld단계";
 "No recorded relationships in these steps." = "이 단계에 기록된 관계가 없습니다.";
+"1 step" = "1단계";
+"%lld steps" = "%lld단계";
 "Recorded relationships" = "기록된 관계";
 "Recorded branch marker" = "기록된 분기 표시";
 "Event kind" = "이벤트 유형";

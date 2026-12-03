@@ -40,6 +40,7 @@
 		149824D7E5DBBF87A16CFBDB /* TLSSNIParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5C4444B7A84352BE3672C41 /* TLSSNIParser.swift */; };
 		155D31587F84936506FDEBB2 /* ProcessNaming.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94F3F458498856491A40E88C /* ProcessNaming.swift */; };
 		157717AA8B338201B7C3B4C7 /* FlowlightExtension.systemextension in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = D1C046DCF0CB1227CA93DA24 /* FlowlightExtension.systemextension */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		16AAF53A9F7799F6E3CE8150 /* ReplayRelationshipsLayoutUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66BCC23785BDE694BD8CDCB5 /* ReplayRelationshipsLayoutUITests.swift */; };
 		1866C3CEBF7DC1CF18841E1A /* GeminiReplayProjection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 272D35C5142D32BCF26792DF /* GeminiReplayProjection.swift */; };
 		18F94A8B0CE6DD3B1714C5DC /* DNSParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D61C3343882268C81871C9B /* DNSParser.swift */; };
 		196F9C25EEA548E1D23D3D29 /* AiderReplayBackendTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B79F8B71C5FF0AF21569FE2C /* AiderReplayBackendTests.swift */; };
@@ -554,6 +555,7 @@
 		65097E26A529744A2D0BF4B7 /* PiReplayParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PiReplayParser.swift; sourceTree = "<group>"; };
 		662F0B94BED1CA47AD516AC9 /* LocalRiskSettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalRiskSettingsSection.swift; sourceTree = "<group>"; };
 		6652559787FD52622A19834A /* CertificateAuthority.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CertificateAuthority.swift; sourceTree = "<group>"; };
+		66BCC23785BDE694BD8CDCB5 /* ReplayRelationshipsLayoutUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayRelationshipsLayoutUITests.swift; sourceTree = "<group>"; };
 		67763C99431F26FE1D428EA2 /* AskController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AskController.swift; sourceTree = "<group>"; };
 		67ED7CFCD4D3E40B3087F11B /* OpenCodeReplayProjection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenCodeReplayProjection.swift; sourceTree = "<group>"; };
 		68750A26D91A714500078C61 /* WindsurfReplayParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindsurfReplayParser.swift; sourceTree = "<group>"; };
@@ -1346,6 +1348,7 @@
 			children = (
 				7A0B09AA771C04D13BDFF79F /* AgentInventoryLayoutUITests.swift */,
 				A44FA09238F8128A09BE6CA7 /* PoliciesInteractionUITests.swift */,
+				66BCC23785BDE694BD8CDCB5 /* ReplayRelationshipsLayoutUITests.swift */,
 			);
 			path = FlowlightUITests;
 			sourceTree = "<group>";
@@ -1578,6 +1581,7 @@
 			files = (
 				4F0151FE5A822180EB237046 /* AgentInventoryLayoutUITests.swift in Sources */,
 				870422099DB97DC2D8723679 /* PoliciesInteractionUITests.swift in Sources */,
+				16AAF53A9F7799F6E3CE8150 /* ReplayRelationshipsLayoutUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2036,7 +2040,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 110;
+				CURRENT_PROJECT_VERSION = 111;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -2051,7 +2055,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 0.19.8;
+				MARKETING_VERSION = 0.19.9;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -2116,7 +2120,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 110;
+				CURRENT_PROJECT_VERSION = 111;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -2137,7 +2141,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 0.19.8;
+				MARKETING_VERSION = 0.19.9;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

@@ -58,7 +58,7 @@ About
 # How Flowlight fits together
 URL: https://flowlight.xinbetween.com/docs/architecture/
 
-Documentation · Flowlight 0.19.8
+Documentation · Flowlight 0.19.9
 
  How Flowlight fits together
 
@@ -239,7 +239,7 @@ Documentation
 
  Using Flowlight
 
- Everything from the first launch to tuning the agent rules. Flowlight 0.19.8, macOS 15 or later.
+ Everything from the first launch to tuning the agent rules. Flowlight 0.19.9, macOS 15 or later.
 
  On this page
 
@@ -1143,7 +1143,7 @@ Open-source network intelligence · macOS 15+ · GPL-3.0 · No usage telemetry
 
  brew install --cask xinbetween/tap/flowlightCopy
 
- Apple notarizedLocal SQLiteUniversalv0.19.8
+ Apple notarizedLocal SQLiteUniversalv0.19.9
 
  connectionslive
 
@@ -1938,8 +1938,15 @@ Releases
 
  Downloads, checksums and full notes for each version are on GitHub Releases.
 
- 0.19.8
+ 0.19.9
 December 2, 2026Latest
+
+ Read the records beside the Session Replay map. Wide panes show Recorded relationships and the current step beside the map. Narrow panes keep the list in a disclosure below it.
+
+ Follow a relationship through the session. Select a record to jump to its next occurrence. The list stays in recording order as you move between steps.
+
+ 0.19.8
+December 2, 2026
 
  Follow Replay steps into captured traffic. The step inspector links to nearby History and Inspect records. When a recorded tool reference verifies a match, the link opens the exact Inspect exchange. Back returns to the originating step.
 

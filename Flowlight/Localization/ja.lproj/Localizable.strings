@@ -2250,7 +2250,12 @@
 "Vendor-associated destinations: %@" = "ベンダーに関連する接続先：%@";
 "Configured model gateways: %@" = "設定済みのモデルゲートウェイ：%@";
 "%@ (observed)" = "%@（観測済み）";
+"Current step" = "現在のステップ";
+"No recorded relationships for this step." = "このステップに記録された関係はありません。";
+"Steps %lld through %lld of %lld" = "全%3$lldステップ中、第%1$lld～%2$lldステップ";
 "No recorded relationships in these steps." = "これらのステップに記録された関係はありません。";
+"1 step" = "1ステップ";
+"%lld steps" = "%lldステップ";
 "Recorded relationships" = "記録された関係";
 "Recorded branch marker" = "記録された分岐マーカー";
 "Event kind" = "イベントの種類";

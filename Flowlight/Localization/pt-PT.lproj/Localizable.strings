@@ -2249,7 +2249,12 @@
 "Vendor-associated destinations: %@" = "Destinos associados a fornecedores: %@";
 "Configured model gateways: %@" = "Gateways de modelos configurados: %@";
 "%@ (observed)" = "%@ (observado)";
+"Current step" = "Passo atual";
+"No recorded relationships for this step." = "Não existem relações registadas para este passo.";
+"Steps %lld through %lld of %lld" = "Passos %lld a %lld de %lld";
 "No recorded relationships in these steps." = "Não existem relações registadas nestes passos.";
+"1 step" = "1 passo";
+"%lld steps" = "%lld passos";
 "Recorded relationships" = "Relações registadas";
 "Recorded branch marker" = "Marcador de ramo registado";
 "Event kind" = "Tipo de evento";
