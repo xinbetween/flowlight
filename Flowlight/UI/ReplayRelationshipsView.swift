@@ -9,8 +9,10 @@ struct ReplayRelationshipsView: View {
     let totalCount: Int
     let start: Int
     let branchTransition: ReplayPiBranchTransition?
+    let stepTitle: String
     let select: (Int) -> Void
     let compact: Bool
+    let viewportWidth: CGFloat
     @State private var showsRecordedRelationships = false
 
     private var visiblePerColumn: Int { compact ? 3 : 4 }
@@ -21,6 +23,14 @@ struct ReplayRelationshipsView: View {
     private let columnTop: CGFloat = 46
     private let minimumCardWidth: CGFloat = 104
     private let maximumCardWidth: CGFloat = 210
+    private let recordsWidth: CGFloat = 320
+    private let scrollbarAllowance: CGFloat = 18
+
+    private var showsRecordsBesideMap: Bool {
+        // Reserve four readable columns even when this step's map shows fewer. Playback should not flip the layout.
+        let mapWidth = columnRow(count: 4, cardWidth: 124).width
+        return viewportWidth >= mapWidth + recordsWidth + Spacing.l + 2 * Spacing.m + scrollbarAllowance
+    }
 
     private struct Column {
         let index: Int
@@ -50,47 +60,114 @@ struct ReplayRelationshipsView: View {
                 nodes.isEmpty ? nil : Column(index: index, nodes: nodes)
             }
         let roles = Set(columns.flatMap(\.nodes).map(\.diagramRole))
-        let maximumWidth = columnRow(count: columns.count, cardWidth: maximumCardWidth).width
         VStack(alignment: .leading, spacing: Spacing.s) {
-            HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
-                ReplayDiagramHeading(title: L("Session relationships"), icon: "point.3.connected.trianglepath.dotted")
-                    .accessibilityIdentifier("replay.relationships")
-                Spacer(minLength: 0)
-                HStack(spacing: Spacing.xs) {
-                    ReplayDiagramSelection()
-                    Text(L("Step %lld", start + position + 1)).monospacedDigit()
-                }
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(FL.ink)
-                .fixedSize()
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("replay.relationships.position")
-            }
-            if graph.edges.isEmpty {
-                Text(L("No recorded relationships in these steps."))
-                    .font(.caption).foregroundStyle(FL.muted)
-            } else {
-                diagram(columns: columns, active: active, selectedNodes: selectedNodes)
-                ReplayDiagramRoleLegend(roles: roles)
-                relationshipLegend
-            }
-            if start > 0 || loadedCount < totalCount {
-                Text(L("Steps %lld through %lld of %lld", start + 1, start + loadedCount, totalCount))
-                    .font(.caption).foregroundStyle(FL.muted)
-            }
+            boardHeader
             if let branchTransition {
                 Label(branchTransition.displayTitle, systemImage: branchTransition.icon)
                     .font(.caption).foregroundStyle(FL.muted)
             }
-            if !graph.edges.isEmpty {
-                DisclosureGroup(L("Recorded relationships"), isExpanded: $showsRecordedRelationships) {
-                    if showsRecordedRelationships { relationshipList(active: active) }
+            if graph.edges.isEmpty {
+                Text(L("No recorded relationships in these steps."))
+                    .font(.caption).foregroundStyle(FL.muted)
+            } else if showsRecordsBesideMap {
+                HStack(alignment: .top, spacing: Spacing.l) {
+                    mapAndLegends(columns: columns, roles: roles, active: active, selectedNodes: selectedNodes)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                    VStack(alignment: .leading, spacing: Spacing.s) {
+                        Text(L("Recorded relationships"))
+                            .font(.subheadline.weight(.semibold))
+                            .accessibilityAddTraits(.isHeader)
+                        recordContents(active: active)
+                    }
+                    .padding(.leading, Spacing.m)
+                    .frame(width: recordsWidth, alignment: .leading)
+                    .overlay(alignment: .leading) {
+                        Rectangle().fill(FL.line).frame(width: 1).accessibilityHidden(true)
+                    }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("replay.relationships.records")
                 }
-                .font(.caption)
+            } else {
+                mapAndLegends(columns: columns, roles: roles, active: active, selectedNodes: selectedNodes)
+                VStack(alignment: .leading, spacing: 0) {
+                    DisclosureGroup(L("Recorded relationships"), isExpanded: $showsRecordedRelationships) {
+                        if showsRecordedRelationships { recordContents(active: active) }
+                    }
+                    .font(.caption)
+                }
+                .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("replay.relationships.records")
             }
         }
-        .replayDiagramBoard(contentWidth: maximumWidth)
+        .replayDiagramBoard()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("replay.relationships.board")
+    }
+
+    private var boardHeader: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: Spacing.m) {
+                boardHeading.fixedSize()
+                Spacer(minLength: 0)
+                stepStatus.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: Spacing.xs) {
+                boardHeading
+                stepStatus
+            }
+        }
+    }
+
+    private var boardHeading: some View {
+        ReplayDiagramHeading(title: L("Session relationships"), icon: "point.3.connected.trianglepath.dotted")
+            .accessibilityIdentifier("replay.relationships")
+    }
+
+    private var stepStatus: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
+            HStack(spacing: Spacing.xs) {
+                ReplayDiagramSelection()
+                Text(L("Step %lld", start + position + 1))
+            }
+            .fontWeight(.semibold)
+            .foregroundStyle(FL.ink)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("replay.relationships.position")
+            if start > 0 || loadedCount < totalCount {
+                Text(L("Steps %lld through %lld of %lld", start + 1, start + loadedCount, totalCount))
+                    .foregroundStyle(FL.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .font(.caption.monospacedDigit())
+    }
+
+    private func mapAndLegends(columns: [Column], roles: Set<ReplayDiagramRole>, active: Set<Graph.Relationship>,
+                               selectedNodes: Set<Graph.Node>) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            diagram(columns: columns, active: active, selectedNodes: selectedNodes)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("replay.relationships.map")
+            ReplayDiagramRoleLegend(roles: roles)
+            relationshipLegend
+        }
+        .frame(maxWidth: columnRow(count: columns.count, cardWidth: maximumCardWidth).width, alignment: .leading)
+    }
+
+    private func recordContents(active: Set<Graph.Relationship>) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L("Current step")).font(.caption.weight(.semibold)).foregroundStyle(FL.muted)
+                Text(stepTitle).font(.callout.weight(.medium)).lineLimit(2)
+                if active.isEmpty {
+                    Text(L("No recorded relationships for this step."))
+                        .font(.caption).foregroundStyle(FL.muted)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("replay.relationships.current-step")
+            relationshipList(active: active)
+        }
     }
 
     private var relationshipLegend: some View {
@@ -232,8 +309,8 @@ struct ReplayRelationshipsView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(.caption.weight(.semibold)).foregroundStyle(FL.ink)
                         .padding(.trailing, active ? Spacing.m : 0)
-                    if let role = node.role {
-                        Text(role).font(.caption2).foregroundStyle(FL.muted)
+                    if let subtitle = node.laneSubtitle {
+                        Text(subtitle).font(.caption2).foregroundStyle(FL.muted)
                     }
                 }
                 .lineLimit(1)
@@ -269,18 +346,26 @@ struct ReplayRelationshipsView: View {
                     let title = edge.id.from == edge.id.to ? from
                         : (mark == .association ? L("%@: %@", from, to) : L("%@  →  %@", from, to))
                     Button { select(next) } label: {
-                        HStack(spacing: Spacing.s) {
+                        HStack(alignment: .top, spacing: Spacing.s) {
                             Image(systemName: isActive ? "record.circle.fill" : edge.id.kind.icon)
+                                .font(.caption)
                                 .foregroundStyle(isActive ? FL.ink : mark.color)
+                                .frame(width: 16)
                                 .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(title).font(.caption.weight(.semibold))
+                                Text(title)
+                                    .font(.caption.weight(.semibold))
+                                    .lineLimit(2)
+                                    .truncationMode(.middle)
                                 Text(edge.id.kind.title).font(.caption2).foregroundStyle(FL.muted)
-                            }
-                            Spacer()
-                            Text(L("%lld steps", edge.steps.count)).font(.caption).foregroundStyle(FL.muted)
-                            Label(L("Step %lld", start + next + 1), systemImage: "arrow.down.right")
+                                HStack(spacing: Spacing.s) {
+                                    Text(edge.steps.count == 1 ? L("1 step") : L("%lld steps", edge.steps.count))
+                                        .foregroundStyle(FL.muted)
+                                    Label(L("Step %lld", start + next + 1), systemImage: "arrow.down.right")
+                                }
                                 .font(.caption.monospacedDigit())
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .padding(.horizontal, Spacing.s)
                         .padding(.vertical, 4)
@@ -315,6 +400,11 @@ private extension ReplayRelationshipGraph.Node {
         case .entity(let entity, let scope): scope.map { L("Tool on %@", $0) } ?? entity.kind.displayTitle
         case .unnamedTool: nil
         }
+    }
+
+    var laneSubtitle: String? {
+        if case .entity(let entity, nil) = self, entity.kind == .tool { return nil }
+        return role
     }
 
     func longTitle(agentName: String) -> String {
@@ -558,14 +648,14 @@ enum ReplayDiagramMark: Hashable {
 }
 
 extension View {
-    func replayDiagramBoard(contentWidth: CGFloat) -> some View {
-        self.frame(maxWidth: max(360, contentWidth), alignment: .leading)
+    func replayDiagramBoard() -> some View {
+        self.frame(maxWidth: .infinity, alignment: .leading)
             .padding(Spacing.m)
             .replayDiagramSurface(FL.surfaceDeep, outline: FL.line, radius: Radius.panel)
     }
 
     func replayDiagramGroup(role: ReplayDiagramRole? = nil) -> some View {
-        self.replayDiagramSurface(FL.ground, outline: role?.color ?? FL.line, radius: Radius.card)
+        self.replayDiagramSurface(FL.ground, outline: role?.color.opacity(0.35) ?? FL.line, radius: Radius.card)
     }
 
     func diagramRoleCard(_ color: Color?, selected: Bool = false, hovered: Bool = false) -> some View {

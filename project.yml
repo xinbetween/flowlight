@@ -14,8 +14,8 @@ settings:
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic
     ENABLE_HARDENED_RUNTIME: YES
-    MARKETING_VERSION: "0.19.8"
-    CURRENT_PROJECT_VERSION: "110"
+    MARKETING_VERSION: "0.19.9"
+    CURRENT_PROJECT_VERSION: "111"
 targets:
   Flowlight:
     type: application

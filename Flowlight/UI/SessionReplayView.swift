@@ -629,7 +629,7 @@ struct SessionReplayView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: Spacing.m) {
                         graphStack(session, events: events, start: start, position: local,
-                                   pairs: pairs, compact: compact)
+                                   pairs: pairs, compact: compact, viewportWidth: geometry.size.width)
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { graphStackHeight = $0 }
                         timelineSplit(session, event: event, events: events, start: start, position: position,
                                       counterpart: counterpart)
@@ -664,7 +664,7 @@ struct SessionReplayView: View {
     }
 
     @ViewBuilder private func graphStack(_ session: ReplaySessionSummary, events: [ReplayEvent], start: Int,
-                                        position: Int, pairs: [ReplayCallPair], compact: Bool) -> some View {
+                                        position: Int, pairs: [ReplayCallPair], compact: Bool, viewportWidth: CGFloat) -> some View {
         if events.indices.contains(position) {
             let originalStart = session.eventWindowStart + start
             let totalCount = session.eventWindowStart + session.eventCount
@@ -673,7 +673,8 @@ struct SessionReplayView: View {
                                         agentName: replay.layout.displayName, position: position, loadedCount: events.count,
                                         totalCount: totalCount, start: originalStart,
                                         branchTransition: events[position].stepMetadata?.piBranchTransition,
-                                        select: { selectStep(start + $0) }, compact: compact)
+                                        stepTitle: events[position].replayTitle,
+                                        select: { selectStep(start + $0) }, compact: compact, viewportWidth: viewportWidth)
                 ReplayStepGraph(events: events, position: position, totalCount: totalCount, start: originalStart,
                                 callPairs: pairs, select: { selectStep(start + $0) }, compact: compact)
             }
@@ -2177,6 +2178,7 @@ private struct ReplayStepGraph: View {
                 .padding(Spacing.s)
                 .replayDiagramGroup()
             }
+            .frame(maxWidth: max(360, maximumWidth), alignment: .leading)
             .frame(height: plotHeight + 2 * Spacing.s)
             ReplayDiagramRoleLegend(roles: roles)
             ReplayDiagramLegend {
@@ -2192,7 +2194,7 @@ private struct ReplayStepGraph: View {
                 }
             }
         }
-        .replayDiagramBoard(contentWidth: maximumWidth)
+        .replayDiagramBoard()
     }
 
     private func node(_ index: Int, width: CGFloat) -> some View {

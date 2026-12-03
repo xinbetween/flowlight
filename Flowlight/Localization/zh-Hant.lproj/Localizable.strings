@@ -2249,7 +2249,12 @@
 "Vendor-associated destinations: %@" = "與供應商相關的目的地：%@";
 "Configured model gateways: %@" = "已設定的模型閘道：%@";
 "%@ (observed)" = "%@（已觀測）";
+"Current step" = "目前步驟";
+"No recorded relationships for this step." = "此步驟沒有記錄任何關係。";
+"Steps %lld through %lld of %lld" = "共 %3$lld 步，第 %1$lld 至 %2$lld 步";
 "No recorded relationships in these steps." = "這些步驟沒有記錄任何關係。";
+"1 step" = "1 步";
+"%lld steps" = "%lld 步";
 "Recorded relationships" = "已記錄的關係";
 "Recorded branch marker" = "已記錄的分支標記";
 "Event kind" = "事件類型";

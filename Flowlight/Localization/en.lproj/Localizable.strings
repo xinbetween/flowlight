@@ -2250,7 +2250,12 @@
 "Vendor-associated destinations: %@" = "Vendor-associated destinations: %@";
 "Configured model gateways: %@" = "Configured model gateways: %@";
 "%@ (observed)" = "%@ (observed)";
+"Current step" = "Current step";
+"No recorded relationships for this step." = "No recorded relationships for this step.";
+"Steps %lld through %lld of %lld" = "Steps %lld through %lld of %lld";
 "No recorded relationships in these steps." = "No recorded relationships in these steps.";
+"1 step" = "1 step";
+"%lld steps" = "%lld steps";
 "Recorded relationships" = "Recorded relationships";
 "Recorded branch marker" = "Recorded branch marker";
 "Event kind" = "Event kind";
