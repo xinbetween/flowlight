@@ -294,9 +294,14 @@ final class TrafficMonitor: ObservableObject {
         self.liveRulePacks = liveRulePacks
         catalogTransportInjected = catalogTransport != nil
         rulePacks = RulePackStore(currentAppVersion: ExtensionManager.appVersion)
+        var replayLayoutRecording: DemoData.ReplayLayoutRecording?
         do {
             if let databaseURL {
                 db = try TrafficDatabase(url: databaseURL)
+            } else if DemoData.showsReplayLayout {
+                let recording = try DemoData.ReplayLayoutRecording()
+                db = try TrafficDatabase(url: recording.root.appendingPathComponent("traffic.sqlite"))
+                replayLayoutRecording = recording
             } else if DemoData.isEnabled {
                 DemoData.resetDatabase()
                 db = try TrafficDatabase(url: DemoData.databaseURL)
@@ -338,13 +343,14 @@ final class TrafficMonitor: ObservableObject {
             do { try DemoData.seedAgentInventoryLayout(db) }
             catch { lastError = L("Could not open database: %@", "\(error)") }
         }
-        if DemoData.showsReplayLayout && databaseURL == nil {
-            do { try DemoData.seedReplayLayout(db) }
-            catch { lastError = L("Could not open database: %@", "\(error)") }
-        }
         readDB = (try? TrafficDatabase(url: db.url, readOnly: true)) ?? db
         advisories.attach(db: db)
         engine = AnomalyEngine(db: db, activity: activity)
+        if let recording = replayLayoutRecording {
+            replayServices[.codex] = ReplayService(demoLayoutRecording: recording)
+            do { try DemoData.seedReplayLayout(db) }
+            catch { lastError = L("Could not open database: %@", "\(error)") }
+        }
         providerProfiles.installRuntimeSink { [weak db] profiles in
             db?.async { $0.replaceProviderProfiles(profiles) }
         }

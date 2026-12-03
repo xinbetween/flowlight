@@ -42,7 +42,7 @@ struct AgentSessionsPage: View {
     }
 
     private func offerDefaultAccess() {
-        guard replay.layout.hasDefaultFolder, !defaultAccessOffered,
+        guard !replay.hasDemoLayoutRecording, replay.layout.hasDefaultFolder, !defaultAccessOffered,
               !replay.isAddingFolder, replay.defaultAccess == .unapproved else { return }
         requestDefaultAccess()
     }

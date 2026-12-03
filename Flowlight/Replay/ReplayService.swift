@@ -82,6 +82,9 @@ final class ReplayService: ObservableObject {
     private var poll: Task<Void, Never>?
     private var pollID: UUID?
     private var isScanning = false
+    private var demoLayoutRecording: DemoData.ReplayLayoutRecording?
+
+    var hasDemoLayoutRecording: Bool { demoLayoutRecording != nil }
 
     var canAddFolder: Bool {
         settings.sources.filter { !$0.isDefault }.count < Self.maximumCustomFolders
@@ -92,6 +95,12 @@ final class ReplayService: ObservableObject {
         let suffix = layout == .codex ? "-replay.sqlite" : "-replay-\(layout.rawValue).sqlite"
         let url = database.url.deletingLastPathComponent().appendingPathComponent(stem + suffix)
         self.init(storageURL: url, persistGrant: persistGrant, layout: layout)
+    }
+
+    convenience init(demoLayoutRecording: DemoData.ReplayLayoutRecording) {
+        self.init(storageURL: demoLayoutRecording.root.appendingPathComponent("replay.sqlite"))
+        self.demoLayoutRecording = demoLayoutRecording
+        approve(demoLayoutRecording.root, isDefault: false, picked: false)
     }
 
     init(storageURL: URL, persistGrant: Bool = false,

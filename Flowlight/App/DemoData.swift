@@ -36,6 +36,47 @@ enum DemoData {
         try db.rollup(now: now, retention: TrafficDatabase.Retention())
     }
 
+    final class ReplayLayoutRecording {
+        let root: URL
+
+        init(now: Date = .now) throws {
+            let fm = FileManager.default
+            let id = UUID().uuidString.lowercased()
+            let root = fm.temporaryDirectory.appendingPathComponent("Flowlight-Replay-\(id)", isDirectory: true)
+            try fm.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            do {
+                let sessions = root.appendingPathComponent("sessions", isDirectory: true)
+                try fm.createDirectory(at: sessions, withIntermediateDirectories: false)
+                let formatter = ISO8601DateFormatter()
+                let start = now.addingTimeInterval(-300)
+                let records: [(String, [String: String])] = [
+                    ("session_meta", ["id": id, "cwd": root.path]),
+                    ("event_msg", ["type": "user_message", "message": "Summarize the synthetic guide."]),
+                    ("response_item", ["type": "function_call", "name": "exec_command", "call_id": "fixture-guide",
+                                       "arguments": #"{"cmd":"curl https://documentation-preview-with-a-long-label.example/guide"}"#]),
+                    ("event_msg", ["type": "user_message", "message": "Include setup."]),
+                    ("response_item", ["type": "function_call_output", "call_id": "fixture-guide", "output": "Synthetic guide."]),
+                ]
+                let lines = try records.enumerated().map { index, record in
+                    let data = try JSONSerialization.data(withJSONObject: [
+                        "timestamp": formatter.string(from: start.addingTimeInterval(Double(index))),
+                        "type": record.0, "payload": record.1,
+                    ])
+                    return String(decoding: data, as: UTF8.self)
+                }
+                let stamp = formatter.string(from: start).replacingOccurrences(of: ":", with: "-")
+                let file = sessions.appendingPathComponent("rollout-\(stamp)-\(id).jsonl")
+                try (lines.joined(separator: "\n") + "\n").write(to: file, atomically: true, encoding: .utf8)
+            } catch {
+                try? fm.removeItem(at: root)
+                throw error
+            }
+            self.root = root
+        }
+
+        deinit { try? FileManager.default.removeItem(at: root) }
+    }
+
     static func seedAgentInventoryLayout(_ db: TrafficDatabase, now: Date = .now) throws {
         let minute = Int64(now.timeIntervalSince1970) / 60 * 60
         let records = (0..<50).map { index in
